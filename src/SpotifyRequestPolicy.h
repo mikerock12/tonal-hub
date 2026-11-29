@@ -1,8 +1,10 @@
 #pragma once
 
 #include <QDateTime>
+#include <QLocale>
 #include <QRegularExpression>
 #include <QString>
+#include <QTimeZone>
 #include <limits>
 
 namespace spotify_request {
@@ -19,6 +21,21 @@ inline qint64 deadline(qint64 now, qint64 delay) {
     return delay > std::numeric_limits<qint64>::max() - now
         ? std::numeric_limits<qint64>::max() : now + delay;
 }
+inline QDateTime httpDate(const QByteArray &raw) {
+    auto value = QString::fromLatin1(raw).simplified();
+    const int comma = value.indexOf(',');
+    if (comma >= 0 && value.endsWith(" GMT")) {
+        // HTTP dates use English names and UTC, independent of the system locale.
+        const auto payload = value.mid(comma + 1, value.size() - comma - 5).trimmed();
+        auto parsed = QLocale::c().toDateTime(payload, "dd MMM yyyy HH:mm:ss");
+        if (!parsed.isValid()) parsed = QLocale::c().toDateTime(payload, "dd-MMM-yy HH:mm:ss",
+            QDate::currentDate().year()-49);
+        if (parsed.isValid()) return QDateTime(parsed.date(), parsed.time(), QTimeZone::UTC);
+    }
+    const auto parsed = QLocale::c().toDateTime(value, "ddd MMM d HH:mm:ss yyyy");
+    if (parsed.isValid()) return QDateTime(parsed.date(), parsed.time(), QTimeZone::UTC);
+    return QDateTime::fromString(value, Qt::RFC2822Date);
+}
 inline qint64 retryAfter(const QByteArray &raw, const QByteArray &date, qint64 received) {
     const auto header = QString::fromLatin1(raw.trimmed());
     static const QRegularExpression digits(QStringLiteral("^[0-9]+$"));
@@ -27,9 +44,9 @@ inline qint64 retryAfter(const QByteArray &raw, const QByteArray &date, qint64 r
         const qint64 value = header.toLongLong(&ok);
         return ok ? value : std::numeric_limits<qint64>::max();
     }
-    const auto target = QDateTime::fromString(header, Qt::RFC2822Date);
+    const auto target = httpDate(raw);
     if (!target.isValid()) return -1;
-    const auto server = QDateTime::fromString(QString::fromLatin1(date), Qt::RFC2822Date);
+    const auto server = httpDate(date);
     return seconds(qMax<qint64>(0, target.toMSecsSinceEpoch() - (server.isValid() ? server.toMSecsSinceEpoch() : received)));
 }
 inline QString reason(const QString &wire) {
