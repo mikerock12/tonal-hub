@@ -1,0 +1,329 @@
+{
+  "version": "0.18.4",
+  "productCommit": "9a60f2a",
+  "testedHead": "3ed11e97d094500ee08e4d20722c9e773b959192",
+  "databaseSchema": 3,
+  "backupFormat": 2,
+  "sample": "Dados sintÃƒÂ©ticos. MÃƒÂ©tricas de SQLite e automaÃƒÂ§ÃƒÂ£o, em Windows local e AVD API 36.",
+  "windows": {
+    "library": {
+      "archive_bytes": 116600628,
+      "export_ms": 3404,
+      "restore_ms": 56377,
+      "seeded_windows": [
+        {
+          "open_us": 2336,
+          "page_us": 2922,
+          "search_us": 3350,
+          "tracks": 3000,
+          "twenty_pages_ms": 53,
+          "write_batch_ms": 362
+        },
+        {
+          "open_us": 2114,
+          "page_us": 2948,
+          "search_us": 8363,
+          "tracks": 10000,
+          "twenty_pages_ms": 48,
+          "write_batch_ms": 885
+        },
+        {
+          "open_us": 1743,
+          "page_us": 3098,
+          "search_us": 20950,
+          "tracks": 30000,
+          "twenty_pages_ms": 48,
+          "write_batch_ms": 2407
+        },
+        {
+          "open_us": 1911,
+          "page_us": 2528,
+          "search_us": 70718,
+          "tracks": 100000,
+          "twenty_pages_ms": 63,
+          "write_batch_ms": 9219
+        }
+      ]
+    },
+    "preIndexLibrary": {
+      "archive_bytes": 116600628,
+      "export_ms": 6310,
+      "restore_ms": 115732,
+      "seeded_windows": [
+        {
+          "open_us": 1664,
+          "page_us": 2480,
+          "search_us": 27438,
+          "tracks": 3000,
+          "twenty_pages_ms": 107,
+          "write_batch_ms": 526
+        },
+        {
+          "open_us": 1838,
+          "page_us": 2726,
+          "search_us": 66986,
+          "tracks": 10000,
+          "twenty_pages_ms": 96,
+          "write_batch_ms": 1159
+        },
+        {
+          "open_us": 1769,
+          "page_us": 2692,
+          "search_us": 95674,
+          "tracks": 30000,
+          "twenty_pages_ms": 103,
+          "write_batch_ms": 3557
+        },
+        {
+          "open_us": 1509,
+          "page_us": 3177,
+          "search_us": 342331,
+          "tracks": 100000,
+          "twenty_pages_ms": 58,
+          "write_batch_ms": 10587
+        }
+      ]
+    },
+    "standaloneHarnessWorkingSetPeakBytes": 42422272,
+    "ctest": [
+      [
+        "listening_mix_core",
+        "Passed",
+        "0.08"
+      ],
+      [
+        "transition_mixer",
+        "Passed",
+        "12.78"
+      ],
+      [
+        "seasonal_resources",
+        "Passed",
+        "0.86"
+      ],
+      [
+        "text_playlist_import",
+        "Passed",
+        "16.37"
+      ],
+      [
+        "companion_unit",
+        "Passed",
+        "0.57"
+      ],
+      [
+        "library_v4",
+        "Passed",
+        "84.51"
+      ],
+      [
+        "companion_ui_smoke",
+        "Passed",
+        "2.62"
+      ],
+      [
+        "indie_catalog_unit",
+        "Passed",
+        "11.40"
+      ],
+      [
+        "indie_ui_smoke",
+        "Passed",
+        "1.53"
+      ],
+      [
+        "hub_ui_smoke",
+        "Passed",
+        "1.37"
+      ],
+      [
+        "spotify_recovery",
+        "Passed",
+        "23.52"
+      ],
+      [
+        "audio_integration",
+        "Failed",
+        "18.45"
+      ],
+      [
+        "audio_ui_smoke",
+        "Passed",
+        "7.20"
+      ]
+    ],
+    "previousFullSuite": {
+      "passed": 10,
+      "failed": [
+        "companion_ui_smoke (timeout)",
+        "spotify_recovery (timeout)",
+        "audio_integration (underrun sintÃƒÂ©tico)"
+      ]
+    },
+    "qtTextPlaylistUi": "5 checks aprovados",
+    "androidToWindowsBackupPassed": true,
+    "isolatedAudioIntegration": "approved after two synthetic underrun failures in full suites"
+  },
+  "android": {
+    "initialLibrary": {
+      "seeded_android": [
+        {
+          "tracks": 3000,
+          "write_batch_ms": 3328,
+          "open_us": 2354,
+          "page_us": 2864,
+          "search_us": 5992,
+          "twenty_pages_ms": 84,
+          "pss_kib": 27328
+        },
+        {
+          "tracks": 10000,
+          "write_batch_ms": 13798,
+          "open_us": 542,
+          "page_us": 3022,
+          "search_us": 20413,
+          "twenty_pages_ms": 246,
+          "pss_kib": 30592
+        },
+        {
+          "tracks": 30000,
+          "write_batch_ms": 35057,
+          "open_us": 744,
+          "page_us": 2393,
+          "search_us": 652118,
+          "twenty_pages_ms": 174,
+          "pss_kib": 29906
+        },
+        {
+          "tracks": 100000,
+          "write_batch_ms": 96531,
+          "open_us": 41457,
+          "page_us": 47511,
+          "search_us": 81587265,
+          "twenty_pages_ms": 518,
+          "pss_kib": 29188
+        }
+      ],
+      "archive_bytes": 108100752,
+      "export_ms": 45306,
+      "restore_ms": 144404,
+      "windows_to_android": true
+    },
+    "indexedSearch": {
+      "tracks": 100000,
+      "indexed_search_us": [
+        98873,
+        137967,
+        106457
+      ]
+    },
+    "repertoireClickPassed": true,
+    "historyAndSummary": {
+      "checks": [
+        "rule_summary_has_no_playback_dependency",
+        "durable_10005_sessions",
+        "six_periods_and_year",
+        "WAL_pinned_archive_query",
+        "async_statistics",
+        "repertoire_uses_own_period_during_rankings",
+        "close_cancels_summary",
+        "full_backup_size_and_restore",
+        "home_album_evidence_and_recency",
+        "jam_typed_session_and_invitation"
+      ],
+      "input": "Synthetic history and original Portuguese descriptions; no live Spotify or physical phone"
+    },
+    "releaseUpgrade": {
+      "from": "0.18.3",
+      "to": "0.18.4",
+      "samePackageAndDataDirectory": true,
+      "launch": true
+    },
+    "signedAndAligned16KiB": true,
+    "libraryUi": {
+      "tracks": 30000,
+      "open_ms": 2469,
+      "next_page_ms": 2444,
+      "search_ms": 199,
+      "fixture": "Base isolada com 30.000 faixas. Abriu a lista, rolou, mudou de página e buscou a primeira faixa.",
+      "earlierAutomationAttempts": [
+        "Campo de pesquisa procurado antes de o diálogo abrir.",
+        "Rótulo do botão Salvar em caixa diferente.",
+        "Fixture reutilizada não mostrou a contagem após reiniciar a AVD."
+      ]
+    }
+  },
+  "databaseChecks": [
+    "ImportaÃƒÂ§ÃƒÂ£o de 200 faixas acima de bases de 2.999, 3.000, 3.001, 10.000 e 50.000.",
+    "DeduplicaÃƒÂ§ÃƒÂ£o por identidade com ocorrÃƒÂªncias em playlists e metadados antigos.",
+    "Ohio sintÃƒÂ©tico com 188 prÃƒÂ©-selecionadas e 12 substitutas no importador Windows.",
+    "Contagens acima de 3.000, capa, favoritas, posiÃƒÂ§ÃƒÂµes, histÃƒÂ³rico e teste de migraÃƒÂ§ÃƒÂ£o do esquema 1.",
+    "Rollback apÃƒÂ³s falha injetada por trigger, corrupÃƒÂ§ÃƒÂ£o e cancelamento.",
+    "RestauraÃƒÂ§ÃƒÂ£o cruzada de 100.000 faixas nos dois sentidos."
+  ],
+  "testLimits": [
+    "Nenhum telefone fÃƒÂ­sico conectado. AVD x86_64 e fixtures sintÃƒÂ©ticas.",
+    "Sem execuÃƒÂ§ÃƒÂ£o do rascunho Ohio pessoal ou gravaÃƒÂ§ÃƒÂ£o Spotify autenticada.",
+    "A mediÃƒÂ§ÃƒÂ£o inicial de busca no Android foi sob carga do host. A repetiÃƒÂ§ÃƒÂ£o indexada registra trÃƒÂªs consultas na mesma base sintÃƒÂ©tica.",
+    "O teste de rollback usa falha SQLite injetada e nÃƒÂ£o enche o disco real.",
+    "A primeira rodada do CI de Halloween falhou por animaÃƒÂ§ÃƒÂ£o visÃƒÂ­vel sem movimento. Uma rodada posterior passou."
+  ],
+  "pullRequest": 80,
+  "merge": "e9ec4d867f90bb7f785a386bd0b2e49bb2a2d381",
+  "ci": {
+    "passed": 4,
+    "workflowRuns": [
+      46214263483,
+      46214263602
+    ],
+    "mainRun": 46214828199
+  },
+  "portal": {
+    "worker": "8e402eb0-9cbf-495d-a81d-ae98a126a360",
+    "portalMerge": "286a80ace514bacacd2fa4f018eec1ea6b0f2b9b",
+    "page": 200,
+    "catalog": 200,
+    "releaseEndpoints": {
+      "tonal-windows": {
+        "status": 200,
+        "asset": "Tonal-Hub-0.18.4.0-Windows-x64-Setup.exe",
+        "sha256": "24c4d4304923cc746e1a063981f2cd9008614da3a07262bb100f9cb7b56bc991",
+        "redirect": 302
+      },
+      "tonal-android": {
+        "status": 200,
+        "asset": "Tonal-Android-0.18.4-arm64-v8a.apk",
+        "sha256": "298e60d2b65bb777d0cf17c9aaf6adafb3865672cb3d48f36aaa97b372eb12c2",
+        "redirect": 302
+      }
+    },
+    "privateStatus": 401,
+    "localVerificationTests": 62,
+    "pullRequests": [
+      96,
+      97
+    ]
+  },
+  "packages": [
+    {
+      "name": "Tonal-Android-0.18.4-arm64-v8a.apk",
+      "sha256": "298e60d2b65bb777d0cf17c9aaf6adafb3865672cb3d48f36aaa97b372eb12c2",
+      "bytes": 27946870
+    },
+    {
+      "name": "Tonal-Android-0.18.4-local.apk",
+      "sha256": "69fb686ba09542d7c3a2bf5ab887edc484c373dc82189acf1d6c2d90d3a7e80f",
+      "bytes": 50344669
+    },
+    {
+      "name": "Tonal-Hub-0.18.4-local.zip",
+      "sha256": "f0f41e9244f6ca0f83c1986427c5efb8f9bfe1f3343ce8f1bb418fb8800aeb88",
+      "bytes": 122968648
+    },
+    {
+      "name": "Tonal-Hub-0.18.4.0-Windows-x64-Setup.exe",
+      "sha256": "24c4d4304923cc746e1a063981f2cd9008614da3a07262bb100f9cb7b56bc991",
+      "bytes": 88241947
+    }
+  ]
+}
