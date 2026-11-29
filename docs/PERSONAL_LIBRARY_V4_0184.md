@@ -28,6 +28,15 @@ Consultas obsoletas perdem prioridade quando a tela muda. Metadados consultados
 individualmente têm cache de 512 entradas. O catálogo completo permanece no
 SQLite. As estatísticas usam o histórico do aparelho e os metadados vinculados.
 
+## Resumir repertório
+
+O botão **Resumir repertório** consulta as escutas do período em uma operação
+própria no worker. A seleção usa até oito faixas por tempo ouvido e apresenta
+progresso, resultado, período sem escutas ou falha de leitura. O Android
+atualiza apenas o cartão ao receber o resultado, preservando a rolagem da
+análise. Fechar a tela invalida resultados atrasados. O cálculo usa os gêneros e
+as pistas de clima já registrados e pode rodar durante a reprodução.
+
 ## Migração e volta à versão anterior
 
 O esquema 2 acrescenta índices por faixa da playlist e por posição de favorita,

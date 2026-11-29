@@ -218,6 +218,20 @@ qint64 trackCount(const QString &path) {
   }, true);
   return total;
 }
+bool storyTracks(const QString &path,qint64 cutoff,QJsonArray &tracks) {
+  return database(path,[&](auto &db){
+    QSqlQuery q(db);
+    q.prepare("SELECT t.json FROM (SELECT l.track_id,SUM(l.listened_ms) AS duration FROM listens l "
+              "JOIN tracks m ON m.id=l.track_id WHERE l.started_at>=? AND l.started_at<=? "
+              "AND l.listened_ms>0 AND m.title<>'' GROUP BY l.track_id ORDER BY duration DESC,l.track_id LIMIT 8) ranked "
+              "JOIN tracks t ON t.id=ranked.track_id ORDER BY ranked.duration DESC,ranked.track_id");
+    q.addBindValue(cutoff);
+    q.addBindValue(QDateTime::currentMSecsSinceEpoch());
+    if(!q.exec())return false;
+    while(q.next())tracks.append(QJsonDocument::fromJson(q.value(0).toByteArray()).object());
+    return !q.lastError().isValid();
+  },true);
+}
 QString writeError() { return lastWriteError; }
 bool save(const QString &path,const QJsonObject &data,QJsonObject &previous){
   lastWriteError.clear();

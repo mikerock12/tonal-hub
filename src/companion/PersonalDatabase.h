@@ -12,6 +12,7 @@ QJsonArray playlistKeys(const QString &path,const QString &id,int start,int limi
 QJsonObject tracksById(const QString &path, const QStringList &ids);
 QJsonArray trackPage(const QString &path, const QString &after, const QString &search, int limit);
 qint64 trackCount(const QString &path);
+bool storyTracks(const QString &path,qint64 cutoff,QJsonArray &tracks);
 QString writeError();
 using BackupProgress = std::function<bool(qint64)>;
 bool writeBackup(const QString &path, QIODevice &output, const QString &module, QString &error, const BackupProgress &progress={});

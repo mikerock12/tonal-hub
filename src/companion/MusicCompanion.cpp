@@ -31,7 +31,7 @@ QString shortText(QString s,int size=300){return s.trimmed().left(size);}
 QUrl url(const QString &base,const QVariantMap &q){QUrl u(base);QUrlQuery query;for(auto it=q.begin();it!=q.end();++it)query.addQueryItem(it.key(),it.value().toString());u.setQuery(query);return u;}
 }
 MusicCompanion::MusicCompanion(QObject *parent,const QString &root):QObject(parent){
-  QString folder=root.isEmpty()?QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/personal":root;QDir().mkpath(folder);m_path=folder+"/music-library.sqlite";m_stories=new LocalStories(folder+"/stories",this);connect(this,&MusicCompanion::statisticsChanged,this,[this]{if(m_storyRequested){m_storyRequested=false;analyzeStories(m_storyDays);}});
+  QString folder=root.isEmpty()?QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/personal":root;QDir().mkpath(folder);m_path=folder+"/music-library.sqlite";m_stories=new LocalStories(folder+"/stories",this);
   m_data=personal::load(m_path);*m_written=m_data;
   if(m_data.isEmpty()){QFile f(folder+"/library-v1.json");if(f.open(QIODevice::ReadOnly)&&f.size()<=8*1024*1024)m_data=QJsonDocument::fromJson(f.readAll()).object();}
   m_disk=new QObject;m_disk->moveToThread(&m_diskThread);connect(&m_diskThread,&QThread::finished,m_disk,&QObject::deleteLater);m_diskThread.start();
@@ -537,7 +537,7 @@ QJsonObject MusicCompanion::validateBackup(const QJsonObject &doc,const QString 
 
   return clean;
 }
-void MusicCompanion::applyRestored(const QJsonObject &clean){m_data=clean;m_trackCache.clear();cancelLibraryPage();m_pendingMs=m_sessionMs=0;m_session=QUuid::createUuid().toString();m_playing=false;m_clock.restart();m_generation++;m_busy=false;m_lines.clear();m_lyricCache.clear();m_translationCache.clear();m_statisticsRevision=~quint64(0);m_statisticsData={};m_statisticsReport={};m_insightsReport={};++m_statisticsGeneration;m_storyRequested=false;m_stories->resetSummary();save();emit libraryChanged();emit lyricsChanged();emit message("Backup restaurado. Arquivos locais precisam existir neste aparelho; reconecte suas contas se necessário.");}
+void MusicCompanion::applyRestored(const QJsonObject &clean){m_data=clean;m_trackCache.clear();cancelLibraryPage();m_pendingMs=m_sessionMs=0;m_session=QUuid::createUuid().toString();m_playing=false;m_clock.restart();m_generation++;m_busy=false;m_lines.clear();m_lyricCache.clear();m_translationCache.clear();m_statisticsRevision=~quint64(0);m_statisticsReport={};m_insightsReport={};++m_statisticsGeneration;++m_storyRequest;m_stories->resetSummary();save();emit libraryChanged();emit lyricsChanged();emit message("Backup restaurado. Arquivos locais precisam existir neste aparelho; reconecte suas contas se necessário.");}
 bool MusicCompanion::restoreBackup(const QUrl &source){return restoreFullBackup(source);}
 bool MusicCompanion::restoreFullBackup(const QUrl &source){
   if(!source.isLocalFile()||m_backup)return false;
@@ -589,9 +589,4 @@ bool MusicCompanion::restoreFullBackup(const QUrl &source){
     },Qt::QueuedConnection);
   },Qt::QueuedConnection);
   return true;
-}
-
-void MusicCompanion::analyzeStories(int days){
- if(m_statisticsDays!=days||m_statisticsRunning||m_statisticsRevision!=m_revision||m_statisticsData.isEmpty()){m_storyRequested=true;m_storyDays=days;requestStatistics(days,"artists");return;}
- m_stories->analyze(m_statisticsTracks,days);
 }
