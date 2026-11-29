@@ -100,6 +100,14 @@ Dialog {
     property var libraryPrevious:[]
     property int libraryTotal:0
     property bool libraryLoading:false
+    function selectLibrary(id){
+        if(pagedLibrary)controller.cancelLibraryPage()
+        drillTracks=null
+        allLibrary=id==="@all"
+        selectedPlaylist=allLibrary?"":id
+        if(pagedLibrary)reloadLibrary(true)
+        else refresh()
+    }
     function reloadLibrary(reset){
         if(!pagedLibrary || drillTracks!==null || tabs.currentIndex!==0)return
         if(reset){
@@ -156,7 +164,10 @@ Dialog {
     standardButtons: Dialog.NoButton
     background: Rectangle { color: panel.tone.panel; radius: 18; border.color: panel.tone.divider }
     function playSelection(index){
-        if(pagedLibrary && !allLibrary && drillTracks===null){
+        if(pagedLibrary&&allLibrary&&drillTracks===null){
+            if(mixController)mixController.play([displayTracks[index]],0,false,false,false)
+            else controller.play([displayTracks[index]],0)
+        }else if(pagedLibrary && drillTracks===null){
             controller.requestLibraryQueue(selectedPlaylist,displayTracks[index].libraryPosition,listShaken,mixSeed)
         }else if(mixController)mixController.play(displayTracks,index,randomPlayback,discoveryPlayback,false)
         else controller.play(displayTracks,index)
@@ -234,10 +245,8 @@ Dialog {
                     Label{text:panel.mixController?panel.mixController.status:"";wrapMode:Text.WordWrap;Layout.fillWidth:true;color:"#9bcfe1"}
                 }
                 RowLayout {
-                    ComboBox { Layout.fillWidth: true; textRole: "name"; valueRole: "id"; model: [{name:"Músicas favoritas",id:""}].concat(panel.pagedLibrary?[{name:"Todas as músicas locais",id:"@all"}]:[]).concat(panel.controller.playlists); onActivated: {
-                        panel.drillTracks=null;panel.allLibrary=currentValue==="@all";panel.selectedPlaylist=panel.allLibrary?"":currentValue
-                        if(panel.pagedLibrary){panel.controller.cancelLibraryPage();panel.reloadLibrary(true)}else panel.refresh()
-                    } }
+                    ComboBox { Layout.fillWidth: true; textRole: "name"; valueRole: "id"; model: [{name:"Músicas favoritas",id:""}].concat(panel.pagedLibrary?[{name:"Todas as músicas locais",id:"@all"}]:[]).concat(panel.controller.playlists); currentIndex:Math.max(0,model.findIndex(item=>item.id===(panel.allLibrary?"@all":panel.selectedPlaylist)))
+                        onActivated:panel.selectLibrary(currentValue) }
                     Button { text: "Criar"; onClicked: createDialog.open() }
                     Button { text: "Renomear"; enabled: !!panel.selectedPlaylist; onClicked: renameDialog.open() }
                     Button { text: "Excluir playlist"; enabled: !!panel.selectedPlaylist; onClicked: deleteDialog.open() }
@@ -538,7 +547,7 @@ Dialog {
     SongShareDialog{id:shareSong;objectName:"songShareDialog"}
     Dialog { id: createDialog; anchors.centerIn: parent; title:"Criar playlist pessoal"; standardButtons: Dialog.Ok|Dialog.Cancel; TextField { id: newName; placeholderText:"Nome da playlist"; maximumLength:100 } onAccepted: {let id=panel.controller.createPlaylist(newName.text);if(id&&panel.controller.current.title)panel.controller.addToPlaylist(id,panel.controller.current);newName.clear()} }
     Dialog { id: renameDialog; anchors.centerIn: parent; title:"Renomear playlist"; standardButtons: Dialog.Ok|Dialog.Cancel; TextField { id: renameField; placeholderText:"Novo nome"; maximumLength:100 } onAccepted: panel.controller.renamePlaylist(panel.selectedPlaylist,renameField.text) }
-    Dialog { id: deleteDialog; anchors.centerIn: parent; title:"Excluir esta playlist pessoal?"; standardButtons: Dialog.Yes|Dialog.No; onAccepted: {panel.controller.deletePlaylist(panel.selectedPlaylist);panel.selectedPlaylist="";panel.refresh()} }
+    Dialog { id: deleteDialog; anchors.centerIn: parent; title:"Excluir esta playlist pessoal?"; standardButtons: Dialog.Yes|Dialog.No; onAccepted: {panel.controller.deletePlaylist(panel.selectedPlaylist);panel.selectLibrary("")} }
     Dialog { id: clearDialog; anchors.centerIn: parent; title:"Apagar o histórico deste player?"; standardButtons: Dialog.Yes|Dialog.No; onAccepted: panel.controller.clearHistory() }
     Dialog {
         id: editDialog; anchors.centerIn: parent; title:"Dados e letra desta gravação"; width: Math.min(650,panel.width-40); height: Math.min(600,panel.height-40); standardButtons: Dialog.Close
