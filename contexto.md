@@ -648,3 +648,12 @@ Publicação 0.15.13: PR42 mesclado em 8d8308e7be5c85cd3ccd69da007fbd7fab293dfe,
 ## Biblioteca pessoal V4 — 0.18.4
 
 A remoção do teto de 3.000 faixas e do bloqueio de 7 MiB na importação usa gravações SQLite incrementais, páginas de 100 e busca local. O esquema 3 preserva as linhas anteriores e compartilha capas idênticas conforme as playlists são gravadas. O formato de backup v2 usa streaming, contagens e SHA-256, com restauração transacional entre Android e Windows para o mesmo player. O leitor legado e a confirmação local dos rascunhos continuam. Ver [contrato e rollback](docs/PERSONAL_LIBRARY_V4_0184.md).
+
+
+## Publicação da biblioteca V4 e do resumo do repertório
+
+A release [v0.18.4](https://github.com/mikerock12/tonal-hub/releases/tag/v0.18.4) foi publicada a partir do PR80 e merge `e9ec4d8`. O resumo consulta até oito faixas do período em operação independente dos rankings e mostra andamento, resultado, ausência de escutas ou falha. O clique real foi validado na AVD.
+
+A matriz sintética chegou a 100.000 faixas nos dois sistemas e fez a restauração cruzada. A AVD também abriu, paginou e buscou em uma base isolada com 30.000 faixas. O CTest Windows passou em 12/13 na suíte e o teste de áudio passou na repetição isolada. Teste Ohio 188 + 12 sintético. O telefone físico e o rascunho real permanecem pendentes.
+
+Portal PR96/97, Worker `8e402eb0`, downloads e hashes em produção conferidos. Backup privado com 59 arquivos, 356.019.837 bytes, somente proprietário. Os binários correspondem ao código de produto `9a60f2a`. [Resultados](docs/release-0184-tests.json) e [artefatos](docs/artifacts-0184.json).

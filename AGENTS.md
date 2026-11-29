@@ -749,3 +749,5 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
 - Preservar as ocorrências e a ordem em playlist_items. O importador usa o ID do rascunho como identidade da playlist local. Só conclua/exclua o rascunho após o commit.
 - Backup v2 tem uma linha por registro, rodapé com contagens e SHA-256 e restauração transacional. Manter o leitor v1 e validar o módulo em ambos os protocolos. Capas antigas embutidas preservam leitura.
 - Separar limites de fila, playlist, imagem e backup dos dados únicos persistidos. Registrar evidência física e streaming autenticado apenas se executados.
+
+- Entrega 0.18.4. App PR80 merge `e9ec4d8`, quatro checks no PR e CI principal da main aprovados. Release v0.18.4 com Windows, ZIP e APKs assinados/alinhados. Portal PR96/97, Worker `8e402eb0` e verificação em produção. Backup privado com 59 arquivos verificados por tamanho, acesso somente proprietário e remontagem local. Evidências em docs/release-0184-tests.json e docs/artifacts-0184.json. O registro posterior e os ajustes da fixture Android não alteram os binários.
