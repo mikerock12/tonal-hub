@@ -382,6 +382,7 @@ final class MusicStore {
         for(String key:new String[]{"spotifyId","syncedCount","cloudUncertain","spotifyPublic","cloudComplete","coverSynced","appendMode","appendBase","appendBaseReady"})
             if(patch.has(key))put(row,key,patch.opt(key));
         putPlaylist(id,row);
+        flush();
     }
     void renamePlaylist(String id,String name){
         JSONObject row=playlist(id);
@@ -484,6 +485,8 @@ statsRevision=-1;statsGeneration++;storyTracks=new JSONArray();statisticsReport=
         String message=error.getMessage();
         if(message!=null&&message.contains("ENOSPC"))return "Armazenamento insuficiente";
         if(error instanceof InterruptedIOException)return message;
+        if(message!=null&&(message.startsWith("Registro excede ")||message.startsWith("Backup JSON legado maior")))
+            return message;
         return fallback;
     }
     BackupOperation restoreFullBackup(android.net.Uri source,java.util.function.Consumer<Boolean> done){

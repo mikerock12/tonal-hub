@@ -255,6 +255,7 @@ void MusicCompanion::updatePlaylistDetails(const QString &id,const QVariantMap &
   for(const auto key:{"spotifyId","syncedCount","cloudUncertain","spotifyPublic","cloudComplete","coverSynced","appendMode","appendBase","appendBaseReady"})
     if(patch.contains(key))playlist[key]=QJsonValue::fromVariant(patch[key]);
   putPlaylist(id,playlist);
+  flush();
 }
 void MusicCompanion::renamePlaylist(const QString &id,const QString &name){
   if(name.trimmed().isEmpty())return;
