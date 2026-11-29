@@ -115,8 +115,12 @@ final class LibraryV4DeviceTests {
             RepertoireUiTests.find(automation,"Fixture 100",10000);
             long nextMs=SystemClock.elapsedRealtime()-start;
             click(automation,"Buscar no título ou artista");
-            AccessibilityNodeInfo root=automation.getRootInActiveWindow();
-            AccessibilityNodeInfo editor=findEditor(root);
+            AccessibilityNodeInfo editor=null;
+            long deadline=SystemClock.uptimeMillis()+10000;
+            while(editor==null&&SystemClock.uptimeMillis()<deadline){
+                editor=findEditor(automation.getRootInActiveWindow());
+                if(editor==null)SystemClock.sleep(100);
+            }
             require(editor!=null,"library search field");
             Bundle args=new Bundle();
             args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,"Fixture 0");
@@ -124,13 +128,14 @@ final class LibraryV4DeviceTests {
             start=SystemClock.elapsedRealtime();
             click(automation,"Salvar");
             RepertoireUiTests.find(automation,"Fixture 0",15000);
+            RepertoireUiTests.find(automation,"Ohio sintético • Spotify",15000);
             return new JSONObject().put("tracks",100000).put("open_ms",openMs).put("next_page_ms",nextMs)
                     .put("search_ms",SystemClock.elapsedRealtime()-start).toString();
         }finally{test.runOnMainSync(activity::finish);}
     }
     private static AccessibilityNodeInfo findEditor(AccessibilityNodeInfo node){
         if(node==null)return null;
-        if(node.isEditable())return node;
+        if(node.isEditable()||"android.widget.EditText".contentEquals(node.getClassName()))return node;
         for(int i=0;i<node.getChildCount();i++){
             AccessibilityNodeInfo editor=findEditor(node.getChild(i));
             if(editor!=null)return editor;
