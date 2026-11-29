@@ -11,7 +11,7 @@ import java.util.*;
 /** Normalized library rows. Track updates are a delta, never a replacement of the catalog. */
 final class PersonalDatabase extends SQLiteOpenHelper {
     private final File path;private JSONObject previous=new JSONObject();
-    PersonalDatabase(Context c,String name){super(c,name,null,2);path=c.getDatabasePath(name);setWriteAheadLoggingEnabled(true);}
+    PersonalDatabase(Context c,String name){super(c,name,null,3);path=c.getDatabasePath(name);setWriteAheadLoggingEnabled(true);}
     @Override public void onCreate(SQLiteDatabase db){
         db.execSQL("CREATE TABLE settings(id TEXT PRIMARY KEY,json TEXT NOT NULL)");
         db.execSQL("CREATE TABLE tracks(id TEXT PRIMARY KEY,provider TEXT,title TEXT,artist TEXT,genre TEXT,json TEXT NOT NULL)");
@@ -22,6 +22,7 @@ final class PersonalDatabase extends SQLiteOpenHelper {
         db.execSQL("CREATE INDEX listens_date ON listens(started_at)");
         db.execSQL("CREATE INDEX tracks_artist ON tracks(artist)");
         addLibraryIndexes(db);
+        addSearchIndex(db);
     }
     private static void addLibraryIndexes(SQLiteDatabase db){
         db.execSQL("CREATE INDEX IF NOT EXISTS playlist_items_track ON playlist_items(track_id)");
@@ -30,18 +31,30 @@ final class PersonalDatabase extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE IF NOT EXISTS playlist_artwork(playlist_id TEXT PRIMARY KEY,cover_id TEXT NOT NULL)");
         db.execSQL("CREATE INDEX IF NOT EXISTS playlist_artwork_cover ON playlist_artwork(cover_id)");
     }
+    private static void addSearchIndex(SQLiteDatabase db){
+        db.execSQL("CREATE INDEX IF NOT EXISTS tracks_search_fields ON tracks(id,title,artist)");
+    }
     @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion){
-        if(oldVersion==1 && newVersion==2){addLibraryIndexes(db);return;}
+        if(oldVersion==1)addLibraryIndexes(db);
+        if(oldVersion>=1&&oldVersion<=2&&newVersion==3){addSearchIndex(db);return;}
         throw new SQLiteException("Versão de biblioteca não suportada");
     }
+    private SQLiteDatabase reader;
+    private synchronized SQLiteDatabase readOnly(){
+        if(reader==null)reader=SQLiteDatabase.openDatabase(path.getPath(),null,SQLiteDatabase.OPEN_READONLY);
+        return reader;
+    }
+    @Override public synchronized void close(){
+        if(reader!=null){reader.close();reader=null;}
+        super.close();
+    }
     JSONObject read()throws Exception{
-        JSONObject result=readState();
+        if(!path.exists())return new JSONObject();
+        JSONObject result=readState(readOnly());
         previous=new JSONObject(result.toString());
         return result;
     }
-    private JSONObject readState()throws Exception{
-        if(!path.exists())return new JSONObject();
-        SQLiteDatabase db=getReadableDatabase();
+    private JSONObject readState(SQLiteDatabase db)throws Exception{
         JSONObject result=new JSONObject();
         try(Cursor c=db.rawQuery("SELECT json FROM settings WHERE id='preferences'",null)){
             if(c.moveToFirst())result=new JSONObject(c.getString(0));
@@ -65,12 +78,21 @@ final class PersonalDatabase extends SQLiteOpenHelper {
             +"LEFT JOIN playlist_artwork l ON l.playlist_id=p.id LEFT JOIN artwork a ON a.id=l.cover_id";
     JSONObject playlistById(String id)throws JSONException{
         if(!path.exists())return new JSONObject();
-        try(Cursor c=getReadableDatabase().rawQuery(PLAYLIST_WITH_ARTWORK+" WHERE p.id=?",new String[]{id})){
+        SQLiteDatabase db=readOnly();
+        try(Cursor c=db.rawQuery(PLAYLIST_WITH_ARTWORK+" WHERE p.id=?",new String[]{id})){
             if(!c.moveToFirst())return new JSONObject();
             JSONObject row=new JSONObject(c.getString(1));
             row.remove("position");
             if(!c.isNull(2))row.put("cover",c.getString(2));
             return row;
+        }catch(SQLiteException error){
+            if(db.getVersion()!=1)throw error;
+            try(Cursor c=db.rawQuery("SELECT json FROM playlists WHERE id=?",new String[]{id})){
+                if(!c.moveToFirst())return new JSONObject();
+                JSONObject row=new JSONObject(c.getString(0));
+                row.remove("position");
+                return row;
+            }
         }
     }
     private static void writePlaylistArtwork(SQLiteDatabase db,String id,JSONObject row)throws Exception{
@@ -95,7 +117,7 @@ final class PersonalDatabase extends SQLiteOpenHelper {
         JSONObject result=new JSONObject();
         if(ids.isEmpty()||!path.exists())return result;
         ArrayList<String> keys=new ArrayList<>(ids);
-        SQLiteDatabase db=getReadableDatabase();
+        SQLiteDatabase db=readOnly();
         for(int start=0;start<keys.size();start+=200){
             List<String> batch=keys.subList(start,Math.min(start+200,keys.size()));
             String placeholders=String.join(",",Collections.nCopies(batch.size(),"?"));
@@ -109,13 +131,15 @@ final class PersonalDatabase extends SQLiteOpenHelper {
         JSONArray result=new JSONArray();
         if(!path.exists())return result;
         String count=String.valueOf(Math.max(1,Math.min(limit,201)));
-        String sql="SELECT id,json FROM tracks WHERE id>?";
+        String sql="SELECT id,json FROM tracks WHERE id>? ORDER BY id LIMIT ?";
         String[] args=new String[]{after,count};
         if(!query.isEmpty()){
-            sql+=" AND (instr(lower(title),lower(?))>0 OR instr(lower(artist),lower(?))>0)";
+            sql="SELECT t.id,t.json FROM (SELECT id FROM tracks INDEXED BY tracks_search_fields "
+                    +"WHERE id>? AND (instr(lower(title),lower(?))>0 OR instr(lower(artist),lower(?))>0) "
+                    +"ORDER BY id LIMIT ?) matches JOIN tracks t ON t.id=matches.id ORDER BY matches.id";
             args=new String[]{after,query,query,count};
         }
-        try(Cursor c=getReadableDatabase().rawQuery(sql+" ORDER BY id LIMIT ?",args)){
+        try(Cursor c=getReadableDatabase().rawQuery(sql,args)){
             while(c.moveToNext())result.put(new JSONObject().put("key",c.getString(0)).put("track",new JSONObject(c.getString(1))));
         }
         return result;

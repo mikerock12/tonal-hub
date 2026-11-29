@@ -10,7 +10,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 final class RepertoireUiTests {
-    private static AccessibilityNodeInfo find(UiAutomation automation,String text,long timeout){
+    static AccessibilityNodeInfo find(UiAutomation automation,String text,long timeout){
         long end=SystemClock.uptimeMillis()+timeout;
         while(SystemClock.uptimeMillis()<end){
             AccessibilityNodeInfo root=automation.getRootInActiveWindow();

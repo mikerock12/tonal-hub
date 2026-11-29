@@ -21,7 +21,9 @@ interrupção depois do commit permita retomar a mesma playlist.
 
 Em **Sua música → Biblioteca**, abra **Todas as músicas** para ver a contagem de
 faixas únicas salvas no aparelho e buscar por título ou artista. A busca aceita
-substrings, com caixa ASCII ignorada pelo SQLite. Todas as músicas, favoritas
+substrings, com caixa ASCII ignorada pelo SQLite. O índice de busca contém
+identidade, título e artista e a consulta carrega metadados completos só
+para as faixas escolhidas da página. Todas as músicas, favoritas
 e playlists usam páginas de 100. Para reproduzir a partir de uma favorita ou
 playlist, o app prepara até 500 ocorrências a partir da faixa escolhida.
 Consultas obsoletas perdem prioridade quando a tela muda. Metadados consultados
@@ -39,7 +41,7 @@ as pistas de clima já registrados e pode rodar durante a reprodução.
 
 ## Migração e volta à versão anterior
 
-O esquema 2 acrescenta índices por faixa da playlist e por posição de favorita,
+O esquema 3 acrescenta índices por faixa da playlist e por posição de favorita,
 além de tabelas de capas endereçadas por SHA-256. A criação de índices e tabelas
 é transacional. As linhas antigas são preservadas. Uma capa embutida no esquema
 1 continua legível e passa para o armazenamento compartilhado quando a playlist

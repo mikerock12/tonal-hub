@@ -32,9 +32,9 @@ bool database(const QString &path, const std::function<bool(QSqlDatabase &)> &fn
         if (q.exec("PRAGMA user_version") && q.next()) {
           const auto version = q.value(0).toInt();
           q.finish();
-          if (version == 2) {
+          if (version == 3) {
             ok = fn(db);
-          } else if (version < 2 && q.exec("PRAGMA journal_mode=WAL") &&
+          } else if (version < 3 && q.exec("PRAGMA journal_mode=WAL") &&
                      q.exec("PRAGMA synchronous=FULL") && db.transaction()) {
             const bool schema =
                 q.exec("CREATE TABLE IF NOT EXISTS settings(id TEXT PRIMARY KEY,json TEXT NOT NULL)") &&
@@ -50,7 +50,8 @@ bool database(const QString &path, const std::function<bool(QSqlDatabase &)> &fn
                 q.exec("CREATE TABLE IF NOT EXISTS artwork(id TEXT PRIMARY KEY,image TEXT NOT NULL)") &&
                 q.exec("CREATE TABLE IF NOT EXISTS playlist_artwork(playlist_id TEXT PRIMARY KEY,cover_id TEXT NOT NULL)") &&
                 q.exec("CREATE INDEX IF NOT EXISTS playlist_artwork_cover ON playlist_artwork(cover_id)") &&
-                q.exec("PRAGMA user_version=2");
+                q.exec("CREATE INDEX IF NOT EXISTS tracks_search_fields ON tracks(id,title,artist)") &&
+                q.exec("PRAGMA user_version=3");
             if (schema && db.commit()) ok = fn(db);
             else db.rollback();
           }
@@ -191,21 +192,27 @@ QJsonArray trackPage(const QString &path, const QString &after, const QString &s
   if (!QFileInfo::exists(path)) return result;
   database(path, [&](auto &db) {
     QSqlQuery q(db);
-    if (search.isEmpty()) {
+    if(search.isEmpty()){
       q.prepare("SELECT id,json FROM tracks WHERE id>? ORDER BY id LIMIT ?");
-      q.addBindValue(after.isEmpty()?QStringLiteral(""):after);
-    } else {
-      q.prepare("SELECT id,json FROM tracks WHERE id>? AND (instr(lower(title),lower(?))>0 OR instr(lower(artist),lower(?))>0) ORDER BY id LIMIT ?");
-      q.addBindValue(after.isEmpty()?QStringLiteral(""):after);
-      q.addBindValue(search);
-      q.addBindValue(search);
+    }else{
+      const QString indexed="SELECT t.id,t.json FROM (SELECT id FROM tracks INDEXED BY tracks_search_fields "
+          "WHERE id>? AND (instr(lower(title),lower(?))>0 OR instr(lower(artist),lower(?))>0) "
+          "ORDER BY id LIMIT ?) matches JOIN tracks t ON t.id=matches.id ORDER BY matches.id";
+      if(!q.prepare(indexed)){
+        // A pre-V4 connection may be open before the worker creates the covering index.
+        if(!q.prepare("SELECT id,json FROM tracks WHERE id>? AND "
+                      "(instr(lower(title),lower(?))>0 OR instr(lower(artist),lower(?))>0) ORDER BY id LIMIT ?"))
+          return false;
+      }
     }
-    q.addBindValue(std::clamp(limit, 1, 201));
-    if (!q.exec()) return false;
-    while (q.next()) result.append(QJsonObject{{"key", q.value(0).toString()},
-      {"track", QJsonDocument::fromJson(q.value(1).toByteArray()).object()}});
+    q.addBindValue(after.isEmpty()?QStringLiteral(""):after);
+    if(!search.isEmpty()){q.addBindValue(search);q.addBindValue(search);}
+    q.addBindValue(std::clamp(limit,1,201));
+    if(!q.exec())return false;
+    while(q.next())result.append(QJsonObject{{"key",q.value(0).toString()},
+      {"track",QJsonDocument::fromJson(q.value(1).toByteArray()).object()}});
     return true;
-  }, true);
+  },true);
   return result;
 }
 qint64 trackCount(const QString &path) {

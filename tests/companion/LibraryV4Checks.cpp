@@ -86,7 +86,7 @@ void recoveryAndMigration(){
                                                      {"at",1},{"ms",2000},{"play",false}}}},
                     {"playlists",QJsonArray{QJsonObject{{"id","legacy-list"},{"name","Legacy"},{"tracks",entries}}}}};
   require(personal::save(path,state,previous),"seed migration");
-  sql(path,{"DROP INDEX playlist_items_track","DROP INDEX favorites_position","PRAGMA user_version=1"});
+  sql(path,{"DROP INDEX playlist_items_track","DROP INDEX favorites_position","DROP INDEX tracks_search_fields","PRAGMA user_version=1"});
   MusicCompanion music(nullptr,folder.path());
   require(persist(music),"transactional schema 1 migration");
   require(music.playlistTracks("legacy-list").size()==3&&music.favorites().size()==1,"upgrade lost playlist entries or favorite");
