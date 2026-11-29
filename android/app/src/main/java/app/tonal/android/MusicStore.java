@@ -44,26 +44,142 @@ final class MusicStore {
     static JSONObject safe(JSONObject t){JSONObject r=new JSONObject();for(String k:new String[]{"provider","source","id","uri","title","artist","album","genre","image","albumId","artistId","genreSource","metadataSource","year","durationMs","playable","server","account","localFile"})if(t.has(k))put(r,k,t.opt(k));if(!r.has("provider"))put(r,"provider",t.optString("source"));
         try{java.net.URI u=new java.net.URI(t.optString("stream"));if("https".equals(u.getScheme())&&u.getHost()!=null&&u.getUserInfo()==null&&u.getQuery()==null)put(r,"stream",u.toString());}catch(Exception ignored){}return r;}
     static JSONObject spotifyTrack(JSONObject item){JSONObject t=new JSONObject();String uri=item.optString("uri");put(t,"provider","Spotify");put(t,"id",uri);put(t,"uri",uri);put(t,"title",item.optString("name"));put(t,"artist",CatalogScreen.artists(item));put(t,"album",object(item,"album").optString("name"));put(t,"albumId",object(item,"album").optString("id"));try{put(t,"year",Integer.parseInt(object(item,"album").optString("release_date").substring(0,4)));}catch(Exception ignored){}JSONArray artists=array(item,"artists");if(artists.length()>0&&artists.optJSONObject(0)!=null)put(t,"artistId",artists.optJSONObject(0).optString("id"));put(t,"image",Artwork.large(item));put(t,"durationMs",item.optInt("duration_ms"));put(t,"playable",true);return t;}
-    void remember(JSONObject track){JSONObject tracks=object(data,"tracks"),saved=object(tracks,key(track)),clean=safe(track);if(!tracks.has(key(track))&&tracks.length()>=3000)return;clean.keys().forEachRemaining(k->{Object v=clean.opt(k);if(!(v instanceof String)||!((String)v).isEmpty())put(saved,k,v);});put(tracks,key(track),saved);put(data,"tracks",tracks);if(key(track).equals(key(current)))current=saved;save();}
+    private final LinkedHashMap<String,JSONObject> trackCache=new LinkedHashMap<>(64,.75f,true){
+        @Override protected boolean removeEldestEntry(Map.Entry<String,JSONObject> entry){return size()>512;}
+    };
+    private void rememberTrack(String id,JSONObject track){
+        JSONObject pending=object(data,"tracks");
+        put(pending,id,track);
+        put(data,"tracks",pending);
+        trackCache.put(id,track);
+    }
+    private JSONObject storedTracks(Collection<String> ids){
+        JSONObject pending=object(data,"tracks"),result=new JSONObject();
+        Set<String> missing=new LinkedHashSet<>();
+        for(String id:ids){
+            JSONObject row=pending.optJSONObject(id);
+            if(row==null)row=trackCache.get(id);
+            if(row!=null)put(result,id,row);else missing.add(id);
+        }
+        try{
+            JSONObject persisted=database.tracksById(missing);
+            for(Iterator<String> it=persisted.keys();it.hasNext();){
+                String id=it.next();
+                JSONObject row=persisted.getJSONObject(id);
+                trackCache.put(id,row);
+                put(result,id,row);
+            }
+        }catch(Exception e){Diagnostics.write("Biblioteca pessoal: falha ao consultar faixas");}
+        return result;
+    }
+    JSONObject storedTrack(String id){return object(storedTracks(Collections.singleton(id)),id);}
+    JSONObject recentState(){
+        JSONObject state=new JSONObject();
+        Set<String> ids=new LinkedHashSet<>();
+        JSONArray events=array(data,"events");
+        for(Object v:values(events))if(v instanceof JSONObject)ids.add(((JSONObject)v).optString("key"));
+        put(state,"events",events);
+        put(state,"tracks",storedTracks(ids));
+        return state;
+    }
+    private static JSONObject mergedTrack(JSONObject old,JSONObject patch)throws JSONException{
+        JSONObject merged=new JSONObject(old.toString());
+        for(Iterator<String> it=patch.keys();it.hasNext();){
+            String k=it.next();
+            Object value=patch.get(k);
+            if(!(value instanceof String)||!((String)value).isEmpty())merged.put(k,value);
+        }
+        return merged;
+    }
+    void remember(JSONObject track){
+        String id=key(track);
+        try{
+            JSONObject saved=mergedTrack(storedTrack(id),safe(track));
+            rememberTrack(id,saved);
+            if(id.equals(key(current)))current=saved;
+            save();
+        }catch(JSONException ignored){}
+    }
     int metadataRevision;MusicMetadata metadata;private MusicLyrics sharedLyrics;
     String discoverySourceSignature="";final ArrayList<JSONObject> discoveryAccepted=new ArrayList<>();
     private DiscoveryLyrics discoveryLyrics;
     DiscoveryLyrics discoveryLyrics(){if(discoveryLyrics==null)discoveryLyrics=new DiscoveryLyrics(new File(file.getBaseFile().getParentFile(),"discovery-cache-"+module+".json"),disk);return discoveryLyrics;}
     MusicLyrics lyrics(){if(sharedLyrics==null)sharedLyrics=new MusicLyrics(this);return sharedLyrics;}
-    void mergeMetadata(String key,JSONObject patch){JSONObject tracks=object(data,"tracks"),saved=tracks.optJSONObject(key);if(saved==null)return;JSONObject clean=safe(patch);for(Iterator<String> it=clean.keys();it.hasNext();){String k=it.next();if(Arrays.asList("provider","source","id","uri","server","account").contains(k))continue;Object v=clean.opt(k);if(!(v instanceof String)||!((String)v).isEmpty())put(saved,k,v);}put(tracks,key,saved);put(data,"tracks",tracks);if(key.equals(key(current)))current=saved;metadataRevision++;save();}
+    void mergeMetadata(String key,JSONObject patch){
+        JSONObject saved=storedTrack(key);
+        if(saved.length()==0)return;
+        JSONObject clean=safe(patch);
+        for(String field:new String[]{"provider","source","id","uri","server","account"})clean.remove(field);
+        try{
+            saved=mergedTrack(saved,clean);
+            rememberTrack(key,saved);
+            if(key.equals(key(current)))current=saved;
+            metadataRevision++;save();
+        }catch(JSONException ignored){}
+    }
+    void mergeArtistMetadata(String artistId,JSONObject patch){
+        // The cached records include unresolved catalog items that have not reached SQLite yet.
+        Set<String> ids=new LinkedHashSet<>(trackCache.keySet());
+        object(data,"tracks").keys().forEachRemaining(ids::add);
+        for(String id:ids)if(artistId.equals(storedTrack(id).optString("artistId")))mergeMetadata(id,patch);
+    }
     JSONObject summary(String kind,String value){return MusicInsights.summary(this,kind,value);}
 
     int revision;
     void save(){revision++;main.removeCallbacks(saveTask);main.postDelayed(saveTask,750);}
-    void persist(java.util.function.Consumer<Boolean> done){main.removeCallbacks(saveTask);String snapshot=data.toString();disk.execute(()->{boolean success;try{database.write(snapshot);success=true;}catch(Exception e){success=false;}boolean result=success;main.post(()->done.accept(result));});}
-    void flush(){if(restoring)return;main.removeCallbacks(saveTask);String snapshot=data.toString();disk.execute(()->{try{database.write(snapshot);}catch(Exception error){Diagnostics.write("Biblioteca pessoal: falha ao salvar SQLite");}});}
+    String lastStorageError="";
+    void persist(java.util.function.Consumer<Boolean> done){
+        if(restoring){done.accept(false);return;}
+        main.removeCallbacks(saveTask);
+        String snapshot=data.toString();
+        disk.execute(()->{
+            String failure="";
+            JSONObject sent=null;
+            try{
+                sent=new JSONObject(snapshot);
+                database.write(snapshot);
+            }catch(android.database.sqlite.SQLiteFullException error){
+                failure="Armazenamento insuficiente";
+            }catch(Exception error){
+                failure="Não foi possível gravar a biblioteca";
+            }
+            String error=failure;
+            JSONObject written=sent;
+            main.post(()->{
+                lastStorageError=error;
+                if(error.isEmpty()&&!restoring&&written!=null)acknowledgeLibrary(written);
+                done.accept(error.isEmpty());
+            });
+        });
+    }
+    private void acknowledgeLibrary(JSONObject state){
+        JSONObject written=object(state,"tracks");
+        JSONObject pending=object(data,"tracks");
+        for(Iterator<String> it=written.keys();it.hasNext();){
+            String id=it.next();
+            JSONObject row=pending.optJSONObject(id);
+            if(row!=null&&row.toString().equals(written.optJSONObject(id).toString()))pending.remove(id);
+        }
+        Map<String,String> confirmed=new HashMap<>();
+        for(Object value:values(array(state,"playlists"))){
+            JSONObject row=(JSONObject)value;
+            if(row.has("tracks"))confirmed.put(row.optString("id"),row.toString());
+        }
+        JSONArray playlists=array(data,"playlists");
+        for(int i=0;i<playlists.length();i++){
+            JSONObject row=playlists.optJSONObject(i);
+            if(!row.has("tracks")||!row.toString().equals(confirmed.get(row.optString("id"))))continue;
+            try{playlists.put(i,PersonalDatabase.playlistSummary(row));}catch(JSONException ignored){}
+        }
+    }
+    void flush(){if(!restoring)persist(ok->{if(!ok)Diagnostics.write("Biblioteca pessoal: "+lastStorageError);});}
     void select(JSONObject t){
-        if(t.optString("title").isEmpty())return;String id=key(t);JSONObject tracks=object(data,"tracks"),old=object(tracks,id),next=safe(t);
+        if(t.optString("title").isEmpty())return;String id=key(t);JSONObject old=storedTrack(id),next=safe(t);
         for(String k:new String[]{"album","image","albumId","artistId","genre","genreSource","metadataSource","tone","lyricsAnalyzed","topics","topicVersion"})if(old.has(k)&&(!next.has(k)||next.optString(k).isEmpty()))put(next,k,old.opt(k));
         if(!id.equals(key(current))){checkpoint();session=UUID.randomUUID().toString();pending=total=0;position=0;playing=false;at=SystemClock.elapsedRealtime();generation++;busy=false;lines=new JSONArray();lyricStatus="Busque a letra desta faixa • LRCLIB";}
-        current=next;put(tracks,id,next);
-        if(tracks.length()>3000){HashSet<String> keep=new HashSet<>();for(Object v:values(array(data,"favorites")))keep.add(String.valueOf(v));for(Object p:values(array(data,"playlists")))for(Object v:values(array((JSONObject)p,"tracks")))keep.add(String.valueOf(v));ArrayList<String> keys=new ArrayList<>();tracks.keys().forEachRemaining(keys::add);for(String k:keys)if(tracks.length()>3000&&!k.equals(id)&&!keep.contains(k))tracks.remove(k);}
-        put(data,"tracks",tracks);save();
+        current=next;
+        rememberTrack(id,next);
+        save();
     }
     void pulse(boolean active,int pos){if(stories!=null)stories.setPlaying(active||playbackPriority);long now=SystemClock.elapsedRealtime(),wall=now-at;at=now;int delta=pos-position;
         if(data.optBoolean("history",true)&&playing&&active&&delta>0&&delta<5000){long ms=Math.min(Math.min(2000,Math.max(0,wall)),delta);pending+=ms;total+=ms;if(pending>=5000)checkpoint();}
@@ -75,35 +191,221 @@ final class MusicStore {
         JSONArray kept=new JSONArray();for(int n=Math.max(0,events.length()-10000);n<events.length();n++){JSONObject row=events.optJSONObject(n);if(row!=null)kept.put(row);}put(data,"events",kept);save();
     }
     boolean liked(JSONObject t){String k=key(t);for(Object v:values(array(data,"favorites")))if(k.equals(v))return true;return false;}
-    void favorite(JSONObject t,boolean on){JSONObject tracks=object(data,"tracks"),stored=object(tracks,key(t)),clean=safe(t);clean.keys().forEachRemaining(k->{Object v=clean.opt(k);if(!(v instanceof String)||!((String)v).isEmpty())put(stored,k,v);});put(tracks,key(t),stored);put(data,"tracks",tracks);JSONArray next=new JSONArray();if(on)next.put(key(t));for(Object k:values(array(data,"favorites")))if(!key(t).equals(k))next.put(k);put(data,"favorites",next);save();}
+    void favorite(JSONObject t,boolean on){
+        String id=key(t);
+        try{rememberTrack(id,mergedTrack(storedTrack(id),safe(t)));}catch(JSONException ignored){return;}
+        JSONArray next=new JSONArray();
+        if(on)next.put(id);
+        for(Object value:values(array(data,"favorites")))if(!id.equals(value))next.put(value);
+        put(data,"favorites",next);
+        save();
+    }
     JSONArray favorites(){return resolve(array(data,"favorites"));}
     static String collectionKey(JSONObject item){return item.optString("provider",item.optString("source"))+"|"+item.optString("kind")+"|"+item.optString("id");}
     static JSONObject safeCollection(JSONObject item){JSONObject out=new JSONObject();for(String k:new String[]{"provider","source","id","kind","title","artist","image","detail","url"})if(item.has(k))put(out,k,item.optString(k));if(!out.has("provider"))put(out,"provider",out.optString("source"));for(String k:new String[]{"followers","playCount","favoriteCount","popularity"})if(item.has(k))put(out,k,Math.max(-1,item.optInt(k,-1)));return out;}
     boolean collectionLiked(JSONObject item){String key=collectionKey(item);for(Object value:values(array(data,"collectionFavorites")))if(collectionKey((JSONObject)value).equals(key))return true;return false;}
     void favoriteCollection(JSONObject item,boolean on){String key=collectionKey(item);String kind=item.optString("kind");if(item.optString("id").isEmpty()||!Arrays.asList("artist","album","playlist").contains(kind))return;JSONArray next=new JSONArray();if(on)next.put(safeCollection(item));for(Object value:values(array(data,"collectionFavorites")))if(!collectionKey((JSONObject)value).equals(key)&&next.length()<500)next.put(value);put(data,"collectionFavorites",next);save();}
     JSONArray collectionFavorites(){return array(data,"collectionFavorites");}
-    JSONArray resolve(JSONArray ids){JSONArray tracks=new JSONArray();JSONObject all=object(data,"tracks");for(Object k:values(ids)){JSONObject t=all.optJSONObject(String.valueOf(k));if(t!=null)tracks.put(t);}return tracks;}
+    JSONArray resolve(JSONArray ids){
+        Set<String> keys=new LinkedHashSet<>();
+        for(Object id:values(ids))keys.add(String.valueOf(id));
+        JSONObject all=storedTracks(keys);
+        JSONArray tracks=new JSONArray();
+        for(Object id:values(ids)){
+            JSONObject track=all.optJSONObject(String.valueOf(id));
+            if(track!=null)tracks.put(track);
+        }
+        return tracks;
+    }
+    static final class LibraryPage {
+        final JSONArray rows;final String next;final long count;
+        LibraryPage(JSONArray rows,String next,long count){this.rows=rows;this.next=next;this.count=count;}
+    }
+    private JSONArray pendingKeys(String playlist,boolean favorites){
+        if(favorites)return array(data,"favorites");
+        for(Object value:values(array(data,"playlists"))){
+            JSONObject row=(JSONObject)value;
+            if(!playlist.equals(row.optString("id"))||!row.has("tracks"))continue;
+            try{return new JSONArray(array(row,"tracks").toString());}catch(JSONException ignored){return null;}
+        }
+        return null;
+    }
+    private static final class CollectionWindow {
+        final JSONArray keys=new JSONArray();
+        final ArrayList<Integer> positions=new ArrayList<>();
+    }
+    private CollectionWindow collectionWindow(String playlist,JSONArray pending,int start,int limit,boolean shake,int seed)throws Exception{
+        CollectionWindow window=new CollectionWindow();
+        JSONArray keys=pending;
+        if(keys==null&&!shake){
+            JSONArray selected=database.playlistKeys(playlist,start,limit);
+            for(int i=0;i<selected.length();i++)window.keys.put(selected.getString(i));
+            for(int i=0;i<window.keys.length();i++)window.positions.add(start+i);
+            return window;
+        }
+        if(keys==null)keys=database.playlistKeys(playlist,0,1000);
+        List<Integer> order=new ArrayList<>();
+        if(shake){
+            for(int i=0;i<keys.length();i++)order.add(i);
+            Collections.shuffle(order,new Random(seed));
+        }
+        for(int i=start;i<Math.min(keys.length(),start+limit);i++){
+            int position=shake?order.get(i):i;
+            window.keys.put(keys.getString(position));
+            window.positions.add(position);
+        }
+        return window;
+    }
+    private JSONArray collectionRows(CollectionWindow window,JSONObject pending,int start,int limit)throws Exception{
+        Set<String> ids=new LinkedHashSet<>();
+        for(int i=0;i<Math.min(limit,window.keys.length());i++)ids.add(window.keys.getString(i));
+        JSONObject persisted=database.tracksById(ids);
+        JSONArray rows=new JSONArray();
+        for(int i=0;i<Math.min(limit,window.keys.length());i++){
+            String id=window.keys.getString(i);
+            JSONObject row=pending.optJSONObject(id);
+            if(row==null)row=persisted.optJSONObject(id);
+            if(row!=null)rows.put(new JSONObject(row.toString()).put("libraryPosition",start+i)
+                    .put("sourcePosition",window.positions.get(i)));
+        }
+        return rows;
+    }
+    private JSONObject pendingTrackSnapshot(){
+        try{return new JSONObject(object(data,"tracks").toString());}catch(JSONException e){throw new IllegalStateException(e);}
+    }
+    void requestLibraryPage(String playlist,boolean favorites,String search,String after,boolean shake,int seed,java.util.function.BooleanSupplier active,java.util.function.Consumer<LibraryPage> done){
+        if(restoring){done.accept(new LibraryPage(new JSONArray(),"",-1));return;}
+        boolean collection=favorites||!playlist.isEmpty();
+        JSONObject pending=pendingTrackSnapshot();
+        if(!collection&&pending.length()>0)flush();
+        JSONArray keys=collection?pendingKeys(playlist,favorites):null;
+        disk.execute(()->{
+            if(!active.getAsBoolean())return;
+            LibraryPage result;
+            try{
+                JSONArray rows;
+                String next="";
+                long count;
+                if(collection){
+                    int start=after.isEmpty()?0:Integer.parseInt(after);
+                    CollectionWindow window=collectionWindow(playlist,keys,start,101,shake,seed);
+                    if(window.keys.length()>100)next=String.valueOf(start+100);
+                    rows=collectionRows(window,pending,start,100);
+                    count=keys==null?-1:keys.length();
+                }else{
+                    JSONArray page=database.trackPage(after,search,101);
+                    rows=new JSONArray();
+                    for(int i=0;i<Math.min(100,page.length());i++)rows.put(page.getJSONObject(i).getJSONObject("track"));
+                    if(page.length()>100)next=page.getJSONObject(99).getString("key");
+                    count=database.trackCount();
+                }
+                result=new LibraryPage(rows,next,count);
+            }catch(Exception ignored){result=new LibraryPage(new JSONArray(),"",-1);}
+            LibraryPage page=result;
+            main.post(()->{if(active.getAsBoolean())done.accept(page);});
+        });
+    }
+    void requestLibraryQueue(String playlist,int start,boolean shake,int seed,int limit,java.util.function.Consumer<JSONArray> done){
+        if(restoring){done.accept(new JSONArray());return;}
+        JSONObject pending=pendingTrackSnapshot();
+        JSONArray keys=pendingKeys(playlist,playlist.isEmpty());
+        disk.execute(()->{
+            JSONArray result;
+            try{result=collectionRows(collectionWindow(playlist,keys,start,limit,shake,seed),pending,start,limit);}
+            catch(Exception ignored){result=new JSONArray();}
+            JSONArray rows=result;
+            main.post(()->done.accept(rows));
+        });
+    }
     String createPlaylist(String name){if(name.trim().isEmpty()||array(data,"playlists").length()>=100)return "";JSONObject p=new JSONObject();String id=UUID.randomUUID().toString();put(p,"id",id);put(p,"name",name.trim().substring(0,Math.min(100,name.trim().length())));put(p,"tracks",new JSONArray());JSONArray list=array(data,"playlists");list.put(p);put(data,"playlists",list);save();return id;}
-    String importPlaylist(String name,String description,String cover,JSONArray selected)throws Exception{return importPlaylist(name,description,cover,selected,new JSONArray());}
+    String importPlaylist(String name,String description,String cover,JSONArray selected)throws Exception{return importPlaylist(name,description,cover,selected,new JSONArray(),"","");}
     /** Text to Tonalify audit: requested reference, chosen URI, decision code and reason (no tokens, no lyrics). */
     static JSONArray safeImportAudit(JSONArray input){JSONArray out=new JSONArray();for(Object v:values(input)){if(!(v instanceof JSONObject)||out.length()>=500)continue;JSONObject o=(JSONObject)v,e=new JSONObject();
         String requested=o.optString("requested").trim(),reason=o.optString("reason").trim(),match=o.optString("match"),uri=o.optString("uri");
         put(e,"requested",requested.substring(0,Math.min(300,requested.length())));put(e,"reason",reason.substring(0,Math.min(300,reason.length())));put(e,"match",match.substring(0,Math.min(40,match.length())));
         if(uri.startsWith("spotify:track:")&&uri.length()<=64)put(e,"uri",uri);put(e,"manual",o.optBoolean("manual"));out.put(e);}return out;}
-    String importPlaylist(String name,String description,String cover,JSONArray selected,JSONArray audit)throws Exception{
+    String importPlaylist(String name,String description,String cover,JSONArray selected,JSONArray audit,String draftId,String targetId)throws Exception{
+        String id=draftId.isEmpty()?UUID.randomUUID().toString():draftId;
+        if(playlist(id).length()>0)return id;
         if(name.trim().isEmpty()||selected.length()==0||selected.length()>500||array(data,"playlists").length()>=100||cover.length()>262200)throw new IOException("Informe um nome e selecione músicas. Limite: 100 playlists / 500 músicas por importação.");
-        JSONObject next=new JSONObject(data.toString()),tracks=object(next,"tracks");JSONArray entries=new JSONArray();
-        for(Object value:values(selected)){JSONObject t=safe((JSONObject)value);if(!t.optString("uri").startsWith("spotify:track:"))throw new IOException("Identificação de faixa inválida");put(tracks,key(t),t);entries.put(key(t));}
-        if(tracks.length()>3000)throw new IOException("Limite de 3000 músicas na biblioteca pessoal");
-        String id=UUID.randomUUID().toString();JSONObject p=new JSONObject().put("id",id).put("name",name.trim().substring(0,Math.min(100,name.trim().length()))).put("description",description.substring(0,Math.min(300,description.length()))).put("cover",cover).put("tracks",entries).put("importSource","Text to Tonalify").put("importAudit",safeImportAudit(audit));
-        JSONArray lists=array(next,"playlists");lists.put(p);put(next,"playlists",lists);put(next,"tracks",tracks);
-        if(next.toString().getBytes(StandardCharsets.UTF_8).length>7*1024*1024)throw new IOException("A biblioteca atingiu o limite do backup. Remova capas/coleções antigas antes de importar.");
-        data=next;save();flush();return id;
+        if(restoring)throw new IOException("Aguarde a restauração da biblioteca");
+        HashSet<String> ids=new HashSet<>();
+        for(Object value:values(selected)){
+            JSONObject t=safe((JSONObject)value);
+            if(!t.optString("uri").startsWith("spotify:track:"))throw new IOException("Identificação de faixa inválida");
+            ids.add(key(t));
+        }
+        JSONObject previous=storedTracks(ids),tracks=new JSONObject();
+        JSONArray entries=new JSONArray();
+        for(Object value:values(selected)){
+            JSONObject track=safe((JSONObject)value);
+            String key=key(track);
+            JSONObject old=tracks.optJSONObject(key);
+            tracks.put(key,mergedTrack(old==null?object(previous,key):old,track));
+            entries.put(key);
+        }
+        JSONObject playlist=new JSONObject().put("id",id).put("name",name.trim().substring(0,Math.min(100,name.trim().length())))
+                .put("description",description.substring(0,Math.min(300,description.length()))).put("cover",cover).put("tracks",entries)
+                .put("importSource","Text to Tonalify").put("importAudit",safeImportAudit(audit));
+        if(!targetId.isEmpty()){
+            playlist.put("spotifyId",targetId).put("appendMode",true).put("appendBase",new JSONArray())
+                    .put("appendBaseReady",false).put("syncedCount",0).put("cloudComplete",false)
+                    .put("cloudUncertain",false).put("coverSynced",true);
+        }
+        tracks.keys().forEachRemaining(k->rememberTrack(k,object(tracks,k)));
+        JSONArray lists=array(data,"playlists");
+        lists.put(playlist);
+        put(data,"playlists",lists);
+        save();
+        return id;
     }
-    JSONObject playlist(String id){for(Object v:values(array(data,"playlists"))){JSONObject p=(JSONObject)v;if(id.equals(p.optString("id")))return p;}return new JSONObject();}
-    void patchPlaylist(String id,JSONObject patch){JSONObject p=playlist(id);for(String key:new String[]{"spotifyId","syncedCount","cloudUncertain","spotifyPublic","cloudComplete","coverSynced","appendMode","appendBase","appendBaseReady"})if(patch.has(key))put(p,key,patch.opt(key));save();flush();}
-    void add(String id,JSONObject t){JSONObject all=object(data,"tracks");JSONObject saved=object(all,key(t)),cleanTrack=safe(t);cleanTrack.keys().forEachRemaining(k->{Object v=cleanTrack.opt(k);if(!(v instanceof String)||!((String)v).isEmpty())put(saved,k,v);});put(all,key(t),saved);put(data,"tracks",all);for(Object v:values(array(data,"playlists"))){JSONObject p=(JSONObject)v;if(!id.equals(p.optString("id")))continue;JSONArray tracks=array(p,"tracks");boolean exists=false;for(Object k:values(tracks))exists|=key(t).equals(k);if(!exists&&tracks.length()<1000)tracks.put(key(t));put(p,"tracks",tracks);}save();}
-    void remove(String id,int row){for(Object v:values(array(data,"playlists"))){JSONObject p=(JSONObject)v;if(id.equals(p.optString("id")))array(p,"tracks").remove(row);}save();}
+    JSONObject playlist(String id){
+        for(Object value:values(array(data,"playlists"))){
+            JSONObject row=(JSONObject)value;
+            if(!id.equals(row.optString("id")))continue;
+            if(row.has("tracks"))return row;
+            try{return database.playlistById(id);}catch(Exception ignored){break;}
+        }
+        return new JSONObject();
+    }
+    private void putPlaylist(String id,JSONObject record){
+        JSONArray list=array(data,"playlists");
+        for(int i=0;i<list.length();i++){
+            if(!id.equals(list.optJSONObject(i).optString("id")))continue;
+            try{list.put(i,record);}catch(JSONException ignored){return;}
+            save();return;
+        }
+    }
+    void patchPlaylist(String id,JSONObject patch){
+        JSONObject row=playlist(id);
+        if(row.length()==0)return;
+        for(String key:new String[]{"spotifyId","syncedCount","cloudUncertain","spotifyPublic","cloudComplete","coverSynced","appendMode","appendBase","appendBaseReady"})
+            if(patch.has(key))put(row,key,patch.opt(key));
+        putPlaylist(id,row);
+    }
+    void renamePlaylist(String id,String name){
+        JSONObject row=playlist(id);
+        if(row.length()==0||name.trim().isEmpty())return;
+        put(row,"name",name.trim().substring(0,Math.min(100,name.trim().length())));
+        putPlaylist(id,row);
+    }
+    void add(String id,JSONObject track){
+        JSONObject row=playlist(id);
+        if(row.length()==0)return;
+        JSONArray entries=array(row,"tracks");
+        String identity=key(track);
+        if(entries.length()<1000&&!values(entries).contains(identity))entries.put(identity);
+        try{rememberTrack(identity,mergedTrack(storedTrack(identity),safe(track)));}catch(JSONException ignored){return;}
+        put(row,"tracks",entries);
+        putPlaylist(id,row);
+    }
+    void remove(String id,int position){
+        JSONObject row=playlist(id);
+        JSONArray entries=array(row,"tracks");
+        if(position<0||position>=entries.length())return;
+        entries.remove(position);
+        putPlaylist(id,row);
+    }
     void delete(String id){JSONArray all=array(data,"playlists");for(int i=all.length()-1;i>=0;i--)if(id.equals(all.optJSONObject(i).optString("id")))all.remove(i);put(data,"playlists",all);save();}
     void clearHistory(){put(data,"historyEpoch",UUID.randomUUID().toString());pending=total=0;put(data,"events",new JSONArray());save();}
     String exportBackup()throws Exception{checkpoint();return new JSONObject().put("format","tonal-personal-backup").put("version",1).put("module",module).put("createdAt",new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX",Locale.ROOT).format(new Date())).put("data",data).toString(2);}
@@ -112,38 +414,135 @@ final class MusicStore {
         if(text.getBytes(StandardCharsets.UTF_8).length>64*1024*1024)throw new IOException("Backup maior que 64 MiB");JSONObject doc=new JSONObject(text),incoming=doc.getJSONObject("data");JSONObject imported=incoming.getJSONObject("tracks");
         if(!doc.optString("format").equals("tonal-personal-backup")||doc.optInt("version")!=1||!module.equals(doc.optString("module"))||imported.length()>100000||array(incoming,"events").length()>250000||array(incoming,"playlists").length()>100)throw new IOException("Backup incompatível com este player");
         JSONObject clean=new JSONObject(),tracks=new JSONObject();for(Iterator<String> it=imported.keys();it.hasNext();){String k=it.next();JSONObject raw=imported.getJSONObject(k),t=safe(raw);if(!key(t).equals(k))throw new IOException("Identificação de música inválida");JSONObject tone=new JSONObject(),scores=object(raw,"tone");for(String name:new String[]{"intenso","contemplativo","afetivo","festivo"})if(scores.has(name))put(tone,name,Math.max(0,Math.min(11,scores.optDouble(name))));put(t,"tone",tone);put(t,"lyricsAnalyzed",raw.optBoolean("lyricsAnalyzed"));JSONObject topics=new JSONObject();for(String topic:MusicInsights.TOPICS){double score=object(raw,"topics").optDouble(topic,-1);if(Double.isFinite(score)&&score>=0)put(topics,topic,Math.min(1,score));}put(t,"topics",topics);put(t,"topicVersion",1);put(tracks,k,t);}
-        put(clean,"tracks",tracks);JSONArray favorites=new JSONArray();for(Object k:values(array(incoming,"favorites")))if(k instanceof String&&tracks.has((String)k)&&favorites.length()<3000)favorites.put(k);put(clean,"favorites",favorites);
+        put(clean,"tracks",tracks);JSONArray favorites=new JSONArray();for(Object k:values(array(incoming,"favorites")))if(k instanceof String&&tracks.has((String)k))favorites.put(k);put(clean,"favorites",favorites);
         JSONArray collections=new JSONArray();HashSet<String> collectionIds=new HashSet<>();for(Object value:values(array(incoming,"collectionFavorites"))){if(!(value instanceof JSONObject)||collections.length()>=500)continue;JSONObject item=safeCollection((JSONObject)value),raw=(JSONObject)value;String kind=item.optString("kind"),key=collectionKey(item);if(item.optString("id").isEmpty()||!Arrays.asList("artist","album","playlist").contains(kind)||!collectionIds.add(key))continue;for(String k:new String[]{"followers","playCount","favoriteCount","popularity"})if(raw.has(k))put(item,k,Math.max(-1,raw.optInt(k,-1)));collections.put(item);}put(clean,"collectionFavorites",collections);
         JSONArray playlists=new JSONArray();for(Object value:values(array(incoming,"playlists"))){JSONObject raw=(JSONObject)value,p=new JSONObject();put(p,"id",raw.getString("id"));put(p,"name",raw.optString("name").substring(0,Math.min(100,raw.optString("name").length())));JSONArray entries=new JSONArray();HashSet<String> seen=new HashSet<>();for(Object k:values(array(raw,"tracks")))if(k instanceof String&&tracks.has((String)k)&&entries.length()<1000)entries.put(k);put(p,"tracks",entries);put(p,"description",raw.optString("description").substring(0,Math.min(300,raw.optString("description").length())));String cover=raw.optString("cover");if(cover.startsWith("data:image/jpeg;base64,")&&cover.length()<=262200)put(p,"cover",cover);for(String key:new String[]{"spotifyId","syncedCount","cloudUncertain","spotifyPublic","cloudComplete","coverSynced","importSource","appendMode","appendBase","appendBaseReady"})if(raw.has(key))put(p,key,raw.opt(key));if(raw.opt("importAudit") instanceof JSONArray)put(p,"importAudit",safeImportAudit(raw.optJSONArray("importAudit")));playlists.put(p);}put(clean,"playlists",playlists);
         JSONArray events=new JSONArray();for(Object value:values(array(incoming,"events"))){JSONObject raw=(JSONObject)value;if(!tracks.has(raw.optString("key")))continue;JSONObject e=new JSONObject();put(e,"key",raw.optString("key"));put(e,"session",raw.optString("session",UUID.randomUUID().toString()));put(e,"at",raw.optLong("at"));put(e,"ms",Math.max(0,Math.min(86400000,raw.optLong("ms"))));put(e,"play",raw.optBoolean("play"));events.put(e);}put(clean,"events",events);
         for(String k:new String[]{"history","background","photo","translationDay","translationBytes","searches","lyricStyle","lyricSync","artistMetadata"})if(incoming.has(k))put(clean,k,incoming.opt(k));return clean;
     }
-    private void applyRestored(JSONObject clean){data=clean;JSONArray validSearches=new JSONArray();for(Object q:values(searches()))if(q instanceof String&&validSearches.length()<20)validSearches.put(((String)q).substring(0,Math.min(200,((String)q).length())));put(data,"searches",validSearches);put(data,"lyricStyle",lyricStyle());pending=total=0;session=UUID.randomUUID().toString();playing=false;at=SystemClock.elapsedRealtime();generation++;lyricVersion++;lines=new JSONArray();busy=false;save();
+    private void applyRestored(JSONObject clean){data=clean;trackCache.clear();JSONArray validSearches=new JSONArray();for(Object q:values(searches()))if(q instanceof String&&validSearches.length()<20)validSearches.put(((String)q).substring(0,Math.min(200,((String)q).length())));put(data,"searches",validSearches);put(data,"lyricStyle",lyricStyle());pending=total=0;session=UUID.randomUUID().toString();playing=false;at=SystemClock.elapsedRealtime();generation++;lyricVersion++;lines=new JSONArray();busy=false;save();
 statsRevision=-1;statsGeneration++;storyTracks=new JSONArray();statisticsReport=new JSONObject();insightsReport=new JSONObject();storyRequest++;storyPending=false;if(stories!=null)stories.resetSummary();}
     void restoreBackup(String text)throws Exception{JSONObject clean=validateBackup(text,module);checkpoint();put(clean,"libraryEpoch",UUID.randomUUID().toString());applyRestored(clean);}
-    void exportFullBackup(android.net.Uri target,java.util.function.Consumer<Boolean> done){
-        if(restoring){done.accept(false);return;}
-        checkpoint();String snapshot=data.toString();disk.execute(()->{long count=0;boolean ok=false;
-            try{database.write(snapshot);JSONObject all=database.fullSnapshot();byte[] bytes=new JSONObject().put("format","tonal-personal-backup").put("version",1).put("module",module).put("createdAt",new Date().toString()).put("data",all).toString().getBytes(StandardCharsets.UTF_8);
-                if(bytes.length>64*1024*1024||object(all,"tracks").length()>100000||array(all,"events").length()>250000)throw new IOException("Backup ultrapassa o limite de importação");
-                try(OutputStream stream=app.getContentResolver().openOutputStream(target,"wt")){if(stream==null)throw new IOException();stream.write(bytes);stream.flush();}count=bytes.length;ok=true;
-            }catch(Exception ignored){}boolean success=ok;long bytes=count;main.post(()->{if(success){put(data,"lastBackupBytes",bytes);put(data,"lastBackupAt",new Date().toString());save();}done.accept(success);});
+    static final class BackupOperation {
+        volatile long bytes;
+        volatile boolean cancelled,committing;
+        boolean update(long bytes){this.bytes=bytes;return !cancelled;}
+        void cancel(){if(!committing)cancelled=true;}
+    }
+    BackupOperation backupOperation;
+    private void finishBackup(BackupOperation operation,String error,long bytes,java.util.function.Consumer<Boolean> done){
+        main.post(()->{
+            if(backupOperation==operation)backupOperation=null;
+            lastStorageError=error;
+            if(error.isEmpty()&&bytes>0){
+                put(data,"lastBackupBytes",bytes);
+                put(data,"lastBackupAt",new Date().toString());save();
+            }
+            done.accept(error.isEmpty());
         });
     }
-    void restoreFullBackup(android.net.Uri source,java.util.function.Consumer<Boolean> done){
-        if(restoring){done.accept(false);return;}checkpoint();flush();main.removeCallbacks(saveTask);restoring=true;
-        disk.execute(()->{JSONObject result=null;try(InputStream stream=app.getContentResolver().openInputStream(source);ByteArrayOutputStream bytes=new ByteArrayOutputStream()){
-            if(stream==null)throw new IOException();byte[] block=new byte[8192];for(int n;(n=stream.read(block))!=-1;){if(bytes.size()+n>64*1024*1024)throw new IOException();bytes.write(block,0,n);}JSONObject clean=validateBackup(bytes.toString("UTF-8"),module);put(clean,"libraryEpoch",UUID.randomUUID().toString());database.write(clean.toString());result=database.read();
-        }catch(Exception ignored){}JSONObject restored=result;main.post(()->{restoring=false;if(restored!=null)applyRestored(restored);else save();done.accept(restored!=null);});});
+    BackupOperation exportFullBackup(android.net.Uri target,java.util.function.Consumer<Boolean> done){
+        if(backupOperation!=null)return null;
+        checkpoint();
+        String snapshot=data.toString();
+        BackupOperation operation=new BackupOperation();
+        backupOperation=operation;
+        disk.execute(()->{
+            File staging=null;
+            String failure="";
+            long bytes=0;
+            try{
+                database.write(snapshot);
+                staging=File.createTempFile("tonal-backup-",".tmp",app.getCacheDir());
+                try(FileOutputStream file=new FileOutputStream(staging);BufferedOutputStream output=new BufferedOutputStream(file)){
+                    bytes=database.writeBackup(output,module,operation::update);
+                    file.getFD().sync();
+                }
+                operation.committing=true;
+                if(operation.cancelled)throw new InterruptedIOException("Backup cancelado");
+                try(InputStream input=new FileInputStream(staging);OutputStream output=app.getContentResolver().openOutputStream(target,"wt")){
+                    if(output==null)throw new IOException("Não foi possível abrir o destino");
+                    byte[] block=new byte[65536];
+                    for(int n;(n=input.read(block))!=-1;)output.write(block,0,n);
+                    output.flush();
+                }
+            }catch(android.database.sqlite.SQLiteFullException error){
+                failure="Armazenamento insuficiente";
+            }catch(IOException error){
+                failure=storageError(error,"Não foi possível salvar o backup completo");
+            }catch(Exception error){
+                failure="Não foi possível salvar o backup completo";
+            }finally{if(staging!=null)staging.delete();}
+            finishBackup(operation,failure,bytes,done);
+        });
+        return operation;
+    }
+    private static String storageError(IOException error,String fallback){
+        for(Throwable cause=error;cause!=null;cause=cause.getCause())
+            if(cause instanceof android.system.ErrnoException&&((android.system.ErrnoException)cause).errno==android.system.OsConstants.ENOSPC)
+                return "Armazenamento insuficiente";
+        String message=error.getMessage();
+        if(message!=null&&message.contains("ENOSPC"))return "Armazenamento insuficiente";
+        if(error instanceof InterruptedIOException)return message;
+        return fallback;
+    }
+    BackupOperation restoreFullBackup(android.net.Uri source,java.util.function.Consumer<Boolean> done){
+        if(backupOperation!=null)return null;
+        checkpoint();flush();main.removeCallbacks(saveTask);restoring=true;
+        BackupOperation operation=new BackupOperation();
+        backupOperation=operation;
+        disk.execute(()->{
+            JSONObject result=null;
+            String failure="";
+            try(InputStream raw=app.getContentResolver().openInputStream(source)){
+                if(raw==null)throw new IOException();
+                try(BufferedInputStream input=new BufferedInputStream(raw,65536)){
+                    input.mark(2048);
+                    ByteArrayOutputStream header=new ByteArrayOutputStream();
+                    for(int i=0;i<2048;i++){
+                        int value=input.read();
+                        if(value==-1||value=='\n')break;
+                        header.write(value);
+                    }
+                    input.reset();
+                    if(PersonalDatabase.isStreamingBackup(header.toByteArray())){
+                        result=database.readBackup(input,module,operation::update);
+                    }else{
+                        ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+                        byte[] block=new byte[8192];
+                        for(int n;(n=input.read(block))!=-1;){
+                            if(bytes.size()+n>64*1024*1024)throw new IOException("Backup JSON legado maior que 64 MiB");
+                            bytes.write(block,0,n);
+                            if(!operation.update(bytes.size()))throw new InterruptedIOException("Restauração cancelada");
+                        }
+                        JSONObject clean=validateBackup(bytes.toString("UTF-8"),module);
+                        put(clean,"libraryEpoch",UUID.randomUUID().toString());
+                        if(operation.cancelled)throw new InterruptedIOException("Restauração cancelada");
+                        database.write(clean.toString());result=database.read();
+                    }
+                }
+            }catch(android.database.sqlite.SQLiteFullException error){
+                failure="Armazenamento insuficiente";
+            }catch(IOException error){
+                failure=storageError(error,"Backup inválido ou incompatível. A biblioteca anterior foi preservada.");
+            }catch(Exception error){
+                failure="Backup corrompido ou incompatível. A biblioteca anterior foi preservada.";
+            }
+            JSONObject restored=result;
+            main.post(()->{restoring=false;if(restored!=null)applyRestored(restored);else save();});
+            finishBackup(operation,failure,0,done);
+        });
+        return operation;
     }
     static List<Object> values(JSONArray a){ArrayList<Object> r=new ArrayList<>();for(int i=0;i<a.length();i++)r.add(a.opt(i));return r;}
     JSONObject tone(String text,String genre){JSONObject result=new JSONObject(),defs=object(rules,"tones");List<String> words=Arrays.asList(IndieCatalog.normalize(text).split(" "));Iterator<String> it=defs.keys();while(it.hasNext()){String k=it.next();JSONObject d=object(defs,k);int hits=0;HashSet<String> lex=new HashSet<>();for(Object v:values(array(d,"words")))lex.add(IndieCatalog.normalize(String.valueOf(v)));for(String w:words)if(lex.contains(w))hits++;int bonus=0;for(Object g:values(array(d,"genres")))if(IndieCatalog.normalize(genre).contains(IndieCatalog.normalize(String.valueOf(g))))bonus=1;put(result,k,Math.min(10,hits)+bonus);}return result;}
-    void analyze(){StringBuilder text=new StringBuilder();for(Object v:values(lines))text.append(((JSONObject)v).optString("text")).append('\n');stories().capture(current,text.toString());put(current,"tone",tone(text.toString(),current.optString("genre")));put(current,"lyricsAnalyzed",!text.toString().trim().isEmpty());JSONObject topics=text.toString().trim().isEmpty()?new JSONObject():MusicInsightModel.analyze(text.toString());put(current,"topics",topics);put(current,"topicVersion",1);JSONObject all=object(data,"tracks");put(all,key(current),current);put(data,"tracks",all);save();}
+    void analyze(){StringBuilder text=new StringBuilder();for(Object v:values(lines))text.append(((JSONObject)v).optString("text")).append('\n');stories().capture(current,text.toString());put(current,"tone",tone(text.toString(),current.optString("genre")));put(current,"lyricsAnalyzed",!text.toString().trim().isEmpty());JSONObject topics=text.toString().trim().isEmpty()?new JSONObject():MusicInsightModel.analyze(text.toString());put(current,"topics",topics);put(current,"topicVersion",1);rememberTrack(key(current),current);save();}
     JSONArray storyTracks=new JSONArray();JSONObject statisticsReport=new JSONObject(),insightsReport=new JSONObject();private int statsDays=-1,statsRevision=-1;private String statsDimension="";private boolean statsRunning;private int statsGeneration;
     boolean statisticsBusy(){return statsRunning;}
     long databaseBytes(){return database.bytes();}
     boolean homeHistoryError;
     void requestHomeAlbums(java.util.function.Consumer<JSONArray> done){
+        if(restoring){done.accept(new JSONArray());return;}
         String snapshot=data.toString();
         disk.execute(()->{JSONArray albums;boolean failed=false;try{database.write(snapshot);albums=HomeAlbums.collect(database.historySnapshot(new JSONObject(snapshot),0));}
             catch(Exception e){failed=true;try{albums=HomeAlbums.collect(new JSONObject(snapshot));}catch(Exception ignored){albums=new JSONArray();}}

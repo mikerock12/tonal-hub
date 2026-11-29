@@ -241,11 +241,40 @@ int main(int argc,char **argv){QCoreApplication app(argc,argv);app.setOrganizati
             }
             {   TextPlaylistImport after(&music,server);after.setDraftFolder(drafts);bool recovery=false;for(auto v:after.drafts())recovery|=v.toMap()["recovery"].toBool();
                 expectCore(recovery,"interrupted session offered as automatic recovery");}
+            {   // V4: the Ohio-shaped draft finishes after adding twelve recordings to a library above 3,000.
+                QVariantList oldCatalog;
+                for(int i=0;i<3001;++i){
+                    oldCatalog.append(QVariantMap{{"provider","Internet Archive"},{"id","old-"+QString::number(i)},
+                                                 {"title","Old fixture "+QString::number(i)}});
+                }
+                music.rememberTracks(oldCatalog);
+                TextPlaylistImport ohio(&music,server);
+                ohio.setRequestSpacing(0);
+                ohio.setDraftFolder(drafts);
+                QString text;
+                for(int i=1;i<=200;++i)text+=QString("Banda %1 - %2 %3\n").arg(i%17)
+                        .arg(i<=188?"Song":"Missing").arg(i);
+                ohio.parse(text);
+                ohio.search();
+                {QElapsedTimer time;time.start();while(ohio.busy()&&time.elapsed()<60000)QCoreApplication::processEvents();}
+                expectCore(ohio.selectedCount()==188&&ohio.saveDraft("Ohio V4 sintético"),"V4 draft starts with 188 selected");
+                QVariantList pending;
+                for(auto row:ohio.rows())if(!row.toMap()["selected"].toBool())pending<<row.toMap()["requestId"];
+                expectCore(pending.size()==12&&ohio.addBatch(list(201,212,"Extra"),0,{},"replace",pending,false),"V4 replaces twelve pendings");
+                waitFor([&]{return !ohio.busy();});
+                expectCore(ohio.selectedCount()==200,"all 200 references became selected");
+                const auto draft=ohio.draftId();
+                expectCore(ohio.saveLocal("Ohio V4 sintético","",true),"V4 local save accepted");
+                waitFor([&]{return !ohio.busy();});
+                expectCore(ohio.savedId()==draft&&music.playlistTracks(draft).size()==200,"Ohio V4 durable local playlist");
+                expectCore(!QFileInfo::exists(drafts+"/"+draft+".json"),"finished draft cleared only after commit");
+            }
+
         }
         {MusicCompanion reopened(nullptr,storage.path());expectCore(reopened.playlistTracks(saved).size()==2&&reopened.playlistDetails(saved)["description"]=="Descrição","playlist/description persistence");
          const auto expected=reopened.playlistDetails(saved);auto backup=QUrl::fromLocalFile(storage.filePath("roundtrip.tonal-backup.json"));
-         expectCore(reopened.exportBackup(backup),"imported playlist backup export");reopened.deletePlaylist(saved);
-         expectCore(reopened.restoreBackup(backup)&&reopened.playlistTracks(saved).size()==2,"backup restore lost intentional reprise");
+         expectCore(reopened.exportBackup(backup),"imported playlist backup export");waitFor([&]{return !reopened.backupBusy();});reopened.deletePlaylist(saved);
+         expectCore(reopened.restoreBackup(backup),"imported playlist backup restore");waitFor([&]{return !reopened.backupBusy();});expectCore(reopened.playlistTracks(saved).size()==2,"backup restore lost intentional reprise");
          const auto actual=reopened.playlistDetails(saved);for(auto field:{"description","cover","spotifyId","syncedCount","coverSynced","cloudComplete"})expectCore(actual[field]==expected[field],"backup lost imported playlist metadata");}
         QTemporaryDir blocked;QFile blocker(blocked.filePath("file-not-folder"));expectCore(blocker.open(QIODevice::WriteOnly),"disk failure fixture");blocker.close();
         {MusicCompanion failed(nullptr,blocker.fileName());int writes=0;TextPlaylistImport importer(&failed,[&](const auto &,const auto &,const auto &,const auto &,const auto &,auto,auto){++writes;});
