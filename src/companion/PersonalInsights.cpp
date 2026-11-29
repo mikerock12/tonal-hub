@@ -48,20 +48,20 @@ void MusicCompanion::alignLyrics(int row,int position){if(row<0||row>=m_lines.si
 int MusicCompanion::lineAt(int position) const{auto state=m_data["lyricSync"].toObject()[syncKey()].toObject();if(!state["enabled"].toBool(true))return -1;int found=-1;for(int i=0;i<m_lines.size();++i){int time=m_lines[i].toMap()["time"].toInt();if(time>=0&&time<=position+state["offsetMs"].toInt())found=i;else if(time<0){auto mark=state["marks"].toObject()[QString::number(i)];if(mark.isDouble()&&mark.toInt()<=position)found=i;}}return found;}
 bool MusicCompanion::exportSyncFeedback(const QUrl &url){if(!url.isLocalFile())return false;QSaveFile file(url.toLocalFile());if(!file.open(QIODevice::WriteOnly))return false;QJsonObject feedback{{"format","tonal-lyrics-sync-feedback-v1"},{"track",QJsonObject::fromVariantMap(safeTrack(m_current))},{"lyricFingerprint",syncKey()},{"alignment",m_data["lyricSync"].toObject()[syncKey()]},{"provider","LRCLIB"},{"notice","Ajuste local desta versão; revise antes de compartilhar. Nenhum envio automático."}};file.write(QJsonDocument(feedback).toJson());return file.commit();}
 QVariantMap MusicCompanion::summary(const QString &kind,const QString &value) const{
-  if(m_summaryRevision!=m_revision){m_summaryRevision=m_revision;m_summary.clear();auto tracks=m_data["tracks"].toObject();for(auto v:m_data["events"].toArray()){auto e=v.toObject();auto t=tracks[e["key"].toString()].toObject();if(t.isEmpty())continue;for(auto dim:{QString("track"),QString("artist"),QString("album")}){QString id=dim=="track"?e["key"].toString():dim=="artist"?t["artist"].toString():t["artist"].toString()+"|"+t["album"].toString();auto k=dim+"|"+id;auto r=m_summary[k];r["ms"]=r["ms"].toDouble()+std::clamp(e["ms"].toDouble(),0.,86400000.);r["plays"]=r["plays"].toInt()+(e["play"].toBool()?1:0);auto ids=r["ids"].toStringList();if(!ids.contains(e["key"].toString()))ids<<e["key"].toString();r["ids"]=ids;r["tracks"]=ids.size();m_summary[k]=r;}}}return m_summary.value(kind+"|"+value);
+  if(m_summaryRevision!=m_revision){m_summaryRevision=m_revision;m_summary.clear();auto tracks=recentState().value("tracks").toObject();for(auto v:m_data["events"].toArray()){auto e=v.toObject();auto t=tracks[e["key"].toString()].toObject();if(t.isEmpty())continue;for(auto dim:{QString("track"),QString("artist"),QString("album")}){QString id=dim=="track"?e["key"].toString():dim=="artist"?t["artist"].toString():t["artist"].toString()+"|"+t["album"].toString();auto k=dim+"|"+id;auto r=m_summary[k];r["ms"]=r["ms"].toDouble()+std::clamp(e["ms"].toDouble(),0.,86400000.);r["plays"]=r["plays"].toInt()+(e["play"].toBool()?1:0);auto ids=r["ids"].toStringList();if(!ids.contains(e["key"].toString()))ids<<e["key"].toString();r["ids"]=ids;r["tracks"]=ids.size();m_summary[k]=r;}}}return m_summary.value(kind+"|"+value);
 }
-void MusicCompanion::mergeMetadata(const QString &id,const QVariantMap &patch){auto tracks=m_data["tracks"].toObject(),track=tracks[id].toObject();if(track.isEmpty())return;for(auto field:{"album","image","genre","artistId","albumId","genreSource","metadataSource"})if(!patch.value(field).toString().isEmpty())track[field]=patch.value(field).toString();tracks[id]=track;m_data["tracks"]=tracks;if(key(m_current)==id){m_current=track.toVariantMap();emit currentChanged();}save();}
+void MusicCompanion::mergeMetadata(const QString &id,const QVariantMap &patch){auto track=storedTrack(id);if(track.isEmpty())return;for(auto field:{"album","image","genre","artistId","albumId","genreSource","metadataSource"})if(!patch.value(field).toString().isEmpty())track[field]=patch.value(field).toString();rememberTrack(id,track);if(key(m_current)==id){m_current=track.toVariantMap();emit currentChanged();}save();}
 
-void MusicCompanion::refreshMetadata(){auto events=m_data["events"].toArray();auto tracks=m_data["tracks"].toObject(),checks=m_data["metadataChecks"].toObject();int count=0;for(int i=events.size()-1;i>=0&&count<24;--i){auto id=events[i].toObject()["key"].toString();auto t=tracks[id].toObject();if(t.isEmpty()||m_metadataPending.contains(id))continue;const auto check=checks[id].toObject();if(QDateTime::currentMSecsSinceEpoch()-qint64(check["at"].toDouble())<qint64(check["ttl"].toDouble(3600000)))continue;if(!t["genre"].toString().isEmpty()&&!t["album"].toString().isEmpty())continue;m_metadataPending.insert(id);m_metadataQueue<<id;count++;}metadataNext();}
+void MusicCompanion::refreshMetadata(){auto events=m_data["events"].toArray();auto checks=m_data["metadataChecks"].toObject();int count=0;for(int i=events.size()-1;i>=0&&count<24;--i){auto id=events[i].toObject()["key"].toString();auto t=storedTrack(id);if(t.isEmpty()||m_metadataPending.contains(id))continue;const auto check=checks[id].toObject();if(QDateTime::currentMSecsSinceEpoch()-qint64(check["at"].toDouble())<qint64(check["ttl"].toDouble(3600000)))continue;if(!t["genre"].toString().isEmpty()&&!t["album"].toString().isEmpty())continue;m_metadataPending.insert(id);m_metadataQueue<<id;count++;}metadataNext();}
 bool MusicCompanion::lookUpGenre(const QVariantMap &track){
-  rememberTracks({track});const auto id=key(track);const auto t=m_data["tracks"].toObject()[id].toObject();if(t.isEmpty())return false;
+  rememberTracks({track});const auto id=key(track);const auto t=storedTrack(id);if(t.isEmpty())return false;
   const auto check=m_data["metadataChecks"].toObject()[id].toObject();
   if(QDateTime::currentMSecsSinceEpoch()-qint64(check["at"].toDouble())<qint64(check["ttl"].toDouble(3600000)))return false;
   if(!m_metadataPending.contains(id)){m_metadataPending.insert(id);m_metadataQueue.prepend(id);metadataNext();}
   return true;
 }
 void MusicCompanion::metadataNext(){
-  if(m_metadataBusy||m_metadataQueue.isEmpty())return;m_metadataBusy=true;const auto id=m_metadataQueue.takeFirst();const auto track=m_data["tracks"].toObject()[id].toObject();
+  if(m_metadataBusy||m_metadataQueue.isEmpty())return;m_metadataBusy=true;const auto id=m_metadataQueue.takeFirst();const auto track=storedTrack(id);
   const auto cacheKey=track["artist"].toString()+"|"+track["album"].toString();auto finish=[this,id,cacheKey](const QString &genre){if(!genre.isEmpty()){mergeMetadata(id,{{"genre",genre},{"genreSource","MusicBrainz • artista confirmado"}});auto cache=m_data["publicArtistMetadata"].toObject();cache[cacheKey]=QJsonObject{{"genre",genre},{"at",double(QDateTime::currentMSecsSinceEpoch())}};if(cache.size()>1000)cache.erase(cache.begin());m_data["publicArtistMetadata"]=cache;}auto checks=m_data["metadataChecks"].toObject();checks[id]=QJsonObject{{"at",double(QDateTime::currentMSecsSinceEpoch())},{"ttl",double(genre.isEmpty()?3600000:30LL*86400000)}};m_data["metadataChecks"]=checks;save();m_metadataPending.remove(id);m_metadataBusy=false;QTimer::singleShot(1200,this,[this]{metadataNext();});};
   auto cached=m_data["publicArtistMetadata"].toObject()[cacheKey].toObject();if(QDateTime::currentMSecsSinceEpoch()-qint64(cached["at"].toDouble())<30LL*86400000&&!cached["genre"].toString().isEmpty()){finish(cached["genre"].toString());return;}
   const QString name=track["artist"].toString();if(name.isEmpty()){finish({});return;}emit metadataRequested(track.toVariantMap());
@@ -72,8 +72,8 @@ void MusicCompanion::metadataNext(){
   get(url,[finish,fetchGenre,findRelease,name](int status,const QJsonDocument &doc){if(status!=200){finish({});return;}QSet<QString> ids;for(auto v:doc.object()["artists"].toArray()){auto a=v.toObject();if(a["name"].toString().compare(name,Qt::CaseInsensitive)==0&&a["score"].toInt()>=98)ids.insert(a["id"].toString());}if(ids.size()==1)fetchGenre(*ids.begin());else findRelease();});
 }
 
-QVariantMap MusicCompanion::statistics(int days,const QString &dimension) const{return statisticsFor(m_data,days,dimension);}
-QVariantMap MusicCompanion::insights(int days) const{return m_statisticsDays==days&&!m_insightsReport.isEmpty()?m_insightsReport:insightsFor(m_data,days);}
+QVariantMap MusicCompanion::statistics(int days,const QString &dimension) const{return statisticsFor(recentState(),days,dimension);}
+QVariantMap MusicCompanion::insights(int days) const{return m_statisticsDays==days&&!m_insightsReport.isEmpty()?m_insightsReport:insightsFor(recentState(),days);}
 void MusicCompanion::requestHomeAlbums(){
  if(m_restoring||m_homeRunning)return;m_homeRunning=true;
  const auto data=m_data;const auto path=m_path;auto written=m_written;QPointer<MusicCompanion> self(this);
@@ -94,13 +94,42 @@ void MusicCompanion::requestStatistics(int days,const QString &dimension){
  QMetaObject::invokeMethod(m_disk,[self,data,path,written,days,dimension,cutoff,token]{
   const bool saved=personal::save(path,data,*written);auto snapshot=personal::historySnapshot(path,data,cutoff);
   auto report=MusicCompanion::statisticsFor(snapshot,days,dimension);auto insights=MusicCompanion::insightsFor(snapshot,days);report["historyError"]=!saved||snapshot["historyError"].toBool();
-  QVariantList selected;for(auto row:MusicCompanion::statisticsFor(snapshot,days,"tracks")["rows"].toList()){auto tracks=row.toMap()["tracks"].toList();if(!tracks.isEmpty())selected<<tracks[0];if(selected.size()>=8)break;}
-  QMetaObject::invokeMethod(QCoreApplication::instance(),[self,selected,report,insights,saved,token]{if(!self)return;self->m_statisticsRunning=false;
+  QMetaObject::invokeMethod(QCoreApplication::instance(),[self,report,insights,saved,token]{if(!self)return;self->m_statisticsRunning=false;
    if(token!=self->m_statisticsGeneration){self->m_statisticsRevision=~quint64(0);self->requestStatistics(self->m_statisticsDays,self->m_statisticsDimension);return;}
-   self->m_statisticsData=QJsonObject{{"ready",true}};self->m_statisticsTracks=selected;self->m_statisticsReport=report;self->m_insightsReport=insights;emit self->statisticsChanged();emit self->changed();if(!saved)emit self->message("Não foi possível confirmar os dados em disco.");},Qt::QueuedConnection);
+   self->m_statisticsReport=report;self->m_insightsReport=insights;emit self->statisticsChanged();emit self->changed();if(!saved)emit self->message("Não foi possível confirmar os dados em disco.");},Qt::QueuedConnection);
  },Qt::QueuedConnection);
 }
 QVariantMap MusicCompanion::storageInfo() const{
  auto bytes=[](const QString &p){return QFileInfo(p).size();};qint64 db=bytes(m_path)+bytes(m_path+"-wal")+bytes(m_path+"-shm");
  return {{"databaseBytes",db},{"lastBackupBytes",m_data["lastBackupBytes"].toDouble()},{"lastBackupAt",m_data["lastBackupAt"].toString()}};
+}
+
+
+void MusicCompanion::selectStoryPeriod(int days){
+ if(m_storyDays==days)return;
+ m_storyDays=days;
+ ++m_storyRequest;
+ m_stories->selectPeriod(days);
+}
+void MusicCompanion::analyzeStories(int days){
+ if(m_restoring){m_stories->fail("Aguarde a restauração da biblioteca para resumir o repertório.");return;}
+ days=std::clamp(days,0,365000);
+ checkpoint();
+ m_storyDays=days;
+ const auto request=++m_storyRequest;
+ m_stories->begin(days);
+ const auto state=m_data;
+ const auto path=m_path;
+ const auto written=m_written;
+ const qint64 cutoff=days==0?0:QDateTime(QDate::currentDate().addDays(1-days),QTime(0,0),QTimeZone::systemTimeZone()).toMSecsSinceEpoch();
+ QPointer<MusicCompanion> self(this);
+ QMetaObject::invokeMethod(m_disk,[self,state,path,written,request,days,cutoff]{
+  QJsonArray rows;
+  const bool ok=personal::save(path,state,*written)&&personal::storyTracks(path,cutoff,rows);
+  QMetaObject::invokeMethod(QCoreApplication::instance(),[self,days,request,ok,rows]{
+   if(!self||self->m_storyRequest!=request)return;
+   if(ok)self->m_stories->analyze(rows.toVariantList(),days);
+   else self->m_stories->fail("Não foi possível consultar as escutas. Tente novamente.");
+  },Qt::QueuedConnection);
+ },Qt::QueuedConnection);
 }

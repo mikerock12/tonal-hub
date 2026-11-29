@@ -12,6 +12,8 @@ public:
  QVariantMap state()const{return m_state;}
  void capture(const QVariantMap &,const QString &){}
  void analyze(const QVariantList &,int);
+ void begin(int days);
+ void fail(const QString &message);
  void selectPeriod(int);
  void resetSummary();
  void setPlaying(bool){}
@@ -22,6 +24,7 @@ signals:
  void changed();
 private:
  void removeLegacyFiles();
+ void clear();
  QString m_root,m_summary,m_sources;
  QVariantList m_items;
  int m_days=7;

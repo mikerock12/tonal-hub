@@ -442,13 +442,46 @@ bool TextPlaylistImport::setTargetPlaylist(const QString &id){
     m_targetId=id;return true;
 }
 bool TextPlaylistImport::saveLocal(const QString &name,const QString &description,bool deduplicate){
-    if(m_busy||!m_saved.isEmpty())return false;QVariantList audit;const auto tracks=selectedTracks(deduplicate,&audit);m_saved=m_music->importPlaylist(name,description,m_cover,tracks,audit);
-    if(!m_saved.isEmpty()&&!m_targetId.isEmpty())patch({{"spotifyId",m_targetId},{"appendMode",true},{"appendBase",QVariantList{}},{"appendBaseReady",false},{"syncedCount",0},{"cloudComplete",false},{"cloudUncertain",false},{"coverSynced",true}});
-    m_status=m_saved.isEmpty()?"Não foi possível salvar. Informe um nome, selecione músicas e confira o limite da biblioteca.":"Confirmando a gravação local…";
-    if(!m_saved.isEmpty()){m_busy=true;const int serial=m_generation;QPointer<TextPlaylistImport> self(this);m_music->persist([self,serial](bool ok){if(!self||self->m_generation!=serial)return;
-            // The draft becomes a saved playlist only after the library write is confirmed; then its files are removed.
-            if(ok&&!self->m_draftId.isEmpty()){QFile::remove(self->draftFolder()+"/"+self->m_draftId+".json");QFile::remove(self->draftFolder()+"/"+self->m_draftId+".autosave.json");self->m_autosave.stop();self->m_dirty=false;self->refreshDrafts();}
-            self->finish(ok?"Playlist salva no Tonalify. Rascunho concluído. Deseja salvar também na conta Spotify?":"A gravação local falhou; o rascunho continua disponível. Exporte um backup e confira o espaço em disco antes de enviar.");});}emit changed();return !m_saved.isEmpty();
+    if(m_busy||!m_saved.isEmpty())return false;
+    autosave();
+    QVariantList audit;
+    const auto tracks=selectedTracks(deduplicate,&audit);
+    const auto existing=m_music->playlistDetails(m_draftId);
+    m_saved=m_music->importPlaylist(name,description,m_cover,tracks,audit,m_draftId,m_targetId);
+    if(m_saved.isEmpty()){
+        m_status="Informe um nome e selecione até 500 músicas. A biblioteca aceita até 100 playlists pessoais.";
+        emit changed();
+        return false;
+    }
+    m_status="Confirmando a gravação local…";
+    m_busy=true;
+    const int serial=m_generation;
+    const auto id=m_saved;
+    const auto draftId=m_draftId;
+    const auto folder=draftFolder();
+    QPointer<TextPlaylistImport> self(this);
+    QPointer<MusicCompanion> music(m_music);
+    m_music->persist([self,music,serial,id,draftId,folder,existing](bool ok){
+        if(!ok&&music&&existing.isEmpty())music->deletePlaylist(id);
+        if(ok&&!draftId.isEmpty()){
+            QFile::remove(folder+"/"+draftId+".json");
+            QFile::remove(folder+"/"+draftId+".autosave.json");
+        }
+        if(!self||self->m_generation!=serial)return;
+        if(ok){
+            self->m_autosave.stop();
+            self->m_dirty=false;
+            self->refreshDrafts();
+            self->finish("Playlist salva no Tonalify. Deseja salvar também na conta Spotify?");
+        }else{
+            self->m_saved.clear();
+            const auto storage=music?music->storageError():QString();
+            self->finish((storage.isEmpty()?QStringLiteral("A gravação local falhou"):storage)+
+                         QStringLiteral(". O rascunho continua disponível para tentar novamente."));
+        }
+    });
+    emit changed();
+    return true;
 }
 bool TextPlaylistImport::loadSaved(const QString &id){if(m_busy)return false;auto p=m_music->playlistDetails(id);if(p.isEmpty())return false;++m_generation;m_rows.clear();m_dirty=false;m_autosave.stop();m_draftId.clear();m_saved=id;m_cover=p["cover"].toString();m_targetId=p["appendMode"].toBool()?p["spotifyId"].toString():QString();for(auto t:m_music->playlistTracks(id))m_rows<<QVariantMap{{"requestId",++m_nextId},{"artist",t.toMap()["artist"]},{"title",t.toMap()["title"]},{"candidates",QVariantList{t}},{"choice",0},{"selected",true},{"manual",false},{"ignored",false},{"match","EXACT_MATCH"},{"status","Salva"},{"section","selected"}};m_status="Playlist local. Você pode concluir a cópia para o Spotify.";emit changed();return true;}
 void TextPlaylistImport::patch(const QVariantMap &v){m_music->updatePlaylistDetails(m_saved,v);}

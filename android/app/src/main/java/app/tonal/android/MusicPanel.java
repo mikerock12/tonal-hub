@@ -18,7 +18,7 @@ final class MusicPanel {
     private static java.lang.ref.WeakReference<MusicPanel> visiblePanel=new java.lang.ref.WeakReference<>(null);
     private final Activity activity;private final Ui ui;private final MusicStore store;private final MusicLyrics lyrics;private final Artwork artwork;
     private final Consumer<JSONArray> play;private final Consumer<String> discover;private final SpotifyClient spotify;
-    private final Handler main=new Handler(Looper.getMainLooper());private Dialog dialog;private LinearLayout body;private int tab,days=7;private String dimension="artists",playlist="",mode="Aurora",trackKey="";private JSONArray shown=new JSONArray();private TextView lyricStatus;private LinearLayout lyricRows;private ScrollView lyricScroll;private Scene scene;private boolean follow=true,closed,autoTranslate=true;private String requestedLyrics="",requestedTranslation="";private ImageView songCover;private String songImage="";private boolean mixShaken,mixRandom,mixDiscovery;private int[] playlistOrder;private int mixSeed=new java.security.SecureRandom().nextInt();private int libraryVisible=100;private int metadataRevision=-1;private ImageButton songToggle;private TextView songTime;private LyricFullscreen fullscreen;private final ArrayList<ImageButton> currentHearts=new ArrayList<>();private SeekBar songSeek;private boolean seeking;private final Map<Integer,ImageButton> tabButtons=new HashMap<>();private int checkedLyricsVersion=-1;private long lastHousekeeping;private int activeLine=-1;private int lineVersion=-1;private String lastPhoto="";
+    private final Handler main=new Handler(Looper.getMainLooper());private Dialog dialog;private LinearLayout body;private int tab,days=7;private String dimension="artists",playlist="",mode="Aurora",trackKey="";private JSONArray shown=new JSONArray();private TextView lyricStatus;private LinearLayout lyricRows;private ScrollView lyricScroll;private Scene scene;private boolean follow=true,closed,autoTranslate=true;private String requestedLyrics="",requestedTranslation="";private ImageView songCover;private String songImage="";private boolean mixShaken,mixRandom,mixDiscovery;private int mixSeed=new java.security.SecureRandom().nextInt();private int metadataRevision=-1;private ImageButton songToggle;private TextView songTime;private LyricFullscreen fullscreen;private final ArrayList<ImageButton> currentHearts=new ArrayList<>();private SeekBar songSeek;private boolean seeking;private final Map<Integer,ImageButton> tabButtons=new HashMap<>();private int checkedLyricsVersion=-1;private long lastHousekeeping;private int activeLine=-1;private int lineVersion=-1;private String lastPhoto="";
     MusicPanel(Activity a,SpotifyClient api,Consumer<JSONArray> playback,Consumer<String> search){activity=a;if(BuildConfig.DEBUG&&a.getIntent().getBooleanExtra("mixUiFixture",false))autoTranslate=false;spotify=api;play=playback;discover=search;ui=new Ui(a);store=MusicStore.get(a);lyrics=store.lyrics();artwork=new Artwork(a);mode=store.data.optString("background","Aurora");}
     static void show(IndieActivity a){new MusicPanel(a,null,tracks->{ArrayList<IndieCatalog.Item> queue=new ArrayList<>();for(Object v:MusicStore.values(tracks))queue.add(IndieCatalog.Item.restore((JSONObject)v));if(!queue.isEmpty())IndiePlaybackService.play(a,queue,0);},query->a.searchArtist(query)).show();}
     static void showPlaylist(MainActivity a,SpotifyClient api,String id){MusicPanel p=new MusicPanel(a,api,a::playPersonal,a::searchArtist);p.playlist=id;p.show();}
@@ -37,12 +37,12 @@ final class MusicPanel {
     private void show(){visiblePanel=new java.lang.ref.WeakReference<>(this);dialog=new Dialog(activity,android.R.style.Theme_Material_NoActionBar);LinearLayout root=ui.column();root.setBackgroundColor(Ui.BG);ui.pad(root,16,10);Ui.insets(root);if(activity instanceof MainActivity){MainActivity host=(MainActivity)activity;LinearLayout header=(LinearLayout)host.toolbar(()->dialog.dismiss(),()->{tab=0;render();},()->{tab=1;render();},this::backupMenu);header.addView(ui.icon("home","Ir para o início",()->{dialog.dismiss();host.showHome();}),new LinearLayout.LayoutParams(ui.dp(44),ui.dp(44)));root.addView(header);}
         else {LinearLayout brand=ui.row();ImageView logo=new ImageView(activity);logo.setImageDrawable(new Ui.Symbol("logo",Ui.BLUE));brand.addView(logo,new LinearLayout.LayoutParams(ui.dp(30),ui.dp(30)));ui.weight(brand,ui.title(activity.getResources().getDisplayMetrics().widthPixels/activity.getResources().getDisplayMetrics().density<430?"":"  IndieTonal",20));brand.addView(ui.icon("search","Buscar músicas",()->{dialog.dismiss();discover.accept("");}));brand.addView(ui.icon("heart","Favoritas",()->{tab=0;render();}));brand.addView(ui.icon("chart","Estatísticas",()->{tab=1;render();}));brand.addView(ui.icon("save","Backup e restauração",this::backupMenu));brand.addView(ui.icon("audio","Áudio",()->AudioPanel.show((IndieActivity)activity)));brand.addView(ui.icon("account","Conexões",()->{dialog.dismiss();((IndieActivity)activity).openConnections();}));root.addView(brand);}
         // Android Back dismisses only this presentation, exposing the untouched catalog route.
-        ui.space(root,8);body=ui.column();root.addView(body,new LinearLayout.LayoutParams(-1,0,1));dialog.setContentView(root);dialog.setOnDismissListener(d->{closed=true;if(artistNotes!=null)artistNotes.close();if(fullscreen!=null)fullscreen.dismiss();main.removeCallbacksAndMessages(null);NativeBridge.audio.visualizerActive=false;lyrics.cancel();artwork.close();store.checkpoint();store.flush();if(activity instanceof MainActivity)((MainActivity)activity).songPageClosed();});dialog.show();dialog.getWindow().setLayout(-1,-1);dialog.getWindow().setStatusBarColor(Ui.BG);dialog.getWindow().setNavigationBarColor(Ui.BG);render();main.post(tick);if(spotify!=null&&spotify.loggedIn()&&store.current.optString("provider").equals("Spotify")){JSONObject track=store.current;spotify.get("me/library/contains?uris="+SpotifyClient.encode(track.optString("uri")),r->{JSONArray items=r.optJSONArray("items");if(items!=null&&items.length()>0){store.favorite(track,items.optBoolean(0));if(!closed)render();}},e->{});}}
+        ui.space(root,8);body=ui.column();root.addView(body,new LinearLayout.LayoutParams(-1,0,1));dialog.setContentView(root);dialog.setOnDismissListener(d->{closed=true;++libraryRequest;if(artistNotes!=null)artistNotes.close();if(fullscreen!=null)fullscreen.dismiss();main.removeCallbacksAndMessages(null);NativeBridge.audio.visualizerActive=false;lyrics.cancel();artwork.close();store.checkpoint();store.flush();if(activity instanceof MainActivity)((MainActivity)activity).songPageClosed();});dialog.show();dialog.getWindow().setLayout(-1,-1);dialog.getWindow().setStatusBarColor(Ui.BG);dialog.getWindow().setNavigationBarColor(Ui.BG);render();main.post(tick);if(spotify!=null&&spotify.loggedIn()&&store.current.optString("provider").equals("Spotify")){JSONObject track=store.current;spotify.get("me/library/contains?uris="+SpotifyClient.encode(track.optString("uri")),r->{JSONArray items=r.optJSONArray("items");if(items!=null&&items.length()>0){store.favorite(track,items.optBoolean(0));if(!closed)render();}},e->{});}}
     private void notify(String text){Toast.makeText(activity,text,Toast.LENGTH_LONG).show();}
     private boolean landscape(){return activity.getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;}
     static void configurationChanged(Activity activity){MusicPanel panel=visiblePanel.get();if(panel!=null&&!panel.closed&&panel.activity==activity&&panel.dialog!=null&&panel.dialog.isShowing())panel.main.post(panel::render);}
     private ScrollView scroll(LinearLayout col){ScrollView s=new ScrollView(activity);s.setFillViewport(false);s.addView(col);return s;}
-    private void render(){if(body==null)return;songPager=null;artistContent=null;currentHearts.clear();songToggle=null;songSeek=null;songTime=null;songRepeat=null;shownRepeat=-1;for(Map.Entry<Integer,ImageButton> e:tabButtons.entrySet())ui.rounded(e.getValue(),e.getKey()==tab?Ui.BLUE:Ui.CARD,22);body.removeAllViews();songCover=null;scene=null;lyricStatus=null;lyricRows=null;NativeBridge.audio.visualizerActive=lyricOnScreen()&&(mode.equals("Ondas")||mode.equals("Espectro"));trackKey=MusicStore.key(store.current);
+    private void render(){if(body==null)return;++libraryRequest;songPager=null;artistContent=null;currentHearts.clear();songToggle=null;songSeek=null;songTime=null;songRepeat=null;shownRepeat=-1;for(Map.Entry<Integer,ImageButton> e:tabButtons.entrySet())ui.rounded(e.getValue(),e.getKey()==tab?Ui.BLUE:Ui.CARD,22);body.removeAllViews();songCover=null;scene=null;lyricStatus=null;lyricRows=null;NativeBridge.audio.visualizerActive=lyricOnScreen()&&(mode.equals("Ondas")||mode.equals("Espectro"));trackKey=MusicStore.key(store.current);
         TextView title=ui.title(store.current.optString("title","Escolha uma música no player"),18);title.setMaxLines(2);if(tab==0||tab==2){body.addView(title);body.addView(ui.text(store.current.optString("artist"),13,Ui.MUTED));}
         LinearLayout actions=ui.row();actions.addView(favoriteControl());ui.weight(actions,ui.action("+ Playlist",()->addTo(store.current)));if(tab==0||tab==2)body.addView(actions);
         if(tab==0)library();else if(tab==1)statistics();else {stage();ensureLyrics();}
@@ -52,12 +52,152 @@ final class MusicPanel {
     private void favorite(JSONObject track){if(track.length()==0)return;boolean on=!store.liked(track);if(spotify!=null&&track.optString("provider").equals("Spotify")){spotify.mutate(on?"PUT":"DELETE","me/library?uris="+SpotifyClient.encode(track.optString("uri")),null,r->{store.favorite(track,on);notify(on?"Adicionada às Músicas Curtidas":"Removida das Músicas Curtidas");render();},e->notify(e+". Se faltar permissão, entre novamente na conta Spotify."));}else{store.favorite(track,on);render();}}
     private void input(String title,String initial,Consumer<String> action){EditText field=new EditText(activity);field.setText(initial);field.setTextColor(Ui.TEXT);field.setSingleLine();new AlertDialog.Builder(activity).setTitle(title).setView(field).setNegativeButton("Cancelar",null).setPositiveButton("Salvar",(d,w)->action.accept(field.getText().toString().trim())).show();}
     private void addTo(JSONObject track){ArrayList<String> names=new ArrayList<>(),ids=new ArrayList<>();for(Object v:MusicStore.values(MusicStore.array(store.data,"playlists"))){JSONObject p=(JSONObject)v;names.add(p.optString("name"));ids.add(p.optString("id"));}names.add("Criar playlist pessoal…");if(spotify!=null){names.add("Criar playlist privada na conta Spotify…");names.add("Criar com Text to Tonalify…");}new AlertDialog.Builder(activity).setTitle("Adicionar a playlist").setItems(names.toArray(new String[0]),(d,n)->{if(n<ids.size()){store.add(ids.get(n),track);notify("Música adicionada");render();}else if(spotify!=null&&n==names.size()-1)createTextPlaylist();else if(n==ids.size())input("Nome da playlist pessoal","",name->{String id=store.createPlaylist(name);if(!id.isEmpty()&&track.length()>0)store.add(id,track);render();});else input("Nome da playlist Spotify","",name->{if(name.isEmpty())return;JSONObject value=new JSONObject();MusicStore.put(value,"name",name);MusicStore.put(value,"public",false);spotify.mutate("POST","me/playlists",value,r->{String id=r.optString("id");if(track.optString("uri").startsWith("spotify:track:")&&!id.isEmpty()){JSONObject b=new JSONObject();MusicStore.put(b,"uris",new JSONArray().put(track.optString("uri")));spotify.mutate("POST","playlists/"+id+"/items",b,ok->notify("Playlist criada no Spotify e faixa adicionada"),this::notify);}else notify("Playlist criada no Spotify");},this::notify);});}).show();}
-    private void library(){LinearLayout list=ui.column();LinearLayout controls=ui.row();ui.weight(controls,ui.action("♥ Favoritas",()->{playlist="";render();}));ui.weight(controls,ui.action("Playlists",()->{ArrayList<String> names=new ArrayList<>(),ids=new ArrayList<>();for(Object v:MusicStore.values(MusicStore.array(store.data,"playlists"))){JSONObject p=(JSONObject)v;names.add(p.optString("name"));ids.add(p.optString("id"));}new AlertDialog.Builder(activity).setTitle("Suas playlists pessoais").setItems(names.toArray(new String[0]),(d,n)->{playlist=ids.get(n);render();}).setPositiveButton("Criar",(d,w)->input("Nome da playlist","",name->{store.createPlaylist(name);render();})).show();}));list.addView(controls);if(spotify!=null){list.addView(ui.action("Criar com Text to Tonalify…",this::createTextPlaylist));list.addView(ui.action("Criar com setlist.fm…",()->{dialog.dismiss();SetlistWizard.show((MainActivity)activity,spotify);}));}
-        JSONArray tracks=store.favorites();if(!playlist.isEmpty())for(Object v:MusicStore.values(MusicStore.array(store.data,"playlists"))){JSONObject p=(JSONObject)v;if(playlist.equals(p.optString("id"))){tracks=store.resolve(MusicStore.array(p,"tracks"));list.addView(ui.title(p.optString("name"),20));list.addView(ui.text(p.optString("description"),14,Ui.MUTED));if(!p.optString("cover").isEmpty()){ImageView cover=new ImageView(activity);cover.setScaleType(ImageView.ScaleType.FIT_CENTER);list.addView(cover,new LinearLayout.LayoutParams(-1,ui.dp(150)));artwork.load(cover,p.optString("cover"));}if(spotify!=null)list.addView(ui.action("Enviar / concluir no Spotify…",()->{if(dialog!=null)dialog.dismiss();TextPlaylistWizard.resume((MainActivity)activity,spotify,playlist);}));list.addView(ui.action("Renomear playlist",()->input("Novo nome",p.optString("name"),name->{if(!name.isEmpty()){MusicStore.put(p,"name",name);store.save();render();}})));list.addView(ui.action("Excluir playlist",()->new AlertDialog.Builder(activity).setTitle("Excluir esta playlist pessoal?").setNegativeButton("Cancelar",null).setPositiveButton("Excluir",(d,w)->{store.delete(playlist);playlist="";render();}).show()));}}
-        list.addView(ui.text("Coleções pessoais neste aparelho. As playlists da conta Spotify continuam na Biblioteca do Tonalify.",12,Ui.MUTED));playlistOrder=null;if(mixShaken){JSONArray shuffled=new JSONArray();playlistOrder=ListeningMixNative.order(tracks.length(),mixSeed);for(int i:playlistOrder)shuffled.put(tracks.opt(i));tracks=shuffled;}
-        if(!playlist.isEmpty()&&activity instanceof MainActivity){JSONArray original=store.resolve(MusicStore.array(store.playlist(playlist),"tracks"));list.addView(ui.action("Adicionar esta playlist à fila",()->((MainActivity)activity).insertPersonalInQueue(original)));}
-        LinearLayout mix=ui.row();String[] names={"shake","random","discover"},labels={"Shake: sortear ordem; segure para restaurar","Reprodução aleatória","Descoberta 2+1"};boolean[] active={mixShaken,mixRandom,mixDiscovery};for(int i=0;i<3;i++){final int n=i;ImageButton b=ui.icon(names[i],labels[i],()->{if(n==0){mixShaken=true;mixSeed=new java.security.SecureRandom().nextInt();}else if(n==1)mixRandom=!mixRandom;else mixDiscovery=!mixDiscovery;render();});if(i==0)b.setOnLongClickListener(v->{mixShaken=false;render();return true;});if(i==2&&spotify==null)b.setVisibility(View.GONE);b.setImageDrawable(new Ui.Symbol(names[i],active[i]?Ui.BLUE:Ui.TEXT));mix.addView(b,new LinearLayout.LayoutParams(ui.dp(52),ui.dp(48)));}list.addView(mix);if(mixShaken||mixRandom||mixDiscovery)list.addView(ui.text("Ordem temporária • use Reproduzir para aplicar. Descoberta usa faixas Spotify e histórico deste aparelho.",12,Ui.MUTED));trackList(list,tracks,!playlist.isEmpty());body.addView(scroll(list),new LinearLayout.LayoutParams(-1,0,1));}
-    private void trackList(LinearLayout list,JSONArray tracks,boolean removable){if(tracks.length()==0)list.addView(ui.text("Nenhuma faixa ainda. Marque ♥ ou adicione uma música à playlist.",15,Ui.MUTED));for(int n=0;n<Math.min(libraryVisible,tracks.length());n++){JSONObject t=tracks.optJSONObject(n);if(t==null)continue;int index=n;int removal=playlistOrder!=null&&index<playlistOrder.length?playlistOrder[index]:index;LinearLayout row=ui.row();ui.pad(row,4,10);LinearLayout labels=ui.column();labels.addView(ui.title(t.optString("title"),15));labels.addView(ui.text(t.optString("artist")+" • "+t.optString("provider"),12,Ui.MUTED));ui.weight(row,labels);row.addView(ui.icon("play","Reproduzir "+t.optString("title"),()->{JSONArray queue=new JSONArray();for(int i=index;i<tracks.length();i++)queue.put(tracks.opt(i));if(activity instanceof MainActivity)((MainActivity)activity).playPersonalMix(queue,mixRandom,mixDiscovery);else{if(mixRandom){JSONArray randomQueue=new JSONArray();for(int j:ListeningMixNative.order(queue.length(),new Random().nextInt()))randomQueue.put(queue.opt(j));queue=randomQueue;}play.accept(queue);}dialog.dismiss();}));row.addView(ui.icon("more","Opções da música",()->new AlertDialog.Builder(activity).setItems(removable?new String[]{"Favoritar / desfavoritar","Adicionar a playlist","Remover desta playlist"}:new String[]{"Favoritar / desfavoritar","Adicionar a playlist"},(d,w)->{if(w==0)favorite(t);else if(w==1)addTo(t);else{store.remove(playlist,removal);render();}}).show()));list.addView(row);}if(tracks.length()>libraryVisible)list.addView(ui.action("Mostrar mais músicas",()->{libraryVisible+=100;render();}));}
+    private boolean allLibrary;
+    private String librarySearch="",libraryAfter="";
+    private final ArrayDeque<String> libraryPrevious=new ArrayDeque<>();
+    private volatile int libraryRequest;
+    private int libraryPlayRequest;
+    private void selectLibrary(String id,boolean all){
+        playlist=id;allLibrary=all;
+        libraryAfter="";libraryPrevious.clear();libraryPlayRequest++;
+        render();
+    }
+    private void library(){
+        LinearLayout list=ui.column();
+        LinearLayout controls=ui.row();
+        ui.weight(controls,ui.action("♥ Favoritas",()->selectLibrary("",false)));
+        ui.weight(controls,ui.action("Todas as músicas",()->selectLibrary("",true)));
+        ui.weight(controls,ui.action("Playlists",()->{
+            ArrayList<String> names=new ArrayList<>(),ids=new ArrayList<>();
+            for(Object value:MusicStore.values(MusicStore.array(store.data,"playlists"))){
+                JSONObject row=(JSONObject)value;
+                names.add(row.optString("name"));ids.add(row.optString("id"));
+            }
+            new AlertDialog.Builder(activity).setTitle("Suas playlists pessoais")
+                    .setItems(names.toArray(new String[0]),(dialog,index)->selectLibrary(ids.get(index),false))
+                    .setPositiveButton("Criar",(dialog,which)->input("Nome da playlist","",name->{store.createPlaylist(name);render();})).show();
+        }));
+        list.addView(controls);
+        if(spotify!=null&&!allLibrary){
+            list.addView(ui.action("Criar com Text to Tonalify…",this::createTextPlaylist));
+            list.addView(ui.action("Criar com setlist.fm…",()->{dialog.dismiss();SetlistWizard.show((MainActivity)activity,spotify);}));
+        }
+        if(allLibrary){
+            LinearLayout search=ui.row();
+            ui.weight(search,ui.action(librarySearch.isEmpty()?"Buscar no título ou artista":librarySearch,
+                    ()->input("Buscar no título ou artista",librarySearch,q->{librarySearch=q.substring(0,Math.min(q.length(),200));selectLibrary("",true);})));
+            if(!librarySearch.isEmpty())search.addView(ui.action("Limpar",()->{librarySearch="";selectLibrary("",true);}));
+            list.addView(search);
+        }else if(!playlist.isEmpty()){
+            JSONObject selected=store.playlist(playlist);
+            list.addView(ui.title(selected.optString("name"),20));
+            list.addView(ui.text(selected.optString("description"),14,Ui.MUTED));
+            if(!selected.optString("cover").isEmpty()){
+                ImageView cover=new ImageView(activity);
+                cover.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                list.addView(cover,new LinearLayout.LayoutParams(-1,ui.dp(150)));
+                artwork.load(cover,selected.optString("cover"));
+            }
+            if(spotify!=null)list.addView(ui.action("Enviar / concluir no Spotify…",()->{
+                dialog.dismiss();TextPlaylistWizard.resume((MainActivity)activity,spotify,playlist);
+            }));
+            list.addView(ui.action("Renomear playlist",()->input("Novo nome",selected.optString("name"),name->{
+                store.renamePlaylist(playlist,name);render();
+            })));
+            list.addView(ui.action("Excluir playlist",()->new AlertDialog.Builder(activity).setTitle("Excluir esta playlist pessoal?")
+                    .setNegativeButton("Cancelar",null).setPositiveButton("Excluir",(dialog,which)->{
+                        store.delete(playlist);selectLibrary("",false);
+                    }).show()));
+            if(activity instanceof MainActivity)list.addView(ui.action("Adicionar esta playlist à fila",()->{
+                int serial=++libraryPlayRequest;
+                store.requestLibraryQueue(playlist,0,false,0,1000,rows->{
+                    if(!closed&&tab==0&&serial==libraryPlayRequest)((MainActivity)activity).insertPersonalInQueue(rows);
+                });
+            }));
+        }
+        if(!allLibrary){
+            LinearLayout mix=ui.row();
+            String[] icons={"shake","random","discover"};
+            String[] labels={"Shake: sortear ordem; segure para restaurar","Reprodução aleatória","Descoberta 2+1"};
+            boolean[] active={mixShaken,mixRandom,mixDiscovery};
+            for(int i=0;i<3;i++){
+                final int mode=i;
+                ImageButton button=ui.icon(icons[i],labels[i],()->{
+                    if(mode==0){mixShaken=true;mixSeed=new Random().nextInt();selectLibrary(playlist,false);}
+                    else{if(mode==1)mixRandom=!mixRandom;else mixDiscovery=!mixDiscovery;render();}
+                });
+                if(i==0)button.setOnLongClickListener(v->{mixShaken=false;selectLibrary(playlist,false);return true;});
+                if(i==2&&spotify==null)button.setVisibility(View.GONE);
+                button.setImageDrawable(new Ui.Symbol(icons[i],active[i]?Ui.BLUE:Ui.TEXT));
+                mix.addView(button,new LinearLayout.LayoutParams(ui.dp(52),ui.dp(48)));
+            }
+            list.addView(mix);
+            if(mixShaken||mixRandom||mixDiscovery)list.addView(ui.text("Ordem temporária • use Reproduzir para aplicar. Descoberta usa faixas Spotify e histórico deste aparelho.",12,Ui.MUTED));
+        }
+        LinearLayout tracks=ui.column();
+        TextView loading=ui.text("Carregando músicas…",14,Ui.MUTED);
+        tracks.addView(loading);list.addView(tracks);
+        body.addView(scroll(list),new LinearLayout.LayoutParams(-1,0,1));
+        int serial=++libraryRequest;
+        store.requestLibraryPage(playlist,!allLibrary&&playlist.isEmpty(),librarySearch,libraryAfter,mixShaken,mixSeed,()->serial==libraryRequest,page->{
+            if(closed||tab!=0||serial!=libraryRequest)return;
+            tracks.removeAllViews();
+            if(allLibrary&&page.count>=0)tracks.addView(ui.text(page.count+" músicas únicas",14,Ui.MUTED));
+            if(page.rows.length()==0&& !libraryAfter.isEmpty() && !libraryPrevious.isEmpty()){
+                libraryAfter=libraryPrevious.removeLast();render();return;
+            }
+            trackList(tracks,page.rows,!playlist.isEmpty());
+            LinearLayout pages=ui.row();
+            if(!libraryPrevious.isEmpty())ui.weight(pages,ui.action("Página anterior",()->{
+                libraryAfter=libraryPrevious.removeLast();render();
+            }));
+            if(!page.next.isEmpty())ui.weight(pages,ui.action("Próxima página",()->{
+                libraryPrevious.addLast(libraryAfter);libraryAfter=page.next;render();
+            }));
+            if(pages.getChildCount()>0)tracks.addView(pages);
+        });
+    }
+    private void trackList(LinearLayout list,JSONArray tracks,boolean removable){
+        if(tracks.length()==0)list.addView(ui.text(allLibrary?"Nenhuma música encontrada.":"Nenhuma faixa ainda. Marque ♥ ou adicione uma música à playlist.",15,Ui.MUTED));
+        for(int index=0;index<tracks.length();index++){
+            JSONObject track=tracks.optJSONObject(index);
+            if(track==null)continue;
+            LinearLayout row=ui.row(),labels=ui.column();
+            ui.pad(row,4,10);
+            labels.addView(ui.title(track.optString("title"),15));
+            labels.addView(ui.text(track.optString("artist")+" • "+track.optString("provider"),12,Ui.MUTED));
+            ui.weight(row,labels);
+            row.addView(ui.icon("play","Reproduzir "+track.optString("title"),()->{
+                int serial=++libraryPlayRequest;
+                if(allLibrary){playLibraryQueue(new JSONArray().put(track));return;}
+                store.requestLibraryQueue(playlist,track.optInt("libraryPosition"),mixShaken,mixSeed,500,queue->{
+                    if(!closed&&tab==0&&serial==libraryPlayRequest)playLibraryQueue(queue);
+                });
+            }));
+            row.addView(ui.icon("more","Opções da música",()->new AlertDialog.Builder(activity).setItems(
+                    removable?new String[]{"Favoritar / desfavoritar","Adicionar a playlist","Remover desta playlist"}
+                            :new String[]{"Favoritar / desfavoritar","Adicionar a playlist"},
+                    (dialog,which)->{
+                        if(which==0)favorite(track);
+                        else if(which==1)addTo(track);
+                        else{store.remove(playlist,track.optInt("sourcePosition",-1));render();}
+                    }).show()));
+            list.addView(row);
+        }
+    }
+    private void playLibraryQueue(JSONArray queue){
+        if(queue.length()==0)return;
+        if(activity instanceof MainActivity)((MainActivity)activity).playPersonalMix(queue,!allLibrary&&mixRandom,!allLibrary&&mixDiscovery);
+        else{
+            if(!allLibrary&&mixRandom){
+                JSONArray shuffled=new JSONArray().put(queue.opt(0));
+                for(int index:ListeningMixNative.order(queue.length()-1,new Random().nextInt()))shuffled.put(queue.opt(index+1));
+                queue=shuffled;
+            }
+            play.accept(queue);
+        }
+        dialog.dismiss();
+    }
     private Spinner selector(String[] labels,int index,IntConsumer change){Spinner s=new Spinner(activity);s.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,labels));s.setSelection(index);s.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){boolean initial=true;public void onItemSelected(AdapterView<?> p,View v,int n,long id){if(initial){initial=false;return;}change.accept(n);}public void onNothingSelected(AdapterView<?> p){}});return s;}
     private void statistics(){if(store.metadata==null)store.metadata=new MusicMetadata(store,spotify);store.metadata.recent();
         LinearLayout content=ui.column();content.addView(ui.title("Seu ritmo",28));content.addView(ui.text("O que marcou seus últimos dias de música",14,Ui.MUTED));ui.space(content,16);
@@ -168,13 +308,35 @@ final class MusicPanel {
     }
     private void edit(){LinearLayout form=ui.column();EditText title=field(form,"Título",store.current.optString("title")),artist=field(form,"Artista",store.current.optString("artist")),genre=field(form,"Estilo (grunge, punk, metal…)",store.current.optString("genre"));EditText text=field(form,"Letra TXT/LRC ou tradução com as mesmas linhas","");text.setSingleLine(false);text.setMinLines(5);text.setMaxLines(10);new AlertDialog.Builder(activity).setTitle("Dados e letras").setView(scroll(form)).setNegativeButton("Salvar dados",(d,w)->{MusicStore.put(store.current,"title",title.getText().toString());MusicStore.put(store.current,"artist",artist.getText().toString());MusicStore.put(store.current,"genre",genre.getText().toString());store.select(store.current);store.analyze();render();}).setNeutralButton("Importar tradução",(d,w)->{String[] translated=text.getText().toString().split("\n",-1);if(translated.length!=store.lines.length()){notify("Use uma linha da tradução para cada linha da letra");return;}for(int i=0;i<translated.length;i++)MusicStore.put(store.lines.optJSONObject(i),"translation",translated[i]);store.lyricVersion++;updateLyrics();}).setPositiveButton("Importar letra",(d,w)->{store.generation++;store.lyricVersion++;store.busy=false;store.lines=MusicStore.parseLyrics(text.getText().toString());store.lyricStatus="Letra fornecida por você";store.analyze();updateLyrics();}).show();}
     private EditText field(LinearLayout form,String label,String value){form.addView(ui.text(label,13,Ui.MUTED));EditText e=new EditText(activity);e.setContentDescription(label);e.setTextColor(Ui.TEXT);e.setSingleLine();e.setText(value);form.addView(e);return e;}
-    private void backupMenu(){new AlertDialog.Builder(activity).setTitle("Backup e restauração").setMessage("Salve em Documentos ou no seu Drive pelo seletor do Android. O arquivo inclui biblioteca, histórico e preferências visuais; contas e senhas ficam de fora.").setPositiveButton("Exportar",(d,w)->{pendingBackup=new java.lang.ref.WeakReference<>(this);activity.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,(spotify==null?"IndieTonal":"Tonalify")+"-"+new java.text.SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(new Date())+".tonal-backup.json"),406);}).setNeutralButton("Restaurar",(d,w)->new AlertDialog.Builder(activity).setTitle("Restaurar substitui a biblioteca e o histórico deste player. Faça um backup antes.").setNegativeButton("Cancelar",null).setPositiveButton("Escolher backup",(q,x)->{pendingBackup=new java.lang.ref.WeakReference<>(this);activity.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE),407);}).show()).setNegativeButton("Cancelar",null).show();}
+    private void backupMenu(){new AlertDialog.Builder(activity).setTitle("Backup e restauração").setMessage("Salve em Documentos ou no seu Drive pelo seletor do Android. O arquivo inclui biblioteca, histórico e preferências visuais; contas e senhas ficam de fora.").setPositiveButton("Exportar",(d,w)->{pendingBackup=new java.lang.ref.WeakReference<>(this);activity.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,(spotify==null?"IndieTonal":"Tonalify")+"-"+new java.text.SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(new Date())+".tonal-backup"),406);}).setNeutralButton("Restaurar",(d,w)->new AlertDialog.Builder(activity).setTitle("Restaurar substitui a biblioteca e o histórico deste player. Faça um backup antes.").setNegativeButton("Cancelar",null).setPositiveButton("Escolher backup",(q,x)->{pendingBackup=new java.lang.ref.WeakReference<>(this);activity.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).addCategory(Intent.CATEGORY_OPENABLE),407);}).show()).setNegativeButton("Cancelar",null).show();}
     static void backupResult(Activity activity,int request,int result,Intent intent){
         if((request!=406&&request!=407&&request!=408)||result!=Activity.RESULT_OK||intent==null||intent.getData()==null)return;
         MusicPanel panel=pendingBackup.get();pendingBackup.clear();MusicStore store=MusicStore.get(activity);
-        if(request==406)store.exportFullBackup(intent.getData(),ok->Toast.makeText(activity,ok?"Backup completo salvo fora do aplicativo":"Não foi possível salvar o backup completo",Toast.LENGTH_LONG).show());
-        else if(request==407)store.restoreFullBackup(intent.getData(),ok->{if(panel!=null&&!panel.closed)panel.render();Toast.makeText(activity,ok?"Backup restaurado. Reconecte contas e disponibilize arquivos locais se necessário.":"Backup inválido ou incompatível com este player (máximo 64 MiB)",Toast.LENGTH_LONG).show();});
-        else {String snapshot=store.syncFeedback();java.util.concurrent.CompletableFuture.runAsync(()->{try(java.io.OutputStream stream=activity.getContentResolver().openOutputStream(intent.getData(),"wt")){if(stream==null)throw new java.io.IOException();stream.write(snapshot.getBytes(java.nio.charset.StandardCharsets.UTF_8));activity.runOnUiThread(()->Toast.makeText(activity,"Ajuste de sincronia exportado",Toast.LENGTH_LONG).show());}catch(Exception error){activity.runOnUiThread(()->Toast.makeText(activity,"Não foi possível salvar o ajuste",Toast.LENGTH_LONG).show());}});}
+        if(request==408){String snapshot=store.syncFeedback();java.util.concurrent.CompletableFuture.runAsync(()->{try(java.io.OutputStream stream=activity.getContentResolver().openOutputStream(intent.getData(),"wt")){if(stream==null)throw new java.io.IOException();stream.write(snapshot.getBytes(java.nio.charset.StandardCharsets.UTF_8));activity.runOnUiThread(()->Toast.makeText(activity,"Ajuste de sincronia exportado",Toast.LENGTH_LONG).show());}catch(Exception error){activity.runOnUiThread(()->Toast.makeText(activity,"Não foi possível salvar o ajuste",Toast.LENGTH_LONG).show());}});return;}
+        final AlertDialog progress=new AlertDialog.Builder(activity).setTitle(request==406?"Exportar backup":"Restaurar backup")
+                .setMessage("Preparando…").setNegativeButton("Cancelar",null).setCancelable(false).create();
+        Consumer<Boolean> done=ok->{
+            if(progress.isShowing())progress.dismiss();
+            if(request==407&&ok&&panel!=null&&!panel.closed)panel.render();
+            Toast.makeText(activity,ok?(request==406?"Backup completo salvo fora do aplicativo":
+                    "Backup restaurado. Reconecte contas e disponibilize arquivos locais se necessário."):
+                    store.lastStorageError,Toast.LENGTH_LONG).show();
+        };
+        MusicStore.BackupOperation operation=request==406?store.exportFullBackup(intent.getData(),done):
+                store.restoreFullBackup(intent.getData(),done);
+        if(operation==null)return;
+        progress.show();
+        progress.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v->{
+            operation.cancel();v.setEnabled(false);progress.setMessage("Cancelando…");
+        });
+        Handler timer=new Handler(Looper.getMainLooper());
+        timer.post(new Runnable(){public void run(){
+            if(!progress.isShowing())return;
+            if(!operation.cancelled)progress.setMessage(size(operation.bytes)+" processados");
+            progress.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(!operation.cancelled&&!operation.committing);
+            timer.postDelayed(this,250);
+        }});
+
     }
 
     static void photoResult(Activity a,int request,int result,Intent data){if(request!=405||result!=Activity.RESULT_OK||data==null||data.getData()==null)return;try{Uri uri=data.getData();a.getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);MusicStore s=MusicStore.get(a);MusicStore.put(s.data,"photo",uri.toString());s.save();}catch(Exception ignored){}}
@@ -190,10 +352,14 @@ final class MusicPanel {
     private void expandLyrics(){if(fullscreenVisible())return;fullscreen=new LyricFullscreen(activity,store,artwork,this::isPlaying,()->spotify==null?(int)IndiePlaybackService.position:position(),this::refreshLyrics,()->{mode=store.data.optString("background","Aurora");if(!closed)render();});fullscreen.show();}
     private static String minutes(long ms){return String.format(Locale.ROOT,"%.1f min",ms/60000.);}
     private void statisticsDetails(JSONObject report){LinearLayout content=ui.column();ui.pad(content,18,14);content.addView(ui.title(minutes(report.optLong("ms")),28));content.addView(ui.text(report.optInt("plays")+" escutas qualificadas • "+report.optInt("trackCount")+" músicas • "+report.optInt("albumCount")+" álbuns",14,Ui.MUTED));ui.space(content,12);content.addView(ui.title("Tempo por álbum",20));for(Object value:MusicStore.values(MusicStore.array(report,"albums"))){JSONObject a=(JSONObject)value;content.addView(ui.text(a.optString("album")+" • "+minutes(a.optLong("ms"))+" • "+a.optInt("plays")+" escutas • "+a.optInt("trackCount")+" músicas",15,Ui.TEXT));}ui.space(content,18);content.addView(ui.title("Músicas ouvidas",20));JSONArray tracks=MusicStore.array(report,"tracks");for(Object value:MusicStore.values(tracks)){JSONObject t=(JSONObject)value;LinearLayout row=ui.row(),labels=ui.column();labels.addView(ui.title(t.optString("title"),16));labels.addView(ui.text(t.optString("artist")+" • "+t.optString("album"),13,Ui.MUTED));labels.addView(ui.text(t.optInt("listenedPlays")+" escutas • "+minutes(t.optLong("listenedMs")),14,Ui.TEXT));ui.pad(labels,0,12);ui.weight(row,labels);row.addView(ui.icon("play","Reproduzir "+t.optString("title"),()->play.accept(new JSONArray().put(t))));content.addView(row);}content.addView(ui.text("Tempo realmente ouvido, sem pausas ou saltos. Uma escuta qualificada exige 30 s ou metade da faixa, o que for menor.",12,Ui.MUTED));new AlertDialog.Builder(activity).setTitle(report.optString("label")).setView(scroll(content)).setPositiveButton("Fechar",null).show();}
-    private LinearLayout storyCard(){
+    private LinearLayout storyCard(int period){
         LocalStories engine=store.stories();JSONObject info=engine.state();LinearLayout card=card(Ui.TINT);
         card.addView(ui.title("Gêneros e clima do seu repertório",21));card.addView(ui.text(info.optString("summary").isEmpty()?"Um resumo dos gêneros e das pistas de clima já registrados nas músicas do período, calculado por regras no aparelho.":info.optString("summary"),17,Ui.TEXT));ui.space(card,10);card.addView(ui.text(info.optString("status"),14,Ui.MUTED));
-        card.addView(ui.action(info.optString("summary").isEmpty()?"Resumir repertório":"Atualizar resumo",()->store.analyzeStories(days)));
+        boolean busy=info.optBoolean("busy");
+        TextView summarize=ui.action(busy?"Preparando resumo…":info.optString("summary").isEmpty()
+                ?"Resumir repertório":"Atualizar resumo",()->store.analyzeStories(period));
+        summarize.setEnabled(!busy);
+        card.addView(summarize);
         JSONArray readings=MusicStore.array(info,"items");if(readings.length()>0)card.addView(ui.action("Ver detalhes por música ("+readings.length()+")",()->{
             LinearLayout content=ui.column();ui.pad(content,16,12);
             for(Object value:MusicStore.values(readings)){JSONObject item=(JSONObject)value;LinearLayout entry=card(Ui.CARD);entry.addView(ui.title(item.optString("title"),19));entry.addView(ui.text(item.optString("artist"),14,Ui.MUTED));ui.space(entry,10);entry.addView(ui.title(item.optString("theme"),17));entry.addView(ui.text(item.optString("meaning"),16,Ui.TEXT));addCard(content,entry);}
@@ -202,8 +368,11 @@ final class MusicPanel {
         if(!info.optString("sources").isEmpty())card.addView(ui.text("Faixas consideradas: "+info.optString("sources"),13,Ui.MUTED));ui.space(card,10);
         card.addView(ui.text("Resumo determinístico de até 8 faixas: conta os gêneros e escolhe as pistas de clima mais frequentes já presentes na biblioteca. Não interpreta o sentido das letras, não usa modelo de IA nem faz download. Não é diagnóstico de humor ou saúde.",12,Ui.MUTED));return card;
     }
-    private void climateDetails(){store.stories().selectPeriod(days);if(store.metadata==null)store.metadata=new MusicMetadata(store,spotify);store.metadata.recent();Dialog detail=new Dialog(activity,android.R.style.Theme_Material_NoActionBar);LinearLayout root=ui.column();root.setBackgroundColor(Ui.BG);ui.pad(root,18,12);Ui.insets(root);LinearLayout heading=ui.row();ui.weight(heading,ui.title("Seu repertório",26));heading.addView(ui.icon("close","Fechar análise",detail::dismiss));root.addView(heading);LinearLayout content=ui.column();ScrollView sc=scroll(content);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));Runnable draw=()->{content.removeAllViews();JSONObject report=store.insights(days);LinearLayout intro=card(Ui.TINT);intro.addView(ui.text(days==0?"DESDE O COMEÇO":"ÚLTIMOS "+days+" DIAS",12,Ui.ACCENT_SOFT));intro.addView(ui.title(report.optString("vibe"),28));intro.addView(ui.text(minutes(report.optLong("ms"))+" · "+report.optInt("plays")+" escutas",17,Ui.TEXT));intro.addView(ui.text(report.optInt("coverage")+" músicas · "+report.optInt("artistCount")+" artistas · "+report.optInt("albumCount")+" álbuns",14,Ui.MUTED));addCard(content,intro);
-        addCard(content,storyCard());LinearLayout themes=card(Ui.CARD);themes.addView(ui.title("Pistas do classificador leve",21));themes.addView(ui.text("Pistas nas letras, sem diagnosticar seu humor.",14,Ui.MUTED));JSONArray topics=MusicStore.array(report,"themes");if(topics.length()==0){ui.space(themes,12);themes.addView(ui.text("O classificador simples não destacou um tema. O resumo acima usa somente os gêneros e climas já registrados.",15,Ui.TEXT));}for(Object value:MusicStore.values(topics)){JSONObject t=(JSONObject)value;ui.space(themes,14);themes.addView(ui.title(t.optString("label")+String.format(Locale.ROOT," · %.0f%%",t.optDouble("percent")),17));ProgressBar bar=new ProgressBar(activity,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(100);bar.setProgress((int)t.optDouble("percent"));bar.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.ACCENT_SOFT));themes.addView(bar,new LinearLayout.LayoutParams(-1,ui.dp(7)));}ui.space(themes,12);themes.addView(ui.text("Letras analisadas: "+report.optInt("lyricCoverage")+"/"+report.optInt("coverage")+" · cobertura de temas: "+report.optInt("modelCoverage")+"/"+report.optInt("coverage"),13,Ui.MUTED));if(topics.length()>0)addCard(content,themes);
+    private void climateDetails(){final int period=days;store.stories().selectPeriod(period);if(store.metadata==null)store.metadata=new MusicMetadata(store,spotify);store.metadata.recent();Dialog detail=new Dialog(activity,android.R.style.Theme_Material_NoActionBar);LinearLayout root=ui.column();root.setBackgroundColor(Ui.BG);ui.pad(root,18,12);Ui.insets(root);LinearLayout heading=ui.row();ui.weight(heading,ui.title("Seu repertório",26));heading.addView(ui.icon("close","Fechar análise",detail::dismiss));root.addView(heading);LinearLayout content=ui.column();ScrollView sc=scroll(content);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout summarySlot=ui.column();
+        Runnable redrawSummary=()->{summarySlot.removeAllViews();addCard(summarySlot,storyCard(period));};
+        Runnable draw=()->{content.removeAllViews();JSONObject report=store.insights(period);LinearLayout intro=card(Ui.TINT);intro.addView(ui.text(days==0?"DESDE O COMEÇO":"ÚLTIMOS "+days+" DIAS",12,Ui.ACCENT_SOFT));intro.addView(ui.title(report.optString("vibe"),28));intro.addView(ui.text(minutes(report.optLong("ms"))+" · "+report.optInt("plays")+" escutas",17,Ui.TEXT));intro.addView(ui.text(report.optInt("coverage")+" músicas · "+report.optInt("artistCount")+" artistas · "+report.optInt("albumCount")+" álbuns",14,Ui.MUTED));addCard(content,intro);
+        content.addView(summarySlot);redrawSummary.run();LinearLayout themes=card(Ui.CARD);themes.addView(ui.title("Pistas do classificador leve",21));themes.addView(ui.text("Pistas nas letras, sem diagnosticar seu humor.",14,Ui.MUTED));JSONArray topics=MusicStore.array(report,"themes");if(topics.length()==0){ui.space(themes,12);themes.addView(ui.text("O classificador simples não destacou um tema. O resumo acima usa somente os gêneros e climas já registrados.",15,Ui.TEXT));}for(Object value:MusicStore.values(topics)){JSONObject t=(JSONObject)value;ui.space(themes,14);themes.addView(ui.title(t.optString("label")+String.format(Locale.ROOT," · %.0f%%",t.optDouble("percent")),17));ProgressBar bar=new ProgressBar(activity,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(100);bar.setProgress((int)t.optDouble("percent"));bar.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.ACCENT_SOFT));themes.addView(bar,new LinearLayout.LayoutParams(-1,ui.dp(7)));}ui.space(themes,12);themes.addView(ui.text("Letras analisadas: "+report.optInt("lyricCoverage")+"/"+report.optInt("coverage")+" · cobertura de temas: "+report.optInt("modelCoverage")+"/"+report.optInt("coverage"),13,Ui.MUTED));if(topics.length()>0)addCard(content,themes);
         for(String key:new String[]{"artists","albums","genres"}){LinearLayout section=card(Ui.CARD);section.addView(ui.title(key.equals("artists")?"Sua companhia musical":key.equals("albums")?"Álbuns que marcaram":"Estilos do repertório",21));JSONArray rows=MusicStore.array(report,key);if(rows.length()==0)section.addView(ui.text(key.equals("genres")?"Consultando estilos nas fontes musicais. Identificações ambíguas permanecem pendentes.":"Os detalhes aparecem quando a fonte identifica a gravação.",15,Ui.MUTED));for(int i=0;i<Math.min(6,rows.length());i++){JSONObject item=rows.optJSONObject(i);LinearLayout row=ui.row();ui.pad(row,0,12);JSONArray tracks=MusicStore.array(item,"tracks");if(tracks.length()>0&&!key.equals("genres")){ImageView cover=new ImageView(activity);cover.setScaleType(ImageView.ScaleType.CENTER_CROP);ui.rounded(cover,Ui.TINT,8);row.addView(cover,new LinearLayout.LayoutParams(ui.dp(52),ui.dp(52)));artwork.load(cover,tracks.optJSONObject(0).optString("image"));}LinearLayout label=ui.column();ui.pad(label,10,0);TextView name=ui.title(item.optString("label"),17);name.setMaxLines(3);label.addView(name);label.addView(ui.text(minutes(item.optLong("ms"))+" · "+item.optInt("plays")+" escutas · "+item.optInt("trackCount")+" músicas",13,Ui.MUTED));ui.weight(row,label);row.addView(ui.icon("chevron","Detalhes de "+item.optString("label"),()->statisticsDetails(item)));ui.clickable(row,()->statisticsDetails(item));section.addView(row);}addCard(content,section);}
-        content.addView(ui.text(report.optString("model")+". Temas podem se sobrepor; metáforas e ironia podem causar erros. Estilos vêm das fontes identificadas, sem inventar dados.",13,Ui.MUTED));};store.stories().observe(()->{int y=sc.getScrollY();draw.run();sc.post(()->sc.scrollTo(0,y));});draw.run();detail.setContentView(root);detail.show();detail.getWindow().setLayout(-1,-1);int[] revision={store.metadataRevision};Handler updates=new Handler(Looper.getMainLooper());Runnable refresh=new Runnable(){public void run(){if(!detail.isShowing())return;if(revision[0]!=store.metadataRevision){revision[0]=store.metadataRevision;int y=sc.getScrollY();draw.run();sc.post(()->sc.scrollTo(0,y));}updates.postDelayed(this,1000);}};updates.post(refresh);detail.setOnDismissListener(d->{updates.removeCallbacksAndMessages(null);store.cancelStories();});}
+        content.addView(ui.text(report.optString("model")+". Temas podem se sobrepor; metáforas e ironia podem causar erros. Estilos vêm das fontes identificadas, sem inventar dados.",13,Ui.MUTED));};store.stories().observe(redrawSummary);draw.run();detail.setContentView(root);detail.show();detail.getWindow().setLayout(-1,-1);int[] revision={store.metadataRevision};Handler updates=new Handler(Looper.getMainLooper());Runnable refresh=new Runnable(){public void run(){if(!detail.isShowing())return;if(revision[0]!=store.metadataRevision){revision[0]=store.metadataRevision;int y=sc.getScrollY();draw.run();sc.post(()->sc.scrollTo(0,y));}updates.postDelayed(this,1000);}};updates.post(refresh);detail.setOnDismissListener(d->{updates.removeCallbacksAndMessages(null);store.cancelStories();});}
 }

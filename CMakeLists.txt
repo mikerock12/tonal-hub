@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Tonal VERSION 0.18.3 LANGUAGES C CXX)
+project(Tonal VERSION 0.18.4 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -251,6 +251,13 @@ if(BUILD_TESTING)
         target_compile_options(TonalCompanionTests PRIVATE /utf-8)
     endif()
     add_test(NAME companion_unit COMMAND TonalCompanionTests)
+    add_executable(TonalLibraryV4Checks tests/companion/LibraryV4Checks.cpp)
+    target_link_libraries(TonalLibraryV4Checks PRIVATE tonal_companion)
+    if(MSVC)
+        target_compile_options(TonalLibraryV4Checks PRIVATE /utf-8)
+    endif()
+    add_test(NAME library_v4 COMMAND TonalLibraryV4Checks)
+
     add_test(NAME companion_ui_smoke COMMAND IndieTonal --smoke-test --panel music)
     add_executable(TonalIndieTests tests/indie/CatalogTests.cpp)
     target_link_libraries(TonalIndieTests PRIVATE tonal_indie_catalog tonal_audio)

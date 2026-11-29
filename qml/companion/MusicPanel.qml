@@ -75,7 +75,7 @@ Dialog {
         if(panel.transportPlayer.queuePartial){panel.pendingRemix=false;panel.queueEdited=false;panel.queuedRows=panel.songQueueSource;panel.queueNotice=qsTr("A fila é parcial. A edição requer a ordem completa.");return}
         if(panel.pendingRemix){panel.pendingRemix=false;panel.prepareSongMix(panel.pendingShake)}else panel.queuedRows=panel.songQueueSource
     }}
-    onClosed: {pendingRemix=false;queueLoading=false;if(typeof controller.cancelArtistNotes==="function")controller.cancelArtistNotes()}
+    onClosed: {if(pagedLibrary)controller.cancelLibraryPage();pendingRemix=false;queueLoading=false;if(typeof controller.cancelArtistNotes==="function")controller.cancelArtistNotes()}
     Connections{target:panel.controller;function onCurrentChanged(){if(panel.queueLoading&&panel.queueAnchor!==(panel.controller.current.uri||"")){panel.pendingRemix=false;panel.queueLoading=false;panel.queueNotice="A música mudou. Prepare a fila novamente."}}}
     Connections{target:panel.mixController;ignoreUnknownSignals:true;function onPreviewReady(){if(panel.queueEdited&&!panel.mixController.busy)panel.queuedRows=panel.mixController.previewQueue}}
 
@@ -93,6 +93,44 @@ Dialog {
     property int revision: 0
     property string selectedPlaylist: ""
     property var displayTracks: []
+    readonly property bool pagedLibrary:typeof controller.requestLibraryPage==="function"
+    property bool allLibrary:false
+    property string libraryAfter:""
+    property string libraryNext:""
+    property var libraryPrevious:[]
+    property int libraryTotal:0
+    property bool libraryLoading:false
+    function selectLibrary(id){
+        if(pagedLibrary)controller.cancelLibraryPage()
+        drillTracks=null
+        allLibrary=id==="@all"
+        selectedPlaylist=allLibrary?"":id
+        if(pagedLibrary)reloadLibrary(true)
+        else refresh()
+    }
+    function reloadLibrary(reset){
+        if(!pagedLibrary || drillTracks!==null || tabs.currentIndex!==0)return
+        if(reset){
+            libraryAfter="";libraryNext="";libraryPrevious=[];displayTracks=[]
+        }
+        libraryLoading=true
+        controller.requestLibraryPage(libraryAfter,librarySearch.text,selectedPlaylist,!allLibrary&&!selectedPlaylist,
+                                      listShaken&&!allLibrary,mixSeed)
+    }
+    function advanceLibrary(){
+        if(!libraryNext.length)return
+        libraryPrevious=libraryPrevious.concat([libraryAfter])
+        libraryAfter=libraryNext
+        saved.positionViewAtBeginning()
+        reloadLibrary(false)
+    }
+    function rewindLibrary(){
+        if(!libraryPrevious.length)return
+        libraryAfter=libraryPrevious[libraryPrevious.length-1]
+        libraryPrevious=libraryPrevious.slice(0,-1)
+        saved.positionViewAtBeginning()
+        reloadLibrary(false)
+    }
     property var drillTracks: null
     property var stats: ({rows:[],recommendations:[]})
     property string notice: ""
@@ -125,11 +163,20 @@ Dialog {
     palette.window:tone.panel;palette.windowText:tone.text;palette.text:tone.text;palette.base:tone.card;palette.button:tone.accentDeep;palette.buttonText:tone.text;palette.highlight:tone.accent
     standardButtons: Dialog.NoButton
     background: Rectangle { color: panel.tone.panel; radius: 18; border.color: panel.tone.divider }
-    function playSelection(index){if(mixController)mixController.play(displayTracks,index,randomPlayback,discoveryPlayback,false);else controller.play(displayTracks,index)}
-    function refresh() {
+    function playSelection(index){
+        if(pagedLibrary&&allLibrary&&drillTracks===null){
+            if(mixController)mixController.play([displayTracks[index]],0,false,false,false)
+            else controller.play([displayTracks[index]],0)
+        }else if(pagedLibrary && drillTracks===null){
+            controller.requestLibraryQueue(selectedPlaylist,displayTracks[index].libraryPosition,listShaken,mixSeed)
+        }else if(mixController)mixController.play(displayTracks,index,randomPlayback,discoveryPlayback,false)
+        else controller.play(displayTracks,index)
+    }
+    function refresh(refreshLibrary) {
         revision++
         if(typeof controller.requestStatistics==="function"){controller.requestStatistics(period.currentIndex<0?7:period.currentValue,dimension.currentValue || "artists");stats=controller.statisticsReport}
         else stats=controller.statistics(period.currentIndex<0?7:period.currentValue,dimension.currentValue || "artists")
+        if(pagedLibrary&&drillTracks===null){if(refreshLibrary!==false)reloadLibrary(false);return}
         displayTracks=drillTracks!==null ? drillTracks : selectedPlaylist ? controller.playlistTracks(selectedPlaylist) : controller.favorites
         if(listShaken&&mixController){let original=displayTracks;displayTracks=mixController.order(original.length,mixSeed).map(i=>original[i])}
     }
@@ -139,10 +186,26 @@ Dialog {
         highlighted=found
         if(followLyrics && found>=0) lyrics.positionViewAtIndex(found,ListView.Center)
     }
+    Timer {id:libraryRefreshDelay;interval:150;onTriggered:panel.reloadLibrary(false)}
     Connections {
         target: panel.controller
+        ignoreUnknownSignals:true
+        function onLibraryPageReady(rows,next,total){
+            if(!panel.visible||tabs.currentIndex!==0||panel.drillTracks!==null)return
+            panel.displayTracks=rows
+            panel.libraryNext=next
+            panel.libraryTotal=total
+            panel.libraryLoading=false
+        }
+        function onLibraryQueueReady(rows){
+            if(!panel.visible||tabs.currentIndex!==0||!rows.length)return
+            if(panel.mixController){
+                panel.mixController.play(rows,0,panel.randomPlayback,panel.discoveryPlayback,false)
+            }else panel.controller.play(rows,0)
+        }
         function onStatisticsChanged(){if(panel.visible)panel.stats=panel.controller.statisticsReport}
-        function onChanged(){if(panel.visible){panel.refresh();if(panel.audioEngine)panel.audioEngine.visualizerActive=tabs.currentIndex===2&&songPages.currentIndex===1&&(panel.controller.background==="Ondas"||panel.controller.background==="Espectro")}}
+        function onLibraryChanged(){if(panel.visible)libraryRefreshDelay.restart()}
+        function onChanged(){if(panel.visible){panel.refresh(false);if(panel.audioEngine)panel.audioEngine.visualizerActive=tabs.currentIndex===2&&songPages.currentIndex===1&&(panel.controller.background==="Ondas"||panel.controller.background==="Espectro")}}
         function onLyricsChanged(){lyrics.model=panel.controller.lines;Qt.callLater(panel.ensureLyrics)}
         function onCurrentChanged(){Qt.callLater(panel.ensureLyrics);if(panel.visible&&songPages.currentIndex===2&&typeof panel.controller.loadArtistNotes==="function")panel.controller.loadArtistNotes()}
         function onMessage(text){panel.notice=text}
@@ -167,7 +230,7 @@ Dialog {
         TabBar {
             id: tabs; Layout.fillWidth: true
             visible:currentIndex!==2
-            onCurrentIndexChanged: {if(panel.audioEngine)panel.audioEngine.visualizerActive=panel.visible && currentIndex===2 && songPages.currentIndex===1 && (panel.controller.background==="Ondas" || panel.controller.background==="Espectro");Qt.callLater(panel.ensureLyrics)}
+            onCurrentIndexChanged: {if(panel.audioEngine)panel.audioEngine.visualizerActive=panel.visible && currentIndex===2 && songPages.currentIndex===1 && (panel.controller.background==="Ondas" || panel.controller.background==="Espectro");Qt.callLater(panel.ensureLyrics);if(currentIndex===0)panel.reloadLibrary(false)}
             TabButton { Accessible.name:"Biblioteca";contentItem:ActionIcon{accentInk:panel.tone.accent;symbol:"library";description:"Biblioteca";filled:tabs.currentIndex===0;onClicked:tabs.currentIndex=0} }
             TabButton { visible:false;width:0;implicitWidth:0;Accessible.name:"Estatísticas";contentItem:ActionIcon{accentInk:panel.tone.accent;symbol:"chart";description:"Estatísticas";filled:tabs.currentIndex===1;onClicked:tabs.currentIndex=1} }
             TabButton { Accessible.name:"Letras";contentItem:ActionIcon{accentInk:panel.tone.accent;symbol:"lyrics";description:"Letras";filled:tabs.currentIndex===2;onClicked:{tabs.currentIndex=2;songPages.positionViewAtIndex(1,ListView.Beginning)}} }
@@ -175,23 +238,34 @@ Dialog {
         StackLayout {
             Layout.fillWidth: true; Layout.fillHeight: true; currentIndex: tabs.currentIndex
             ColumnLayout {
-                RowLayout {visible:!!panel.mixController
-                    ActionIcon{accentInk:panel.tone.accent;symbol:"shake";description:"Shake: sortear ordem; segure para restaurar";filled:panel.listShaken;onClicked:{panel.mixController.cancel();panel.listShaken=true;panel.mixSeed=Math.floor(Math.random()*2147483647);panel.refresh()}onPressAndHold:{panel.listShaken=false;panel.refresh()}}
+                RowLayout {visible:!!panel.mixController&&!panel.allLibrary
+                    ActionIcon{accentInk:panel.tone.accent;symbol:"shake";description:"Shake: sortear ordem; segure para restaurar";filled:panel.listShaken;onClicked:{panel.mixController.cancel();panel.listShaken=true;panel.mixSeed=Math.floor(Math.random()*2147483647);panel.reloadLibrary(true);if(!panel.pagedLibrary)panel.refresh()}onPressAndHold:{panel.listShaken=false;panel.reloadLibrary(true);if(!panel.pagedLibrary)panel.refresh()}}
                     ActionIcon{accentInk:panel.tone.accent;symbol:"random";description:"Reprodução aleatória";filled:panel.randomPlayback;onClicked:{panel.mixController.cancel();panel.randomPlayback=!panel.randomPlayback}}
                     ActionIcon{accentInk:panel.tone.accent;symbol:"discover";description:"Descoberta 2+1";filled:panel.discoveryPlayback;onClicked:{panel.mixController.cancel();panel.discoveryPlayback=!panel.discoveryPlayback}}
                     Label{text:panel.mixController?panel.mixController.status:"";wrapMode:Text.WordWrap;Layout.fillWidth:true;color:"#9bcfe1"}
                 }
                 RowLayout {
-                    ComboBox { Layout.fillWidth: true; textRole: "name"; valueRole: "id"; model: [{name:"Músicas favoritas",id:""}].concat(panel.controller.playlists); onActivated: {panel.drillTracks=null;panel.selectedPlaylist=currentValue;panel.refresh()} }
+                    ComboBox { Layout.fillWidth: true; textRole: "name"; valueRole: "id"; model: [{name:"Músicas favoritas",id:""}].concat(panel.pagedLibrary?[{name:"Todas as músicas locais",id:"@all"}]:[]).concat(panel.controller.playlists); currentIndex:Math.max(0,model.findIndex(item=>item.id===(panel.allLibrary?"@all":panel.selectedPlaylist)))
+                        onActivated:panel.selectLibrary(currentValue) }
                     Button { text: "Criar"; onClicked: createDialog.open() }
                     Button { text: "Renomear"; enabled: !!panel.selectedPlaylist; onClicked: renameDialog.open() }
                     Button { text: "Excluir playlist"; enabled: !!panel.selectedPlaylist; onClicked: deleteDialog.open() }
+                }
+                RowLayout {visible:panel.allLibrary;Layout.fillWidth:true
+                    TextField {id:librarySearch;Layout.fillWidth:true;placeholderText:"Buscar no título ou artista";maximumLength:200
+                        onTextEdited:librarySearchDelay.restart()
+                        onAccepted:{librarySearchDelay.stop();panel.reloadLibrary(true)}
+                    }
+                    Label {text:panel.libraryTotal+" músicas únicas"}
+                    Timer {id:librarySearchDelay;interval:250;onTriggered:panel.reloadLibrary(true)}
                 }
                 RowLayout {visible:panel.textPlaylistAvailable
                     Button {text:"Criar com Text to Tonalify…";onClicked:panel.textPlaylistRequested()}
                     Button {text:"Enviar / concluir no Spotify…";enabled:panel.selectedPlaylist.length>0;onClicked:panel.textPlaylistResume(panel.selectedPlaylist)}
                 }
-                Button {visible:panel.selectedPlaylist.length>0&&panel.transportPlayer!==null;text:"Adicionar esta playlist à fila";onClicked:panel.transportPlayer.insertTracksInQueue(panel.controller.playlistTracks(panel.selectedPlaylist),2)}
+                Button {visible:panel.selectedPlaylist.length>0&&panel.transportPlayer!==null;text:"Adicionar esta playlist à fila";onClicked:{
+                    panel.transportPlayer.insertTracksInQueue(panel.controller.playlistTracks(panel.selectedPlaylist),2)
+                }}
                 RowLayout {visible:panel.selectedPlaylist.length>0;Layout.fillWidth:true
                     property var info:{panel.revision;return panel.selectedPlaylist&&typeof panel.controller.playlistDetails==="function"?panel.controller.playlistDetails(panel.selectedPlaylist):({})}
                     Image {source:parent.info.cover || "";visible:source.toString().length>0;sourceSize.width:120;sourceSize.height:120;Layout.preferredWidth:90;Layout.preferredHeight:90;fillMode:Image.PreserveAspectFit}
@@ -202,7 +276,7 @@ Dialog {
                 }
                 Label { text: "Coleções pessoais neste aparelho. No Tonalify, as playlists da conta também estão em Sua Biblioteca."; wrapMode: Text.WordWrap; Layout.fillWidth: true; color: "#b5c9d6" }
                 ListView {
-                    id: saved; Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 6; model: panel.displayTracks
+                    id: saved; Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 6; model: panel.displayTracks; enabled:!panel.libraryLoading
                     ScrollBar.vertical: ScrollBar {}
                     delegate: Rectangle {
                         required property var modelData; required property int index
@@ -213,10 +287,14 @@ Dialog {
                                 Label { text: (modelData.artist || "Artista não informado")+" • "+modelData.provider; textFormat: Text.PlainText; color: "#b5c9d6"; elide: Text.ElideRight; Layout.fillWidth: true }
                             }
                             Button { text: "▶"; onClicked: panel.playSelection(index) }
-                            Button { text: panel.selectedPlaylist?"Remover":"♥"; onClicked: panel.selectedPlaylist?panel.controller.removeFromPlaylist(panel.selectedPlaylist,index):panel.controller.favorite(modelData) }
+                            Button { text: panel.selectedPlaylist?"Remover":"♥"; onClicked: panel.selectedPlaylist?panel.controller.removeFromPlaylist(panel.selectedPlaylist,panel.pagedLibrary?modelData.sourcePosition:index):panel.controller.favorite(modelData) }
                         }
                     }
-                    Label { anchors.centerIn: parent; visible: saved.count===0; text: "Marque uma música com ♥ ou adicione faixas a uma playlist."; wrapMode: Text.WordWrap; width: parent.width-30; horizontalAlignment: Text.AlignHCenter }
+                    Label { anchors.centerIn: parent; visible: saved.count===0; text: panel.libraryLoading?"Carregando músicas…":panel.allLibrary?"Nenhuma música encontrada.":"Marque uma música com ♥ ou adicione faixas a uma playlist."; wrapMode: Text.WordWrap; width: parent.width-30; horizontalAlignment: Text.AlignHCenter }
+                }
+                RowLayout {visible:panel.pagedLibrary&&(panel.libraryPrevious.length>0||panel.libraryNext.length>0)
+                    Button {text:"Página anterior";enabled:!panel.libraryLoading&&panel.libraryPrevious.length>0;onClicked:panel.rewindLibrary()}
+                    Button {text:"Próxima página";enabled:!panel.libraryLoading&&panel.libraryNext.length>0;onClicked:panel.advanceLibrary()}
                 }
             }
             ColumnLayout {
@@ -469,7 +547,7 @@ Dialog {
     SongShareDialog{id:shareSong;objectName:"songShareDialog"}
     Dialog { id: createDialog; anchors.centerIn: parent; title:"Criar playlist pessoal"; standardButtons: Dialog.Ok|Dialog.Cancel; TextField { id: newName; placeholderText:"Nome da playlist"; maximumLength:100 } onAccepted: {let id=panel.controller.createPlaylist(newName.text);if(id&&panel.controller.current.title)panel.controller.addToPlaylist(id,panel.controller.current);newName.clear()} }
     Dialog { id: renameDialog; anchors.centerIn: parent; title:"Renomear playlist"; standardButtons: Dialog.Ok|Dialog.Cancel; TextField { id: renameField; placeholderText:"Novo nome"; maximumLength:100 } onAccepted: panel.controller.renamePlaylist(panel.selectedPlaylist,renameField.text) }
-    Dialog { id: deleteDialog; anchors.centerIn: parent; title:"Excluir esta playlist pessoal?"; standardButtons: Dialog.Yes|Dialog.No; onAccepted: {panel.controller.deletePlaylist(panel.selectedPlaylist);panel.selectedPlaylist="";panel.refresh()} }
+    Dialog { id: deleteDialog; anchors.centerIn: parent; title:"Excluir esta playlist pessoal?"; standardButtons: Dialog.Yes|Dialog.No; onAccepted: {panel.controller.deletePlaylist(panel.selectedPlaylist);panel.selectLibrary("")} }
     Dialog { id: clearDialog; anchors.centerIn: parent; title:"Apagar o histórico deste player?"; standardButtons: Dialog.Yes|Dialog.No; onAccepted: panel.controller.clearHistory() }
     Dialog {
         id: editDialog; anchors.centerIn: parent; title:"Dados e letra desta gravação"; width: Math.min(650,panel.width-40); height: Math.min(600,panel.height-40); standardButtons: Dialog.Close
@@ -484,7 +562,23 @@ Dialog {
         }
     }
     FileDialog { id:photoPicker; title:"Foto da banda"; nameFilters:["Imagens (*.jpg *.jpeg *.png *.webp)"]; onAccepted: panel.controller.photo=selectedFile.toString() }
-    FileDialog { id:backupSave; title:"Salvar backup fora da pasta do aplicativo"; fileMode:FileDialog.SaveFile; defaultSuffix:"tonal-backup.json"; nameFilters:["Backup Tonal (*.json)"]; onAccepted: (typeof panel.controller.exportFullBackup==="function"?panel.controller.exportFullBackup(selectedFile):panel.controller.exportBackup(selectedFile)) }
+    Dialog {
+        id:backupProgress;anchors.centerIn:parent;modal:true;closePolicy:Popup.NoAutoClose
+        title:"Backup da biblioteca"
+        ColumnLayout {
+            Label {text:((panel.controller.backupBytes||0)/1048576).toFixed(1)+" MiB processados"}
+            ProgressBar {indeterminate:true;Layout.fillWidth:true}
+            Button {text:"Cancelar";onClicked:panel.controller.cancelBackup()}
+        }
+    }
+    Connections {
+        target:panel.controller;ignoreUnknownSignals:true
+        function onBackupChanged(){
+            if(panel.controller.backupBusy&&!backupProgress.opened)backupProgress.open()
+            else if(!panel.controller.backupBusy&&backupProgress.opened)backupProgress.close()
+        }
+    }
+    FileDialog { id:backupSave; title:"Salvar backup fora da pasta do aplicativo"; fileMode:FileDialog.SaveFile; defaultSuffix:"tonal-backup"; nameFilters:["Backup Tonal (*.tonal-backup)"]; onAccepted: (typeof panel.controller.exportFullBackup==="function"?panel.controller.exportFullBackup(selectedFile):panel.controller.exportBackup(selectedFile)) }
     Dialog { id:restoreConfirm; title:"Restaurar substitui a biblioteca e o histórico deste player. Faça um backup antes."; width:Math.min(550,panel.width-40); anchors.centerIn:parent; standardButtons:Dialog.Ok|Dialog.Cancel; onAccepted:backupOpen.open() }
-    FileDialog { id:backupOpen; title:"Restaurar backup deste player"; nameFilters:["Backup Tonal (*.json)"]; onAccepted: (typeof panel.controller.restoreFullBackup==="function"?panel.controller.restoreFullBackup(selectedFile):panel.controller.restoreBackup(selectedFile)) }
+    FileDialog { id:backupOpen; title:"Restaurar backup deste player"; nameFilters:["Backup Tonal (*.tonal-backup *.json)"]; onAccepted: (typeof panel.controller.restoreFullBackup==="function"?panel.controller.restoreFullBackup(selectedFile):panel.controller.restoreBackup(selectedFile)) }
 }

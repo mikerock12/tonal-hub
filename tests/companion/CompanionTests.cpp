@@ -15,6 +15,12 @@
 
 class CompanionTests {
   static void require(bool yes,const char *why){if(!yes)throw std::runtime_error(why);}
+  static void waitBackup(MusicCompanion &music){
+    QElapsedTimer timer;
+    timer.start();
+    while(music.backupBusy()&&timer.elapsed()<10000){QCoreApplication::processEvents();QThread::msleep(2);}
+    require(!music.backupBusy(),"backup operation timed out");
+  }
 public:
   static void run(){
     testMuse();
@@ -76,8 +82,8 @@ public:
     QFile file(dir.path()+"/music-library.sqlite");require(file.open(QIODevice::ReadOnly),"SQLite database missing");auto bytes=file.readAll();require(!bytes.contains("never-store-this")&&!bytes.contains("token=private")&&!bytes.contains("fire rage fight"),"private payload or lyric text leaked to library");
     MusicCompanion restored(nullptr,dir.path());require(restored.favorites().size()==1&&restored.playlists().size()==1,"library did not survive restart");
     require(restored.searches().size()==1&&restored.lyricStyle()["translationColor"]=="#FFBBD9","search or style did not persist");
-    auto backup=QUrl::fromLocalFile(dir.path()+"/portable.tonal-backup.json");require(restored.exportBackup(backup),"backup export failed");
-    restored.deletePlaylist(restored.playlists()[0].toMap()["id"].toString());require(restored.restoreBackup(backup)&&restored.playlists().size()==1,"backup restore failed");
+    auto backup=QUrl::fromLocalFile(dir.path()+"/portable.tonal-backup.json");require(restored.exportBackup(backup),"backup export failed");waitBackup(restored);
+    restored.deletePlaylist(restored.playlists()[0].toMap()["id"].toString());require(restored.restoreBackup(backup),"backup restore failed");waitBackup(restored);require(restored.playlists().size()==1,"restored playlist missing");
     require(restored.lyricStyle()["lyricFont"]=="Mono"&&restored.searches().size()==1,"preferences absent from restored backup");
     auto facts=MusicCompanion::artistFacts(QJsonObject{{"id","12345678-1234-1234-1234-123456789012"},{"type","Group"},{"begin-area",QJsonObject{{"name","Cidade de teste"}}},{"life-span",QJsonObject{{"begin","1994"}}}});
     require(facts["facts"].toList().contains("Início: 1994 · em atividade")&&facts["facts"].toList().contains("Origem: Cidade de teste"),"artist facts lost sourced fields");
@@ -104,8 +110,8 @@ public:
         require(MusicCompanion::linkedArtist(QJsonObject{{"relations",links}}).isEmpty(),"ambiguous spotify link accepted");
     }
     require(!MusicCompanion::artistFacts({}).value("facts").toList().size()&&MusicCompanion::artistFacts({})["url"].toString().isEmpty(),"missing artist fields fabricated facts or source");
-    auto args=QCoreApplication::arguments();int exportAt=args.indexOf("--export");if(exportAt>=0)require(restored.exportBackup(QUrl::fromLocalFile(args.value(exportAt+1))),"interop export failed");
-    int importAt=args.indexOf("--import");if(importAt>=0)require(restored.restoreBackup(QUrl::fromLocalFile(args.value(importAt+1)))&&!restored.favorites().isEmpty(),"Android backup import failed");
+    auto args=QCoreApplication::arguments();int exportAt=args.indexOf("--export");if(exportAt>=0){require(restored.exportBackup(QUrl::fromLocalFile(args.value(exportAt+1))),"interop export failed");waitBackup(restored);}
+    int importAt=args.indexOf("--import");if(importAt>=0){require(restored.restoreBackup(QUrl::fromLocalFile(args.value(importAt+1))),"Android backup import failed");waitBackup(restored);require(!restored.favorites().isEmpty(),"Android favorite missing");}
     restored.clearHistory();require(restored.statistics(7,"artists")["plays"].toInt()==0&&restored.favorites().size()==1,"clear history removed library or kept counts");
     if(args.contains("--live-translation")){
       QObject::connect(&restored.m_net,&QNetworkAccessManager::finished,&restored,[](QNetworkReply *r){std::cerr<<"Synthetic translation HTTP="<<r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt()<<" error="<<int(r->error())<<" bytes="<<r->bytesAvailable()<<" ssl="<<QSslSocket::supportsSsl()<<"\n";});

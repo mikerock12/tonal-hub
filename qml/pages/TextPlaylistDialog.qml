@@ -50,6 +50,12 @@ Dialog {
     palette.window: "#151719";palette.windowText:"#f5f5f5";palette.text: "#f5f5f5";palette.button:"#263440";palette.buttonText: "#f5f5f5";palette.base: "#22262a";palette.highlight:"#009bd6";palette.highlightedText:"#ffffff"
     background: Rectangle {color:"#151719";radius:18;border.color:"#343a42"}
     onClosed: if(!controller.syncing)controller.cancel()
+    Connections {
+        target:root.controller;ignoreUnknownSignals:true
+        function onChanged(){
+            if(root.step===2&&!root.controller.busy&&root.controller.savedId)root.step=3
+        }
+    }
     function resume(id) {if(controller.loadSaved(id)){step=3;open()}}
     function fresh() {step=0;controller.refreshDrafts();open()}
     Shortcut {sequences:[StandardKey.Cancel];enabled:root.opened&&!exitDialog.opened&&root.closePolicy===Popup.NoAutoClose&&!root.controller.syncing;onActivated:root.requestExit("close")}
@@ -172,7 +178,7 @@ Dialog {
             Item {Layout.fillWidth:true}
             Button {text:"Voltar";visible:root.step>0&&root.step<3;enabled:!root.controller.busy;onClicked:root.step--}
             Button {objectName:"playlistContinue";text:root.step===0?"Interpretar e buscar":root.step===1?"Personalizar":importTarget.currentIndex>0?"Salvar adições no Tonalify":"Salvar no Tonalify";visible:root.step<3;enabled:!root.controller.busy&&(root.step!==1||root.controller.selectedCount>0)
-                onClicked:{if(root.step===0){if(root.controller.dirty&&root.controller.rows.length>0){root.exitAction="parse";exitDialog.open()}else root.startParse()}else if(root.step===1)root.step=2;else {root.controller.setTargetPlaylist(importTarget.currentIndex>0&&importTarget.currentIndex<=root.playlistTargets.length?root.playlistTargets[importTarget.currentIndex-1].id:"");if(root.controller.saveLocal(playlistName.text,description.text,deduplicate.checked))root.step=3}}
+                onClicked:{if(root.step===0){if(root.controller.dirty&&root.controller.rows.length>0){root.exitAction="parse";exitDialog.open()}else root.startParse()}else if(root.step===1)root.step=2;else {root.controller.setTargetPlaylist(importTarget.currentIndex>0&&importTarget.currentIndex<=root.playlistTargets.length?root.playlistTargets[importTarget.currentIndex-1].id:"");if(root.controller.saveLocal(playlistName.text,description.text,deduplicate.checked)&&!root.controller.busy)root.step=3}}
             }
         }
     }

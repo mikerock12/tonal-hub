@@ -15,7 +15,7 @@ ApplicationWindow {
     property string pendingTextPlaylistId:""
     function openTextPlaylist(id){pendingTextPlaylistId=id || "";if(!textPlaylistLoader.active)textPlaylistLoader.active=true;else if(textPlaylistLoader.item){if(pendingTextPlaylistId)textPlaylistLoader.item.resume(pendingTextPlaylistId);else textPlaylistLoader.item.fresh()}}
     Loader {id:textPlaylistLoader;active:false;sourceComponent:Component {TextPlaylistDialog {controller:App.textPlaylist}} onLoaded:{if(window.pendingTextPlaylistId)item.resume(window.pendingTextPlaylistId);else item.fresh()}}
-    Connections {target:textPlaylistLoader.item;function onAuthorizationRequested(){App.auth.login()}function onLocalPlaylistRequested(id){window.openMusic();if(musicLoader.item){musicLoader.item.section=0;musicLoader.item.selectedPlaylist=id;musicLoader.item.refresh()}}}
+    Connections {target:textPlaylistLoader.item;function onAuthorizationRequested(){App.auth.login()}function onLocalPlaylistRequested(id){window.openMusic();if(musicLoader.item){musicLoader.item.section=0;musicLoader.item.selectLibrary(id)}}}
     Connections {target:App.textPlaylist;function onSpotifyChanged(){Playlists.listChanged()}}
     Loader { id: musicLoader; onLoaded: {item.open();if(window.pendingMusicAction==="stats")item.section=1;else if(window.pendingMusicAction==="backup")item.showBackup();window.pendingMusicAction=""} }
     Binding { target: musicLoader.item; property: "position"; value: App.player.positionMs; when: !!musicLoader.item }

@@ -450,6 +450,12 @@ inícios espontâneos relatados no telefone não foi reproduzida fisicamente.
 
 ## Dados, letras e áudio: limites práticos
 
+A biblioteca 0.18.4 grava faixas em SQLite sem o teto de 3.000 músicas.
+Em **Sua música → Biblioteca → Todas as músicas**, busque pelo título ou artista
+e consulte o total de músicas únicas. O backup em fluxo pode ser restaurado
+entre Windows e Android para o mesmo player.
+[Guia da biblioteca V4](docs/PERSONAL_LIBRARY_V4_0184.md).
+
 Favoritos, estatísticas, playlists pessoais e personalizações ficam no SQLite
 local de cada player/aparelho. Não há sincronização automática PC/celular.
 Use **Backup → Exportar/Restaurar** para guardar os dados fora do app.

@@ -643,3 +643,8 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
 O usuário relatou que a Descoberta 2+1 quase sempre dizia não haver sugestões e pediu para saber qual atualização a quebrou. O código da Descoberta Android estava igual desde 19/10. Medição real: o Spotify deixou de enviar o campo `genres` para artistas, e sem gênero da âncora o Android não fazia nenhuma busca; no print a âncora era The Muffs, fora das regras editoriais, ao lado de artistas conhecidos. O Windows já tinha defesa parcial que nunca foi levada ao Android. Correção nas duas plataformas com vizinhas da seleção e MusicBrainz sob demanda.
 
 Publicação 0.15.13: PR42 mesclado em 8d8308e7be5c85cd3ccd69da007fbd7fab293dfe, release v0.15.13. Portal PR58 em 313864a, Worker a7b5ab3c; `.exe` e `.apk` baixados pelo site com hash igual ao validado. Backup privado na pasta Tonal do Drive. Responsável: Claude.
+
+
+## Biblioteca pessoal V4 — 0.18.4
+
+A remoção do teto de 3.000 faixas e do bloqueio de 7 MiB na importação usa gravações SQLite incrementais, páginas de 100 e busca local. O esquema 3 preserva as linhas anteriores e compartilha capas idênticas conforme as playlists são gravadas. O formato de backup v2 usa streaming, contagens e SHA-256, com restauração transacional entre Android e Windows para o mesmo player. O leitor legado e a confirmação local dos rascunhos continuam. Ver [contrato e rollback](docs/PERSONAL_LIBRARY_V4_0184.md).

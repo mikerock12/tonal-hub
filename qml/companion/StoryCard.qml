@@ -19,7 +19,7 @@ Rectangle {
         Label {text: "Gêneros e clima do seu repertório"; font.pixelSize: 23; font.bold: true; color: "#f5f5f5"; Layout.fillWidth:true;wrapMode:Text.Wrap}
         Label {objectName:"readerSummary";text: card.info.summary || "Um resumo dos gêneros e das pistas de clima já registrados nas músicas do período, calculado por regras no seu aparelho."; textFormat:Text.PlainText; font.pixelSize:18;color:"#f5f5f5";Layout.fillWidth:true;wrapMode:Text.Wrap}
         Label {text: card.info.status || "Resumo local por regras, sem modelo.";font.pixelSize:14;color:"#b8c6d4";Layout.fillWidth:true;wrapMode:Text.Wrap}
-        Button {objectName:"readerAnalyzeButton";enabled:!card.info.busy;text:card.info.summary?"Atualizar resumo":"Resumir repertório";onClicked:card.controller.analyzeStories(card.days)}
+        Button {objectName:"readerAnalyzeButton";enabled:!card.info.busy;text:card.info.busy?"Preparando resumo…":card.info.summary?"Atualizar resumo":"Resumir repertório";onClicked:card.controller.analyzeStories(card.days)}
         Button {visible:(card.info.items || []).length>0;text:card.detailsVisible?"Ocultar detalhes por música":"Ver detalhes por música ("+(card.info.items || []).length+")";onClicked:card.detailsVisible=!card.detailsVisible}
         ColumnLayout {visible:card.detailsVisible;Layout.fillWidth:true;spacing:14
             Repeater {model:card.info.items || []
