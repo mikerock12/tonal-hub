@@ -110,8 +110,8 @@ public:
   Q_INVOKABLE void play(const QVariantList &tracks,int index=0){emit queueRequested(tracks,index);}
   LocalStories* stories()const{return m_stories;}
   Q_INVOKABLE void analyzeStories(int days);
-  Q_INVOKABLE void selectStoryPeriod(int days){m_stories->selectPeriod(days);}
-  Q_INVOKABLE void cancelStories(){m_storyRequested=false;m_stories->cancel();}
+  Q_INVOKABLE void selectStoryPeriod(int days);
+  Q_INVOKABLE void cancelStories(){++m_storyRequest;m_stories->cancel();}
   bool statisticsBusy()const{return m_statisticsRunning;}
   QVariantMap statisticsReport() const{return m_statisticsReport;}
   QVariantList homeAlbums() const{return m_homeAlbums;}
@@ -170,8 +170,10 @@ private:
   void applyRestored(const QJsonObject &);
   static QVariantMap statisticsFor(const QJsonObject &,int,const QString &);
   static QVariantMap insightsFor(const QJsonObject &,int);
-  LocalStories *m_stories=nullptr;bool m_storyRequested=false;int m_storyDays=7;
-  QVariantList m_statisticsTracks;QJsonObject m_statisticsData;QVariantMap m_statisticsReport,m_insightsReport;bool m_statisticsRunning=false;
+  LocalStories *m_stories=nullptr;
+  quint64 m_storyRequest=0;
+  int m_storyDays=7;
+  QVariantMap m_statisticsReport,m_insightsReport;bool m_statisticsRunning=false;
   int m_statisticsDays=-1;QString m_statisticsDimension;quint64 m_statisticsRevision=~quint64(0),m_statisticsGeneration=0;
   QString syncKey() const;void metadataNext();
   void save();void flush();void checkpoint();

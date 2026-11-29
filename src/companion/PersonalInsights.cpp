@@ -94,13 +94,42 @@ void MusicCompanion::requestStatistics(int days,const QString &dimension){
  QMetaObject::invokeMethod(m_disk,[self,data,path,written,days,dimension,cutoff,token]{
   const bool saved=personal::save(path,data,*written);auto snapshot=personal::historySnapshot(path,data,cutoff);
   auto report=MusicCompanion::statisticsFor(snapshot,days,dimension);auto insights=MusicCompanion::insightsFor(snapshot,days);report["historyError"]=!saved||snapshot["historyError"].toBool();
-  QVariantList selected;for(auto row:MusicCompanion::statisticsFor(snapshot,days,"tracks")["rows"].toList()){auto tracks=row.toMap()["tracks"].toList();if(!tracks.isEmpty())selected<<tracks[0];if(selected.size()>=8)break;}
-  QMetaObject::invokeMethod(QCoreApplication::instance(),[self,selected,report,insights,saved,token]{if(!self)return;self->m_statisticsRunning=false;
+  QMetaObject::invokeMethod(QCoreApplication::instance(),[self,report,insights,saved,token]{if(!self)return;self->m_statisticsRunning=false;
    if(token!=self->m_statisticsGeneration){self->m_statisticsRevision=~quint64(0);self->requestStatistics(self->m_statisticsDays,self->m_statisticsDimension);return;}
-   self->m_statisticsData=QJsonObject{{"ready",true}};self->m_statisticsTracks=selected;self->m_statisticsReport=report;self->m_insightsReport=insights;emit self->statisticsChanged();emit self->changed();if(!saved)emit self->message("Não foi possível confirmar os dados em disco.");},Qt::QueuedConnection);
+   self->m_statisticsReport=report;self->m_insightsReport=insights;emit self->statisticsChanged();emit self->changed();if(!saved)emit self->message("Não foi possível confirmar os dados em disco.");},Qt::QueuedConnection);
  },Qt::QueuedConnection);
 }
 QVariantMap MusicCompanion::storageInfo() const{
  auto bytes=[](const QString &p){return QFileInfo(p).size();};qint64 db=bytes(m_path)+bytes(m_path+"-wal")+bytes(m_path+"-shm");
  return {{"databaseBytes",db},{"lastBackupBytes",m_data["lastBackupBytes"].toDouble()},{"lastBackupAt",m_data["lastBackupAt"].toString()}};
+}
+
+
+void MusicCompanion::selectStoryPeriod(int days){
+ if(m_storyDays==days)return;
+ m_storyDays=days;
+ ++m_storyRequest;
+ m_stories->selectPeriod(days);
+}
+void MusicCompanion::analyzeStories(int days){
+ if(m_restoring){m_stories->fail("Aguarde a restauração da biblioteca para resumir o repertório.");return;}
+ days=std::clamp(days,0,365000);
+ checkpoint();
+ m_storyDays=days;
+ const auto request=++m_storyRequest;
+ m_stories->begin(days);
+ const auto state=m_data;
+ const auto path=m_path;
+ const auto written=m_written;
+ const qint64 cutoff=days==0?0:QDateTime(QDate::currentDate().addDays(1-days),QTime(0,0),QTimeZone::systemTimeZone()).toMSecsSinceEpoch();
+ QPointer<MusicCompanion> self(this);
+ QMetaObject::invokeMethod(m_disk,[self,state,path,written,request,days,cutoff]{
+  QJsonArray rows;
+  const bool ok=personal::save(path,state,*written)&&personal::storyTracks(path,cutoff,rows);
+  QMetaObject::invokeMethod(QCoreApplication::instance(),[self,days,request,ok,rows]{
+   if(!self||self->m_storyRequest!=request)return;
+   if(ok)self->m_stories->analyze(rows.toVariantList(),days);
+   else self->m_stories->fail("Não foi possível consultar as escutas. Tente novamente.");
+  },Qt::QueuedConnection);
+ },Qt::QueuedConnection);
 }

@@ -12,14 +12,39 @@ void LocalStories::removeLegacyFiles(){
  QDir summaries(m_root+"/summaries");for(const auto &name:summaries.entryList({"*.json"},QDir::Files))QFile::remove(summaries.absoluteFilePath(name));
 }
 
-void LocalStories::selectPeriod(int days){if(m_days==days)return;m_days=days;m_summary.clear();m_sources.clear();m_items.clear();m_state["summary"]={};m_state["sources"]={};m_state["items"]={};emit changed();}
-void LocalStories::resetSummary(){m_summary.clear();m_sources.clear();m_items.clear();removeLegacyFiles();m_state["summary"]={};m_state["sources"]={};m_state["items"]={};m_state["status"]="Resumo de gêneros e clima por regras locais, sem modelo.";emit changed();}
+void LocalStories::clear(){
+ m_summary.clear();m_sources.clear();m_items.clear();
+ m_state["summary"]={};m_state["sources"]={};m_state["items"]={};
+}
+void LocalStories::selectPeriod(int days){
+ if(m_days==days)return;
+ m_days=days;
+ resetSummary();
+}
+void LocalStories::resetSummary(){
+ clear();
+ m_state["busy"]=false;
+ m_state["status"]="Resumo de gêneros e clima por regras locais, sem modelo.";
+ emit changed();
+}
+void LocalStories::begin(int days){
+ m_days=days;
+ clear();
+ m_state["busy"]=true;
+ m_state["status"]="Consultando as escutas do período…";
+ emit changed();
+}
+void LocalStories::fail(const QString &message){
+ m_state["busy"]=false;
+ m_state["status"]=message;
+ emit changed();
+}
 void LocalStories::download(){m_state["status"]="Nenhum modelo ou download é necessário.";emit changed();}
-void LocalStories::cancel(){m_state["status"]="Resumo local por regras; nenhuma inferência em andamento.";emit changed();}
+void LocalStories::cancel(){if(m_state.value("busy").toBool())resetSummary();}
 void LocalStories::removeModel(){removeLegacyFiles();m_state["status"]="Os pesos antigos foram removidos. Este resumo não usa modelo.";emit changed();}
 
 void LocalStories::analyze(const QVariantList &tracks,int days){
- m_days=days;m_summary.clear();m_sources.clear();m_items.clear();
+ m_days=days;clear();m_state["busy"]=false;
  if(tracks.isEmpty()){m_state["status"]="Não há músicas ouvidas neste período.";m_state["summary"]={};m_state["sources"]={};m_state["items"]={};emit changed();return;}
  QMap<QString,int> genres,moods;QStringList labels;int counted=0;
  for(const auto &value:tracks){if(counted>=8)break;const auto track=value.toMap();++counted;

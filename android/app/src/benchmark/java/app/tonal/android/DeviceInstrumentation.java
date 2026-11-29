@@ -11,6 +11,9 @@ public final class DeviceInstrumentation extends Instrumentation {
     @Override public void onStart(){
         Bundle result=new Bundle();
         try{
+            if(args.getString("action","").equals("repertoireUi")){
+                result.putString("result",RepertoireUiTests.run(this));finish(0,result);return;
+            }
             if(args.getString("action","").equals("libraryV4Tests")){
                 result.putString("result","LIBRARY_V4_ANDROID_PASS "+LibraryV4DeviceTests.run(this));finish(0,result);return;
             }

@@ -196,6 +196,19 @@ final class PersonalDatabase extends SQLiteOpenHelper {
     }
 
     long bytes(){return path.length()+new File(path+"-wal").length()+new File(path+"-shm").length();}
+    JSONArray storyTracks(long cutoff)throws JSONException{
+        JSONArray result=new JSONArray();
+        if(!path.exists())return result;
+        String query="SELECT t.json FROM (SELECT l.track_id,SUM(l.listened_ms) AS duration FROM listens l "
+                +"JOIN tracks m ON m.id=l.track_id WHERE l.started_at>=? AND l.started_at<=? "
+                +"AND l.listened_ms>0 AND m.title<>'' GROUP BY l.track_id ORDER BY duration DESC,l.track_id LIMIT 8) ranked "
+                +"JOIN tracks t ON t.id=ranked.track_id ORDER BY ranked.duration DESC,ranked.track_id";
+        try(Cursor cursor=getReadableDatabase().rawQuery(query,new String[]{String.valueOf(cutoff),String.valueOf(System.currentTimeMillis())})){
+            while(cursor.moveToNext())result.put(new JSONObject(cursor.getString(0)));
+        }
+        return result;
+    }
+
     JSONObject historySnapshot(JSONObject current,long cutoff)throws Exception{
         JSONObject result=new JSONObject(current.toString()),tracks=MusicStore.object(result,"tracks");JSONArray events=MusicStore.array(result,"events");SQLiteDatabase db=getReadableDatabase();
         db.beginTransactionNonExclusive();try{

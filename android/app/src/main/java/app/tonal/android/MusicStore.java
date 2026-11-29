@@ -422,7 +422,7 @@ final class MusicStore {
         for(String k:new String[]{"history","background","photo","translationDay","translationBytes","searches","lyricStyle","lyricSync","artistMetadata"})if(incoming.has(k))put(clean,k,incoming.opt(k));return clean;
     }
     private void applyRestored(JSONObject clean){data=clean;trackCache.clear();JSONArray validSearches=new JSONArray();for(Object q:values(searches()))if(q instanceof String&&validSearches.length()<20)validSearches.put(((String)q).substring(0,Math.min(200,((String)q).length())));put(data,"searches",validSearches);put(data,"lyricStyle",lyricStyle());pending=total=0;session=UUID.randomUUID().toString();playing=false;at=SystemClock.elapsedRealtime();generation++;lyricVersion++;lines=new JSONArray();busy=false;save();
-statsRevision=-1;statsGeneration++;storyTracks=new JSONArray();statisticsReport=new JSONObject();insightsReport=new JSONObject();storyRequest++;storyPending=false;if(stories!=null)stories.resetSummary();}
+statsRevision=-1;statsGeneration++;statisticsReport=new JSONObject();insightsReport=new JSONObject();storyRequest++;if(stories!=null)stories.resetSummary();}
     void restoreBackup(String text)throws Exception{JSONObject clean=validateBackup(text,module);checkpoint();put(clean,"libraryEpoch",UUID.randomUUID().toString());applyRestored(clean);}
     static final class BackupOperation {
         volatile long bytes;
@@ -540,7 +540,7 @@ statsRevision=-1;statsGeneration++;storyTracks=new JSONArray();statisticsReport=
     static List<Object> values(JSONArray a){ArrayList<Object> r=new ArrayList<>();for(int i=0;i<a.length();i++)r.add(a.opt(i));return r;}
     JSONObject tone(String text,String genre){JSONObject result=new JSONObject(),defs=object(rules,"tones");List<String> words=Arrays.asList(IndieCatalog.normalize(text).split(" "));Iterator<String> it=defs.keys();while(it.hasNext()){String k=it.next();JSONObject d=object(defs,k);int hits=0;HashSet<String> lex=new HashSet<>();for(Object v:values(array(d,"words")))lex.add(IndieCatalog.normalize(String.valueOf(v)));for(String w:words)if(lex.contains(w))hits++;int bonus=0;for(Object g:values(array(d,"genres")))if(IndieCatalog.normalize(genre).contains(IndieCatalog.normalize(String.valueOf(g))))bonus=1;put(result,k,Math.min(10,hits)+bonus);}return result;}
     void analyze(){StringBuilder text=new StringBuilder();for(Object v:values(lines))text.append(((JSONObject)v).optString("text")).append('\n');stories().capture(current,text.toString());put(current,"tone",tone(text.toString(),current.optString("genre")));put(current,"lyricsAnalyzed",!text.toString().trim().isEmpty());JSONObject topics=text.toString().trim().isEmpty()?new JSONObject():MusicInsightModel.analyze(text.toString());put(current,"topics",topics);put(current,"topicVersion",1);rememberTrack(key(current),current);save();}
-    JSONArray storyTracks=new JSONArray();JSONObject statisticsReport=new JSONObject(),insightsReport=new JSONObject();private int statsDays=-1,statsRevision=-1;private String statsDimension="";private boolean statsRunning;private int statsGeneration;
+    JSONObject statisticsReport=new JSONObject(),insightsReport=new JSONObject();private int statsDays=-1,statsRevision=-1;private String statsDimension="";private boolean statsRunning;private int statsGeneration;
     boolean statisticsBusy(){return statsRunning;}
     long databaseBytes(){return database.bytes();}
     boolean homeHistoryError;
@@ -555,14 +555,35 @@ statsRevision=-1;statsGeneration++;storyTracks=new JSONArray();statisticsReport=
         if(restoring)return;if(statsDays==days&&statsDimension.equals(dimension)&&statsRevision==revision)return;
         if(statsDays!=days||!statsDimension.equals(dimension)){statisticsReport=new JSONObject();insightsReport=new JSONObject();}statsDays=days;statsDimension=dimension;statsRevision=revision;int serial=++statsGeneration;if(statsRunning)return;statsRunning=true;
         String snapshot=data.toString();disk.execute(()->{JSONObject selected;try{database.write(snapshot);selected=database.historySnapshot(new JSONObject(snapshot),MusicInsights.cutoff(days));}catch(Exception e){try{selected=new JSONObject(snapshot);put(selected,"historyError",true);}catch(Exception ignored){selected=new JSONObject();}}
-            JSONObject report=MusicInsights.report(this,days,dimension,30,selected),details=MusicInsights.details(this,days,selected);put(report,"historyError",selected.optBoolean("historyError"));JSONArray candidates=new JSONArray();for(Object v:values(array(MusicInsights.report(this,days,"tracks",8,selected),"rows"))){JSONArray list=array((JSONObject)v,"tracks");if(list.length()>0)candidates.put(list.opt(0));}
-            main.post(()->{statsRunning=false;if(serial!=statsGeneration){statsRevision=-1;requestStatistics(statsDays,statsDimension,done);return;}storyTracks=candidates;statisticsReport=report;insightsReport=details;done.run();dispatchStories();});
+            JSONObject report=MusicInsights.report(this,days,dimension,30,selected),details=MusicInsights.details(this,days,selected);put(report,"historyError",selected.optBoolean("historyError"));
+            main.post(()->{statsRunning=false;if(serial!=statsGeneration){statsRevision=-1;requestStatistics(statsDays,statsDimension,done);return;}statisticsReport=report;insightsReport=details;done.run();});
         });
     }
-    private int storyRequest,storyDays;private boolean storyPending;
-    void cancelStories(){storyRequest++;storyPending=false;if(stories!=null)stories.detach();}
-    private void dispatchStories(){if(!storyPending||statsRunning||statsDays!=storyDays||statisticsReport.length()==0)return;storyPending=false;stories().analyze(storyTracks,storyDays);}
-    void analyzeStories(int days){storyRequest++;storyPending=true;storyDays=days;requestStatistics(days,"artists",()->{});dispatchStories();}
+    private int storyRequest;
+    void cancelStories(){
+        storyRequest++;
+        if(stories!=null){stories.detach();stories.cancel();}
+    }
+    void analyzeStories(int days){
+        if(restoring){stories().fail("Aguarde a restauração da biblioteca para resumir o repertório.");return;}
+        checkpoint();
+        int request=++storyRequest;
+        stories().begin(days);
+        String snapshot=data.toString();
+        disk.execute(()->{
+            JSONArray tracks=null;
+            try{
+                database.write(snapshot);
+                tracks=database.storyTracks(MusicInsights.cutoff(days));
+            }catch(Exception error){Diagnostics.write("Resumo: falha ao consultar escutas");}
+            JSONArray result=tracks;
+            main.post(()->{
+                if(request!=storyRequest)return;
+                if(result==null)stories().fail("Não foi possível consultar as escutas. Tente novamente.");
+                else stories().analyze(result,days);
+            });
+        });
+    }
 
     JSONObject statistics(int days,String dimension){return MusicInsights.report(this,days,dimension);}
     JSONObject insights(int days){return statsDays==days&&insightsReport.length()>0?insightsReport:MusicInsights.details(this,days);}
