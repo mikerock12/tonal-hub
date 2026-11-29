@@ -85,3 +85,14 @@ if(MSVC)
 endif()
 qt_add_resources(TonalHistoryChecks "history_rules" PREFIX "/companion" BASE "${ROOT}" FILES "${ROOT}/resources/music-rules.json")
 add_test(NAME history_stories COMMAND TonalHistoryChecks)
+add_executable(TonalLibraryV4Checks LibraryV4Checks.cpp
+    "${ROOT}/src/companion/MusicCompanion.cpp" "${ROOT}/src/companion/MusicCompanion.h"
+    "${ROOT}/src/companion/ArtistNotes.cpp" "${ROOT}/src/companion/LocalStories.cpp"
+    "${ROOT}/src/companion/LocalStories.h" "${ROOT}/src/companion/PersonalDatabase.cpp"
+    "${ROOT}/src/companion/PersonalInsights.cpp" "${ROOT}/src/insights/TinyMusicModel.cpp")
+target_include_directories(TonalLibraryV4Checks PRIVATE "${ROOT}/src")
+target_link_libraries(TonalLibraryV4Checks PRIVATE Qt6::Core Qt6::Network Qt6::Sql)
+if(MSVC)
+    target_compile_options(TonalLibraryV4Checks PRIVATE /utf-8)
+endif()
+add_test(NAME library_v4 COMMAND TonalLibraryV4Checks)

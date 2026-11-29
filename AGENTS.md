@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 28/11/2026, Windows 0.18.3 e Android 0.18.3, versionCode 53 (ver seção 0.18.3 ao final). As seções anteriores são históricas; o contrato atual do leitor está na seção 0.15.2 e as correções visuais/player mais recentes ao final deste arquivo.
+Estado atual: 28/11/2026, Windows 0.18.4 e Android 0.18.4, versionCode 54 (ver seção 0.18.4 ao final). As seções anteriores são históricas; o contrato atual do leitor está na seção 0.15.2 e as correções visuais/player mais recentes ao final deste arquivo.
 
 ## Autoria, Git e privacidade
 
@@ -741,3 +741,11 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
   `bc623a7`, Worker `dc5580e0-533b-4794-9158-0f14d74eb03b` (verify 62/62; API, hashes, downloads e privado 401 conferidos).
   Backup privado `1mG_90dARQpVbqYcTmlXp9pm0dRMwCWHT` (31 arquivos, partes de 7 MB, somente proprietário). Evidências:
   docs/release-0183-tests.json e docs/artifacts-0183.json. Commits documentais posteriores não significam rebuild.
+
+
+## Biblioteca pessoal V4 — 0.18.4
+
+- Ler docs/PERSONAL_LIBRARY_V4_0184.md. SQLite é o catálogo de faixas, com operações por identidade e páginas de 100 no worker. O overlay guarda gravações pendentes e o cache de consulta descarta entradas só da RAM.
+- Preservar as ocorrências e a ordem em playlist_items. O importador usa o ID do rascunho como identidade da playlist local. Só conclua/exclua o rascunho após o commit.
+- Backup v2 tem uma linha por registro, rodapé com contagens e SHA-256 e restauração transacional. Manter o leitor v1 e validar o módulo em ambos os protocolos. Capas antigas embutidas preservam leitura.
+- Separar limites de fila, playlist, imagem e backup dos dados únicos persistidos. Registrar evidência física e streaming autenticado apenas se executados.

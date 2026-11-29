@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.4 — 28/11/2026
+
+- Biblioteca pessoal SQLite com escrita incremental, leitura paginada e busca local no Tonalify e IndieTonal. Removidos os tetos de 3.000 músicas e 7 MiB na importação.
+- Backup em fluxo com contagens, SHA-256, progresso e restauração transacional entre plataformas para o mesmo player. Mantida a leitura do JSON v1.
+- Text to Tonalify confirma a gravação local antes de concluir o rascunho. Repetir a gravação depois de uma interrupção reutiliza a mesma playlist.
+
 ## 0.18.3 — 28/11/2026 (Text to Tonalify: discografia completa, rascunhos e mais músicas)
 
 - A busca na discografia lê todas as páginas de lançamentos (álbuns, singles, coletâneas e participações) e as faixas de cada um. "Discografia conferida" só aparece quando a varredura foi completa; corte ou erro viram "busca incompleta".
