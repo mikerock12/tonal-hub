@@ -1,5 +1,6 @@
 #pragma once
 #include <map>
+#include <chrono>
 #include <set>
 #include <string>
 #include <utility>
@@ -24,6 +25,17 @@ struct Title {
     Version version = Version::Studio;
     bool annotated = false;                   // equivalent-only qualifiers (remaster, feat., edition, credit)
     bool coverMarker = false;                 // karaoke / tribute / "in the style of" / cover
+};
+
+// Shared by lookups in one import. Album track pages often contain several
+// requested songs. Reuse their normalized titles while the catalog data is fresh.
+class AlbumTitleIndex {
+public:
+    const Title &get(const std::string &raw);
+    void clear();
+private:
+    std::map<std::string,Title> titles_;
+    std::chrono::steady_clock::time_point expires_;
 };
 
 // Decision classes (TONALIFY spec section 5 / V3 section 5). Pending = lookup not finished yet.
@@ -97,6 +109,7 @@ public:
     void fail(int status, const std::string &message);
     void cut();
     void seedArtists(const std::vector<ArtistHit> &);   // per-import cache: same artist on many lines
+    void setAlbumTitleIndex(AlbumTitleIndex *index){albumTitleIndex_=index;}
     void setContext(const Context &c) { context_ = c; safeKey_ = -1; }
     bool artistsResolved() const { return resolved_; }
     const std::vector<ArtistHit> &artists() const { return artists_; }
@@ -125,5 +138,6 @@ private:
     std::map<std::string, int> releasesById_;
     Context context_;
     Pass pass_;
+    AlbumTitleIndex *albumTitleIndex_=nullptr;
 };
 }

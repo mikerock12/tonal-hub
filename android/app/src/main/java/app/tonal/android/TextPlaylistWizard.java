@@ -26,6 +26,7 @@ final class TextPlaylistWizard {
     private int format,step,page,cursor,verifyPages;private volatile int generation,lookupId=-1;private volatile boolean closed;
     private boolean busy,syncing,deduplicate;private String filter="all";private long lookup;private int nextId,nextBatch,searchCursor;
     private final ArrayList<Integer> searchOrder=new ArrayList<>();
+    private long albumTitles;
     // V3.1 drafts and batches: versioned JSON files in filesDir/text-drafts, atomic writes, autosave only for crash recovery.
     private String draftId="",draftName="",createdAt="";private boolean dirty;private JSONArray batches=new JSONArray();private JSONObject pins=new JSONObject();
     private static final int FAST=0, REFINE=1, DEEP=2;
@@ -75,7 +76,7 @@ final class TextPlaylistWizard {
         body=ui.column();root.addView(body,new LinearLayout.LayoutParams(-1,0,1));footer=ui.row();root.addView(footer);dialog.setContentView(root);
         var focus=(android.view.ViewTreeObserver.OnWindowFocusChangeListener) focused->{main.removeCallbacks(quotaTick);if(focused)updateQuota();};
         root.getViewTreeObserver().addOnWindowFocusChangeListener(focus);
-        dialog.setOnDismissListener(d->{closed=true;++generation;freeLookup();if(dirty)autosave();main.removeCallbacksAndMessages(null);if(root.getViewTreeObserver().isAlive())root.getViewTreeObserver().removeOnWindowFocusChangeListener(focus);store.flush();artwork.close();});dialog.show();dialog.getWindow().setLayout(-1,-1);dialog.getWindow().setStatusBarColor(Ui.BG);dialog.getWindow().setNavigationBarColor(Ui.BG);render();
+        dialog.setOnDismissListener(d->{closed=true;++generation;freeLookup();clearLookupCache();if(dirty)autosave();main.removeCallbacksAndMessages(null);if(root.getViewTreeObserver().isAlive())root.getViewTreeObserver().removeOnWindowFocusChangeListener(focus);store.flush();artwork.close();});dialog.show();dialog.getWindow().setLayout(-1,-1);dialog.getWindow().setStatusBarColor(Ui.BG);dialog.getWindow().setNavigationBarColor(Ui.BG);render();
     }
     private void loadTargets(){
         if(targetsRequested||quotaBlock()!=null)return;
@@ -259,7 +260,10 @@ final class TextPlaylistWizard {
     private static String artistKey(Row row){return TextPlaylistNative.normalize(TextPlaylistNative.utf8(row.artist));}
     private void edit(int n){Row r=rows.get(n);if(busy)return;LinearLayout content=ui.column();EditText a=field("Artista",r.artist,300,false),t=field("Música",r.title,300,false);content.addView(a);content.addView(t);new AlertDialog.Builder(activity).setTitle("Corrigir busca").setView(content).setNegativeButton("Cancelar",null).setPositiveButton("Salvar",(d,i)->{if(t.getText().toString().trim().isEmpty())return;r.artist=a.getText().toString().trim();r.title=t.getText().toString().trim();r.choice=-1;r.selected=false;r.manual=false;r.ignored=false;r.manualUri="";r.manualTrack=null;r.candidates=new JSONArray();r.match="PENDING";r.reason="";r.lookup="waiting";r.duplicateOf=0;refresh(r);touch();render();}).show();}
     private void move(int index,int delta){if(busy||index+delta<0||index+delta>=rows.size())return;Collections.swap(rows,index,index+delta);touch();render();}
-    private void clearLookupCache(){responses.clear();artistCache.clear();cacheBytes=0;}
+    private void clearLookupCache(){
+        responses.clear();artistCache.clear();cacheBytes=0;
+        if(albumTitles!=0){TextPlaylistNative.albumTitleIndexFree(albumTitles);albumTitles=0;}
+    }
     private void increment(String metric){metrics.merge(metric,1,Integer::sum);}
     private void updateMetrics(){
         if(metricView==null)return;
@@ -301,8 +305,9 @@ final class TextPlaylistWizard {
         if(cursor>=searchOrder.size()){finishSearch("");return;}
         searchCursor=cursor;
         int index=searchOrder.get(cursor);
+        if(pass!=FAST&&albumTitles==0)albumTitles=TextPlaylistNative.albumTitleIndexCreate();
         Row row=rows.get(index);freeLookup();lookup=TextPlaylistNative.lookupCreate(TextPlaylistNative.utf8(row.artist),TextPlaylistNative.utf8(row.title),
-            TextPlaylistNative.utf8(row.original==null?"":row.original),pass,pass==REFINE?24:120);lookupId=row.id;
+            TextPlaylistNative.utf8(row.original==null?"":row.original),pass,pass==REFINE?24:120,albumTitles);lookupId=row.id;
         String key=artistKey(row);ArtistPage cached=artistCache.get(key);
         if(cached!=null&&cached.expires>SystemClock.elapsedRealtime())TextPlaylistNative.lookupArtists(lookup,cached.artists,true);
         JSONObject pin=pins.optJSONObject(key);if(pin!=null)TextPlaylistNative.lookupSetPreferred(lookup,TextPlaylistNative.utf8(pin.optString("id")),TextPlaylistNative.utf8("cadastro fixado por você para "+row.artist+" nesta lista"));

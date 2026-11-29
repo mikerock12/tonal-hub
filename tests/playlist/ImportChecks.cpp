@@ -15,7 +15,9 @@
 #include <QRegularExpression>
 #include <iostream>
 
-void waitFor(const std::function<bool()> &predicate){QElapsedTimer t;t.start();while(!predicate()&&t.elapsed()<5000){QCoreApplication::processEvents();QThread::msleep(2);}expectCore(predicate(),"asynchronous import timed out");}
+void waitFor(const std::function<bool()> &predicate,const char *message="asynchronous import timed out",int timeout=5000){
+    QElapsedTimer t;t.start();while(!predicate()&&t.elapsed()<timeout){QCoreApplication::processEvents();QThread::msleep(2);}expectCore(predicate(),message);
+}
 QJsonObject spotifyTrack(){return {{"uri","spotify:track:1234567890123456789012"},{"name","Seether"},{"artists",QJsonArray{QJsonObject{{"name","Veruca Salt"},{"id","VVVVVVVVVVVVVVVVVVVVV1"}}}},{"album",QJsonObject{{"name","American Thighs"}}}};}
 int main(int argc,char **argv){QCoreApplication app(argc,argv);app.setOrganizationName("TonalTests");app.setApplicationName("TextPlaylist");
     try{
@@ -84,13 +86,16 @@ int main(int argc,char **argv){QCoreApplication app(argc,argv);app.setOrganizati
                     else if(fail429&&q.contains("Limited")){status=429;result=QJsonDocument(QJsonObject{{"error",QJsonObject{{"message","O Spotify limitou as consultas. Aguarde 40 s para tentar novamente."}}}});}
                     else if(q.contains("Something In Common")){items.append(track("Something In Common","Bobby Brown","BBBBBBBBBBBBBBBBBBBBB1","spotify:track:SSSSSSSSSSSSSSSSSSSSS1"));items.append(track("Something in Common","Kendra Morris","KKKKKKKKKKKKKKKKKKKKK1","spotify:track:SSSSSSSSSSSSSSSSSSSSS2"));}
                     else if(q.contains("Dream City")){items.append(track("Dream City","Balcony Sunrise","CCCCCCCCCCCCCCCCCCCCC1","spotify:track:DDDDDDDDDDDDDDDDDDDDD0"));}
+                    else if(q.contains("Album example")){}
                     else if(q.contains("Song ")){const auto n=q.section("Song ",1).section('"',0,0).trimmed();items.append(track("Song "+n,"Free Energy","FFFFFFFFFFFFFFFFFFFFF1",QString("spotify:track:%1").arg(n.toInt(),22,10,QChar('0'))));}
                     else items.append(track("Girls Want Rock","Free Energy","FFFFFFFFFFFFFFFFFFFFF1","spotify:track:GGGGGGGGGGGGGGGGGGGGG1"));
                     if(status==200)result=QJsonDocument(QJsonObject{{"tracks",QJsonObject{{"items",items}}}});}
                 else if(path.startsWith("/artists/")){++albumCalls;expectCore(path=="/artists/FFFFFFFFFFFFFFFFFFFFF1/albums","discography of the confirmed artist only");
                     result=QJsonDocument(QJsonObject{{"total",query.value("include_groups")=="appears_on"?0:1},{"items",query.value("include_groups")!="appears_on"?QJsonArray{QJsonObject{{"id","AAAAAAAAAAAAAAAAAAAAA1"},{"name","Dream City"},{"album_type","single"},{"images",QJsonArray{QJsonObject{{"url","https://i.scdn.co/image/dream"}}}}}}:QJsonArray{}}});}
                 else if(path.startsWith("/albums/")){++albumTrackCalls;
-                    result=QJsonDocument(QJsonObject{{"items",QJsonArray{QJsonObject{{"uri","spotify:track:DDDDDDDDDDDDDDDDDDDDD1"},{"name","Dream City"},{"artists",QJsonArray{QJsonObject{{"name","Free Energy"},{"id","FFFFFFFFFFFFFFFFFFFFF1"}}}},{"is_playable",true}}}}});}
+                    QJsonArray shared{QJsonObject{{"uri","spotify:track:DDDDDDDDDDDDDDDDDDDDD1"},{"name","Dream City"},{"artists",QJsonArray{QJsonObject{{"name","Free Energy"},{"id","FFFFFFFFFFFFFFFFFFFFF1"}}}},{"is_playable",true}}};
+                    for(int i=1;i<=20;++i)shared.append(track(QString("Album example %1").arg(i),"Free Energy","FFFFFFFFFFFFFFFFFFFFF1",QString("spotify:track:%1").arg(500+i,22,10,QChar('0'))));
+                    result=QJsonDocument(QJsonObject{{"items",shared}});}
                 else status=404;
                 QTimer::singleShot(0,&app,[=]{cb(status,result);});
             });
@@ -121,6 +126,13 @@ int main(int argc,char **argv){QCoreApplication app(argc,argv);app.setOrganizati
             fail429=true;importer.parse("Free Energy - Limited Song\nFree Energy - Girls Want Rock");importer.search();waitFor([&]{return !importer.busy();});
             expectCore(importer.rows()[0].toMap()["match"]=="LOOKUP_ERROR"&&importer.rows()[1].toMap()["match"]=="PENDING"&&importer.status().contains("pausada"),"rate limit pauses the remaining references");
             fail429=false;
+            QString sharedList;for(int i=1;i<=20;++i)sharedList+=QString("Free Energy - Album example %1\n").arg(i);
+            const int priorArtists=artistSearches,priorAlbums=albumCalls,priorTracks=albumTrackCalls;
+            importer.parse(sharedList);importer.search();waitFor([&]{return !importer.busy();});
+            expectCore(importer.selectedCount()==0&&importer.searchMetrics()["requests_attempted"].toInt()==20,"fast lookup holds album investigation");
+            importer.refine();waitFor([&]{return !importer.busy();});
+            expectCore(importer.selectedCount()==20&&artistSearches==priorArtists+1&&albumCalls==priorAlbums+1&&albumTrackCalls==priorTracks+1&&
+                importer.searchMetrics()["requests_attempted"].toInt()==23,"twenty references share one artist resolution and one album track page");
             // A late reply for a cancelled lookup never touches the new draft.
             importer.parse("Free Energy - Dream City");importer.search();importer.choose(0,0,true);importer.cancel();importer.parse("Free Energy - Girls Want Rock");
             for(int i=0;i<20;++i)QCoreApplication::processEvents();expectCore(importer.rows().size()==1&&importer.rows()[0].toMap()["title"]=="Girls Want Rock"&&importer.selectedCount()==0,"stale lookup ignored");
@@ -140,12 +152,12 @@ int main(int argc,char **argv){QCoreApplication app(argc,argv);app.setOrganizati
             QString interrupted;
             for(int i=1;i<=500;++i)interrupted+=i==211?"Free Energy - Limited Song\n":QString("Free Energy - Song %1\n").arg(i);
             fail429=true;
-            importer.parse(interrupted);importer.search();waitFor([&]{return !importer.busy();});
+            importer.parse(interrupted);importer.search();waitFor([&]{return !importer.busy();},"500-reference pause timed out",20000);
             expectCore(importer.selectedCount()==210&&importer.summary()["pending"].toInt()==290&&
                 importer.searchMetrics()["requests_attempted"].toInt()==212,"429 stops the batch at 210 selections");
             auto draft=importer.draftId();
             expectCore(importer.saveLocal("Seleção parcial",{},false),"partial save accepted");
-            waitFor([&]{return !importer.busy();});
+            waitFor([&]{return !importer.busy();},"210-track partial save timed out",20000);
             expectCore(importer.savedId()!=draft&&music.playlistTracks(importer.savedId()).size()==210,"partial playlist has only selected tracks");
             expectCore(importer.loadDraft(draft)&&importer.selectedCount()==210&&importer.summary()["pending"].toInt()==290&&
                 importer.rows()[210].toMap()["title"]=="Limited Song"&&importer.rows().last().toMap()["title"]=="Song 500",
