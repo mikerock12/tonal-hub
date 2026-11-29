@@ -16,7 +16,7 @@
 #include <iostream>
 
 void waitFor(const std::function<bool()> &predicate){QElapsedTimer t;t.start();while(!predicate()&&t.elapsed()<5000){QCoreApplication::processEvents();QThread::msleep(2);}expectCore(predicate(),"asynchronous import timed out");}
-QJsonObject spotifyTrack(){return {{"uri","spotify:track:1234567890123456789012"},{"name","Seether"},{"artists",QJsonArray{QJsonObject{{"name","Veruca Salt"}}}},{"album",QJsonObject{{"name","American Thighs"}}}};}
+QJsonObject spotifyTrack(){return {{"uri","spotify:track:1234567890123456789012"},{"name","Seether"},{"artists",QJsonArray{QJsonObject{{"name","Veruca Salt"},{"id","VVVVVVVVVVVVVVVVVVVVV1"}}}},{"album",QJsonObject{{"name","American Thighs"}}}};}
 int main(int argc,char **argv){QCoreApplication app(argc,argv);app.setOrganizationName("TonalTests");app.setApplicationName("TextPlaylist");
     try{
         playlistCoreCases();QTemporaryDir storage;QString saved;
@@ -53,9 +53,11 @@ int main(int argc,char **argv){QCoreApplication app(argc,argv);app.setOrganizati
         }
         {
             MusicCompanion music(nullptr,storage.path());QVariantList remote;remote<<QVariantMap{{"uri","spotify:track:AAAAAAAAAAAAAAAAAAAAAA"}}<<QVariantMap{{"uri","spotify:track:BBBBBBBBBBBBBBBBBBBBBB"}};int posts=0,puts=0,creates=0;bool drop=true;
-            TextPlaylistImport importer(&music,[&](const QByteArray &method,const QString &path,const QVariantMap &,const QByteArray &body,const QByteArray &,TextPlaylistImport::Reply cb,std::function<bool()> alive){
+            TextPlaylistImport importer(&music,[&](const QByteArray &method,const QString &path,const QVariantMap &query,const QByteArray &body,const QByteArray &,TextPlaylistImport::Reply cb,std::function<bool()> alive){
                 expectCore(alive(),"append request generation");int status=200;QJsonDocument result;
-                if(method=="GET"&&path=="/search")result=QJsonDocument(QJsonObject{{"tracks",QJsonObject{{"items",QJsonArray{spotifyTrack()}}}}});
+                if(method=="GET"&&path=="/search")result=query.value("type")=="artist"
+                    ?QJsonDocument(QJsonObject{{"artists",QJsonObject{{"items",QJsonArray{QJsonObject{{"id","VVVVVVVVVVVVVVVVVVVVV1"},{"name","Veruca Salt"}}}}}}})
+                    :QJsonDocument(QJsonObject{{"tracks",QJsonObject{{"items",QJsonArray{spotifyTrack()}}}}});
                 else if(method=="GET"&&path.contains("/items")){QJsonArray items;for(const auto &track:remote)items.append(QJsonObject{{"item",QJsonObject::fromVariantMap(track.toMap())}});result=QJsonDocument(QJsonObject{{"items",items}});}
                 else if(method=="POST"&&path.endsWith("/items")){++posts;for(auto uri:QJsonDocument::fromJson(body).object()["uris"].toArray())remote<<QVariantMap{{"uri",uri.toString()}};status=drop?503:201;}
                 else if(method=="PUT"&&path.endsWith("/items")){++puts;status=500;}
@@ -94,6 +96,9 @@ int main(int argc,char **argv){QCoreApplication app(argc,argv);app.setOrganizati
             });
             importer.setRequestSpacing(0);
             importer.parse("Free Energy - Something In Common\nFree Energy - Dream City\nFree Energy - Girls Want Rock");importer.search();waitFor([&]{return !importer.busy();});
+            expectCore(albumCalls==0&&albumTrackCalls==0&&importer.selectedCount()==1&&importer.searchMetrics()["requests_attempted"].toInt()==4,
+                       "fast pass keeps obscure references pending without spending discography calls");
+            importer.investigate(1,true);waitFor([&]{return !importer.busy();});
             auto rows=importer.rows();auto common=rows[0].toMap(),dream=rows[1].toMap(),girls=rows[2].toMap();
             expectCore(artistSearches==1,"artist resolved once per import (cache)");
             expectCore(!common["selected"].toBool()&&common["choice"].toInt()==-1&&common["match"]=="NOT_FOUND"&&common["section"]=="wrongArtist","homonyms never marked as found");
@@ -104,7 +109,7 @@ int main(int argc,char **argv){QCoreApplication app(argc,argv);app.setOrganizati
             auto sum=importer.summary();expectCore(sum["selectedTotal"].toInt()+sum["pending"].toInt()+sum["ignoredTotal"].toInt()==3&&sum["selectedTotal"].toInt()==importer.selectedCount(),"counters derive from row state");
             // "Buscar pendentes" re-queries only unresolved references.
             const int before=searches;importer.search();waitFor([&]{return !importer.busy();});
-            expectCore(searches>=before&&importer.rows()[0].toMap()["requests"].toInt()>0&&importer.rows()[1].toMap()["selected"].toBool()&&importer.rows()[2].toMap()["selected"].toBool(),"pending search kept resolved rows");
+            expectCore(searches==before&&importer.rows()[0].toMap()["requests"].toInt()>0&&importer.rows()[1].toMap()["selected"].toBool()&&importer.rows()[2].toMap()["selected"].toBool(),"pending search kept resolved rows");
             // Manual choice of a homonym is a UserOverride kept across searches.
             {int kendra=-1;const auto list=importer.rows()[0].toMap()["candidates"].toList();for(int i=0;i<list.size();++i)if(list[i].toMap()["uri"]=="spotify:track:SSSSSSSSSSSSSSSSSSSSS2")kendra=i;expectCore(kendra>=0,"homonym listed");importer.choose(0,kendra,true);}importer.search();waitFor([&]{return !importer.busy();});common=importer.rows()[0].toMap();
             expectCore(common["manual"].toBool()&&common["selected"].toBool()&&common["candidates"].toList()[common["choice"].toInt()].toMap()["uri"]=="spotify:track:SSSSSSSSSSSSSSSSSSSSS2","manual choice survives pending searches");
@@ -119,12 +124,32 @@ int main(int argc,char **argv){QCoreApplication app(argc,argv);app.setOrganizati
             // A late reply for a cancelled lookup never touches the new draft.
             importer.parse("Free Energy - Dream City");importer.search();importer.choose(0,0,true);importer.cancel();importer.parse("Free Energy - Girls Want Rock");
             for(int i=0;i<20;++i)QCoreApplication::processEvents();expectCore(importer.rows().size()==1&&importer.rows()[0].toMap()["title"]=="Girls Want Rock"&&importer.selectedCount()==0,"stale lookup ignored");
-            // 300 references: bounded, consistent counters, no stall.
-            QString big;for(int i=0;i<300;++i)big+=QString("Free Energy - Song %1\n").arg(i+1);
+            // 500 references, 300 direct matches and 200 unknowns.
+            QString big;for(int i=0;i<500;++i)big+=QString("Free Energy - %1 %2\n").arg(i<300?"Song":"Missing").arg(i+1);
+            const int albumsBefore=albumCalls,tracksBefore=albumTrackCalls,artistsBefore=artistSearches;
             QElapsedTimer timer;timer.start();importer.parse(big);importer.search();
             {QElapsedTimer t;t.start();while(importer.busy()&&t.elapsed()<60000){QCoreApplication::processEvents();}}
-            expectCore(!importer.busy()&&importer.selectedCount()==300&&importer.summary()["total"].toInt()==300,"300 references processed");
-            std::cout<<"TEXT_PLAYLIST_300_MS "<<timer.elapsed()<<" searches "<<searches<<"\n";
+            expectCore(!importer.busy()&&importer.selectedCount()==300&&importer.summary()["total"].toInt()==500&&
+                       importer.summary()["pending"].toInt()==200&&albumCalls==albumsBefore&&albumTrackCalls==tracksBefore&&
+                       artistSearches==artistsBefore+1&&importer.searchMetrics()["requests_attempted"].toInt()==501,
+                       "500 references, 501 requests, one artist resolution and no discography calls");
+            for(int i=300;i<500;++i)expectCore(importer.rows()[i].toMap()["match"]=="PENDING_DEEP_SEARCH","untested absence stays pending");
+            std::cout<<"TEXT_PLAYLIST_500_MS "<<timer.elapsed()<<" requests "<<importer.searchMetrics()["requests_attempted"].toInt()<<"\n";
+            QTemporaryDir draftStorage;
+            importer.setDraftFolder(draftStorage.path());
+            QString interrupted;
+            for(int i=1;i<=500;++i)interrupted+=i==211?"Free Energy - Limited Song\n":QString("Free Energy - Song %1\n").arg(i);
+            fail429=true;
+            importer.parse(interrupted);importer.search();waitFor([&]{return !importer.busy();});
+            expectCore(importer.selectedCount()==210&&importer.summary()["pending"].toInt()==290&&
+                importer.searchMetrics()["requests_attempted"].toInt()==212,"429 stops the batch at 210 selections");
+            auto draft=importer.draftId();
+            expectCore(importer.saveLocal("Seleção parcial",{},false),"partial save accepted");
+            waitFor([&]{return !importer.busy();});
+            expectCore(importer.savedId()!=draft&&music.playlistTracks(importer.savedId()).size()==210,"partial playlist has only selected tracks");
+            expectCore(importer.loadDraft(draft)&&importer.selectedCount()==210&&importer.summary()["pending"].toInt()==290&&
+                importer.rows()[210].toMap()["title"]=="Limited Song"&&importer.rows().last().toMap()["title"]=="Song 500",
+                "partial export keeps the full ordered draft and both counts");
         }
         {   // V3.1: drafts (save, reopen after restart, discard, two drafts, storage failure) and more songs for the same list.
             QTemporaryDir draftStorage;const QString drafts=draftStorage.filePath("text-drafts");
@@ -206,7 +231,7 @@ int main(int argc,char **argv){QCoreApplication app(argc,argv);app.setOrganizati
                 // APPEND-02/07: replace pending lines; a replacement that is not found stays pending and can be undone.
                 const int pendingBefore=importer.summary()["pending"].toInt();
                 failTitle=99;
-                QVariantList notFound;for(auto v:importer.rows())if(v.toMap()["section"]=="notFound"&&notFound.size()<3)notFound<<v.toMap()["requestId"];
+                QVariantList notFound;for(auto v:importer.rows())if(v.toMap()["match"]=="PENDING_DEEP_SEARCH"&&notFound.size()<3)notFound<<v.toMap()["requestId"];
                 expectCore(notFound.size()==3&&importer.addBatch("Nova E - Extra 5\nNova F - Missing 6\nNova G - Broken 7",0,{},"replace",notFound,false),"replacement batch mapped to chosen pending lines");
                 {QElapsedTimer t;t.start();while(importer.busy()&&t.elapsed()<20000)QCoreApplication::processEvents();}
                 sum=importer.summary();

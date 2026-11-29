@@ -1,6 +1,7 @@
 #include "TextPlaylistImport.hpp"
 #include "companion/MusicCompanion.h"
 #include <QBuffer>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -20,7 +21,14 @@ namespace tp=tonal::playlist;
 namespace {
 QByteArray json(const QJsonObject &o){return QJsonDocument(o).toJson(QJsonDocument::Compact);}
 bool ok(int s){return s>=200&&s<300;}
-QString failure(int status){return status==401||status==403?QStringLiteral("Autorize novamente a conta Spotify nas opções do app. A capa exige a permissão adicional de imagens."):QStringLiteral("Spotify HTTP %1. Sua playlist local continua salva.").arg(status);}
+QString failure(int status,const QJsonDocument &doc){
+    if(status==429){
+        const auto message=doc.object()["error"].toObject()["message"].toString();
+        if(!message.isEmpty())return message;
+    }
+    return status==401||status==403?QStringLiteral("Autorize novamente a conta Spotify nas opções do app. A capa exige a permissão adicional de imagens."):
+        QStringLiteral("Spotify HTTP %1. Sua playlist local continua salva.").arg(status);
+}
 std::string utf8(const QString &s){return s.toUtf8().toStdString();}
 QString text(const std::string &s){return QString::fromUtf8(s.data(),qsizetype(s.size()));}
 QString now(){return QDateTime::currentDateTimeUtc().toString(Qt::ISODate);}
@@ -87,6 +95,7 @@ QString TextPlaylistImport::sectionOf(const QVariantMap &row){
     case tp::Match::Alternate:return "alternate";
     case tp::Match::Unavailable:return "unavailable";
     case tp::Match::LookupError:case tp::Match::Incomplete:return "error";
+    case tp::Match::PendingDeep:return "deep";
     case tp::Match::NotFound:case tp::Match::WrongArtist:case tp::Match::WrongSong:case tp::Match::Cover:
         for(auto v:candidates)if(!v.toMap()["requestedArtist"].toBool())return "wrongArtist";
         return "notFound";
@@ -104,14 +113,14 @@ QVariantMap TextPlaylistImport::summary() const{
 }
 QVariantMap TextPlaylistImport::details() const{return m_music->playlistDetails(m_saved);}
 int TextPlaylistImport::rowOf(int requestId) const{for(int i=0;i<m_rows.size();++i)if(m_rows[i].toMap()["requestId"].toInt()==requestId)return i;return -1;}
-void TextPlaylistImport::touch(){if(m_rows.isEmpty()||!m_saved.isEmpty())return;m_dirty=true;m_autosave.start();}
+void TextPlaylistImport::touch(){if(m_rows.isEmpty()||!m_saved.isEmpty())return;m_dirty=true;if(!m_autosave.isActive())m_autosave.start();}
 void TextPlaylistImport::call(const QByteArray &method,const QString &path,const QVariantMap &query,const QByteArray &body,const QByteArray &mime,Reply cb){
     const int serial=m_generation;QPointer<TextPlaylistImport> self(this);
     auto send=[self,serial,method,path,query,body,mime,cb]{if(!self||self->m_generation!=serial)return;self->m_request(method,path,query,body,mime,[self,serial,cb](int s,const QJsonDocument &doc){if(self&&self->m_generation==serial)cb(s,doc);},[self,serial]{return self&&self->m_generation==serial;});};
     if(method=="GET")send();else m_music->persist([self,serial,send](bool ok){if(!self||self->m_generation!=serial)return;if(ok)send();else self->finish("Não foi possível confirmar a gravação local. O envio ao Spotify foi interrompido; confira o espaço em disco e faça backup.");});
 }
 void TextPlaylistImport::parse(const QString &source,int format,const QString &artist){
-    if(m_syncing)return;cancel();m_rows.clear();m_saved.clear();m_targetId.clear();m_artistCache.clear();m_responses.clear();m_batches.clear();m_pins.clear();
+    if(m_syncing)return;cancel();m_rows.clear();m_saved.clear();m_targetId.clear();clearLookupCache();m_searchMetrics.clear();m_searchFamilies.clear();m_batches.clear();m_pins.clear();
     m_draftId=QUuid::createUuid().toString(QUuid::WithoutBraces);m_draftName.clear();m_createdAt=now();m_format=format;m_defaultArtist=artist;m_nextBatch=0;
     try {const auto parsed=tp::parse(utf8(source),format,utf8(artist));m_detected=text(parsed.detectedArtist);
         const QString batch=QString("b%1").arg(++m_nextBatch);QVariantList ids;std::vector<tp::Song> songs;
@@ -122,36 +131,83 @@ void TextPlaylistImport::parse(const QString &source,int format,const QString &a
     }catch(const std::exception &e){m_status=QString::fromUtf8(e.what());}
     m_dirty=false;touch();emit changed();
 }
-void TextPlaylistImport::search(){startSearch({});}
+void TextPlaylistImport::setLookupTransport(LookupRequest request,std::function<QVariantMap()> quota,std::function<int()> epoch){
+    m_lookupRequest=std::move(request);m_quota=std::move(quota);m_epoch=std::move(epoch);
+}
+QVariantMap TextPlaylistImport::quotaState(){return m_quota?m_quota():QVariantMap{};}
+QVariantMap TextPlaylistImport::searchMetrics() const{
+    auto values=m_searchMetrics;values["families"]=m_searchFamilies;values["selected"]=selectedCount();
+    values["pending"]=summary()["pending"];values["pending_deep"]=summary()["deep"];
+    values["policy"]="text-quota-v1";return values;
+}
+void TextPlaylistImport::clearLookupCache(){m_responses.clear();m_artistCache.clear();}
+void TextPlaylistImport::search(bool manual){startSearch({},tp::Pass::Fast,manual);}
+void TextPlaylistImport::refine(){startSearch({},tp::Pass::Refine,true);}
+void TextPlaylistImport::investigate(int row,bool artist){
+    if(m_busy||m_syncing||row<0||row>=m_rows.size())return;
+    const auto item=m_rows[row].toMap();
+    if(item["replacedBy"].toInt()>0||item["selected"].toBool()||item["manual"].toBool())return;
+    QSet<int> ids{item["requestId"].toInt()};
+    const auto key=norm(item["artist"].toString());
+    if(artist&&!key.isEmpty())for(const auto &value:m_rows){
+        const auto line=value.toMap();
+        if(!line["selected"].toBool()&&!line["manual"].toBool()&&!line["duplicateOf"].toBool()&&
+            line["replacedBy"].toInt()==0&&norm(line["artist"].toString())==key)ids.insert(line["requestId"].toInt());
+    }
+    startSearch(ids,tp::Pass::Deep,true);
+}
 void TextPlaylistImport::retry(int row){
     if(m_busy||m_syncing||!m_saved.isEmpty()||row<0||row>=m_rows.size())return;
     auto item=m_rows[row].toMap();if(item["replacedBy"].toInt()>0)return;
     item["manual"]=false;item["ignored"]=false;item.remove("manualUri");item.remove("manualTrack");item.remove("duplicateOf");item["selected"]=false;m_rows[row]=refreshed(item);touch();
-    startSearch({item["requestId"].toInt()});
+    startSearch({item["requestId"].toInt()},tp::Pass::Fast,true);
 }
-void TextPlaylistImport::startSearch(const QSet<int> &only){
+void TextPlaylistImport::startSearch(const QSet<int> &only,tp::Pass pass,bool manual){
     if(m_busy||m_syncing||!m_saved.isEmpty())return;
-    ++m_generation;m_busy=true;m_only=only;m_stopReason.clear();m_status="Buscando no Spotify…";emit changed();
-    nextRow(0);
-}
-void TextPlaylistImport::nextRow(int row){
-    for(;row<m_rows.size();++row){
+    const auto quota=quotaState();
+    if(!quota.isEmpty()&&(!manual||!quota["retry_allowed"].toBool())){
+        m_status=quota["error"].toMap()["message"].toString();emit changed();return;
+    }
+    if(m_epoch&&m_cacheEpoch!=m_epoch()){m_cacheEpoch=m_epoch();clearLookupCache();}
+    ++m_generation;m_busy=true;m_pass=pass;m_manualProbe=manual;
+    m_batchCalls=0;m_artistCalls.clear();m_stopReason.clear();m_status="Buscando no Spotify…";
+    m_searchOrder.clear();m_searchCursor=0;
+    QHash<QString,int> artistIndex;
+    QList<QList<int>> grouped;
+    for(int row=0;row<m_rows.size();++row){
         const auto item=m_rows[row].toMap();
         if(item["replacedBy"].toInt()>0)continue;
-        if(!m_only.isEmpty()){if(m_only.contains(item["requestId"].toInt()))break;continue;}
-        // "Buscar pendentes" re-queries unresolved references only; manual choices and selections are kept.
-        if(item["manual"].toBool()||item["selected"].toBool()||item["duplicateOf"].toInt()>0)continue;
-        break;
+        if(only.isEmpty()){
+            if(item["manual"].toBool()||item["selected"].toBool()||item["duplicateOf"].toInt()>0)continue;
+            if(pass==tp::Pass::Fast&&item["lookup"]=="done")continue;
+        }else if(!only.contains(item["requestId"].toInt()))continue;
+        if(pass==tp::Pass::Fast){m_searchOrder.append(row);continue;}
+        const auto artist=norm(item["artist"].toString());
+        if(!artistIndex.contains(artist)){artistIndex.insert(artist,int(grouped.size()));grouped.append(QList<int>{});}
+        grouped[artistIndex[artist]].append(row);
     }
-    if(row>=m_rows.size()){finishSearch();return;}
+    for(const auto &group:grouped)m_searchOrder.append(group);
+    touch();autosave();emit changed();
+    nextRow(0);
+}
+void TextPlaylistImport::nextRow(int cursor){
+    for(;cursor<m_searchOrder.size();++cursor){
+        const auto item=m_rows[m_searchOrder[cursor]].toMap();
+        if(!item["manual"].toBool()&&!item["selected"].toBool()&&item["duplicateOf"].toInt()==0)break;
+    }
+    if(cursor>=m_searchOrder.size()){finishSearch();return;}
+    m_searchCursor=cursor;
+    const int row=m_searchOrder[cursor];
     auto item=m_rows[row].toMap();
-    m_lookup=std::make_unique<tp::Lookup>(tp::Song{utf8(item["artist"].toString()),utf8(item["title"].toString()),utf8(item["original"].toString())});
+    m_lookup=std::make_unique<tp::Lookup>(tp::Song{utf8(item["artist"].toString()),utf8(item["title"].toString()),utf8(item["original"].toString())},
+        "from_token",m_pass==tp::Pass::Refine?6:18,m_pass==tp::Pass::Refine?24:120,m_pass);
     m_lookupId=item["requestId"].toInt();m_pool.clear();
     const auto key=norm(item["artist"].toString());
-    if(!key.isEmpty()&&m_artistCache.contains(key))m_lookup->seedArtists(m_artistCache.value(key));
+    const auto cached=m_artistCache.constFind(key);
+    if(cached!=m_artistCache.cend()&&!cached->expires.hasExpired())m_lookup->seedArtists(cached->artists);
     if(m_pins.contains(key)){tp::Context ctx;ctx.preferredId=utf8(m_pins[key].toMap()["id"].toString());ctx.preferredReason="cadastro fixado por você para "+utf8(item["artist"].toString())+" nesta lista";m_lookup->setContext(ctx);}
     item["lookup"]="searching";m_rows[row]=refreshed(item);
-    m_status=QString("Buscando %1 de %2 • %3 — %4").arg(row+1).arg(m_rows.size()).arg(item["artist"].toString(),item["title"].toString());emit changed();
+    m_status=QString("Buscando %1 de %2 • %3 — %4").arg(cursor+1).arg(m_searchOrder.size()).arg(item["artist"].toString(),item["title"].toString());emit changed();
     step();
 }
 void TextPlaylistImport::step(){
@@ -161,18 +217,67 @@ void TextPlaylistImport::step(){
     QVariantMap query;for(const auto &[k,v]:r.query)query[text(k)]=text(v);
     const int id=m_lookupId;const auto kind=r.kind;const auto owner=r.album;const QString path=text(r.path);
     // Same request already answered in this import (the same artist on many lines): no second network call.
-    const auto key=cacheKey(path,query);
-    if(m_responses.contains(key)){const auto cached=m_responses.value(key);QTimer::singleShot(0,this,[this,id,kind,owner,cached]{handleReply(id,kind,owner,cached.first,cached.second);});return;}
-    call("GET",path,query,{},{},[this,id,kind,owner,key](int s,const QJsonDocument &doc){
-        if(s==200&&m_responses.size()<6000)m_responses.insert(key,{s,doc});
+    const auto key=r.label=="busca estruturada (artista + música)"
+        ? QStringLiteral("reference:")+text(tp::lookupKey(m_lookup->song())) : cacheKey(path,query);
+    const int serial=m_generation;
+    auto current=[this,id,serial]{return m_busy&&m_generation==serial&&m_lookupId==id&&(!m_epoch||m_cacheEpoch==m_epoch());};
+    auto increment=[this](const QString &name){m_searchMetrics[name]=m_searchMetrics.value(name).toInt()+1;};
+    if(auto *page=m_responses.object(key);page&&!page->expires.hasExpired()){
+        increment("cache_hits");const auto cached=page->doc;
+        QTimer::singleShot(0,this,[this,id,kind,owner,cached,current]{if(current())handleReply(id,kind,owner,200,cached);});return;
+    }
+    const auto artist=norm(text(m_lookup->song().artist));
+    const bool disco=kind==tp::Request::Albums||kind==tp::Request::AlbumTracks;
+    const int artistBudget=m_pass==tp::Pass::Refine?24:120;
+    const int batchBudget=m_pass==tp::Pass::Refine?80:120;
+    if(m_pass!=tp::Pass::Fast&&(m_batchCalls>=batchBudget||(disco&&m_artistCalls.value(artist)>=artistBudget))){
+        m_lookup->cut();completeRow();return;
+    }
+    const QString family=kind==tp::Request::Albums?"artist_albums":kind==tp::Request::AlbumTracks?"album_tracks":"search";
+    auto sentFlag=std::make_shared<bool>(false);
+    auto sent=[this,artist,disco,family,increment,sentFlag]{
+        *sentFlag=true;m_manualProbe=false;++m_batchCalls;
+        if(disco&&++m_artistCalls[artist]==1&&m_pass==tp::Pass::Deep)increment("deep_scans");
+        increment("requests_attempted");
+        m_searchFamilies[family]=m_searchFamilies.value(family).toInt()+1;
+    };
+    auto reply=[this,id,kind,owner,key,current,increment,sentFlag,family](int s,const QJsonDocument &doc){
+        if(!current()){
+            if(m_busy&&m_lookupId==id&&m_epoch&&m_epoch()!=m_cacheEpoch){cancel();finishSearch("A conta Spotify mudou. Use Buscar pendentes para continuar.");}
+            return;
+        }
+        if(*sentFlag)increment("network_requests_completed");
+        if(s==200){
+            if(*sentFlag)increment("success");else increment("cache_hits");
+            const auto size=doc.toJson(QJsonDocument::Compact).size();
+            const auto box=doc.object();
+            const bool empty=kind==tp::Request::Tracks?box["tracks"].toObject()["items"].toArray().isEmpty():
+                kind==tp::Request::Artists?box["artists"].toObject()["items"].toArray().isEmpty():box["items"].toArray().isEmpty();
+            if(size<=128*1024)m_responses.insert(key,new CachedPage{doc,QDeadlineTimer(empty?60000:600000)},int(size/1024)+1);
+        }else if(s==429){
+            const auto body=doc.object();const auto reason=body["error"].toObject()["reason"].toString();
+            increment(reason=="QUOTA_EXCEEDED"?"429_quota":reason=="RATE_LIMIT"?"429_rate":reason=="ENDPOINT_LIMIT"?"429_endpoint":"429_unknown");
+            m_searchMetrics["retry_after_s"]=body["retry_after_original"].toInteger(-1);
+            m_searchMetrics["last_429_family"]=body["endpoint_family"].toString(family);
+        }else if(s>=500)increment("5xx");
         handleReply(id,kind,owner,s,doc);
-    });
+    };
+    if(m_lookupRequest)m_lookupRequest(path,query,[self=QPointer<TextPlaylistImport>(this),reply](int status,const QJsonDocument &doc){
+        if(self)reply(status,doc);
+    },[self=QPointer<TextPlaylistImport>(this),id,serial]{
+        if(!self||!self->m_busy||self->m_generation!=serial||self->m_lookupId!=id)return false;
+        if(self->m_epoch&&self->m_cacheEpoch!=self->m_epoch()){
+            self->cancel();self->finishSearch("A conta Spotify mudou. Use Buscar pendentes para continuar.");return false;
+        }
+        return true;
+    },std::move(sent),m_manualProbe);
+    else {sent();call("GET",path,query,{},{},std::move(reply));}
 }
 void TextPlaylistImport::handleReply(int id,tp::Request::Kind kind,const tp::AlbumHit &owner,int s,const QJsonDocument &doc){
     if(!m_lookup||m_lookupId!=id)return;   // late reply of a cancelled/replaced lookup
     const int serial=m_generation;
     if(s!=200){
-        m_lookup->fail(s,utf8(lookupFailure(s,doc)));
+        m_lookup->fail(s,utf8(s==429?QStringLiteral("O Spotify pausou esta consulta (HTTP 429)"):lookupFailure(s,doc)));
         if(m_lookup->finished()&&(s==401||s==403||s==429||s<=0))m_stopReason=lookupFailure(s,doc);
     } else if(kind==tp::Request::Artists){
         std::vector<tp::ArtistHit> hits;for(auto v:doc.object()["artists"].toObject()["items"].toArray()){const auto a=v.toObject();hits.push_back({utf8(a["id"].toString()),utf8(a["name"].toString())});}
@@ -226,15 +331,19 @@ void TextPlaylistImport::markDuplicate(int row){
 void TextPlaylistImport::completeRow(){
     if(!m_lookup)return;
     const int row=rowOf(m_lookupId);applyDecision(row);
+    if(row>=0&&m_lookup->decision().autoSelect)m_searchMetrics["matches_safe"]=m_searchMetrics.value("matches_safe").toInt()+1;
     const auto artist=norm(text(m_lookup->song().artist));
-    if(!artist.isEmpty()&&m_lookup->artistsResolved())m_artistCache.insert(artist,m_lookup->artists());
+    if(!artist.isEmpty()&&m_lookup->artistsResolved()&&m_lookup->decision().match!=tp::Match::LookupError&&
+        (!m_artistCache.contains(artist)||m_artistCache[artist].expires.hasExpired()))
+        m_artistCache.insert(artist,{m_lookup->artists(),QDeadlineTimer(m_lookup->artists().empty()?60000:600000)});
+    if(m_pass==tp::Pass::Fast&&m_stopReason.isEmpty())m_searchMetrics["fast_checked"]=m_searchMetrics.value("fast_checked").toInt()+1;
     m_lookup.reset();m_lookupId=-1;m_pool.clear();touch();
-    if(!m_stopReason.isEmpty()){finishSearch("Busca pausada: "+m_stopReason+" As referências restantes continuam pendentes.");return;}
+    if(!m_stopReason.isEmpty()){autosave();finishSearch("Busca pausada: "+m_stopReason+" As referências restantes continuam pendentes.");return;}
     emit changed();
-    const int serial=m_generation;QTimer::singleShot(m_spacing,this,[this,row,serial]{if(m_generation==serial&&m_busy&&!m_syncing)nextRow(row+1);});
+    const int serial=m_generation;QTimer::singleShot(m_spacing,this,[this,serial]{if(m_generation==serial&&m_busy&&!m_syncing)nextRow(m_searchCursor+1);});
 }
 void TextPlaylistImport::finishSearch(const QString &message){
-    m_busy=false;m_only.clear();const auto s=summary();
+    m_busy=false;m_searchOrder.clear();const auto s=summary();
     m_status=!message.isEmpty()?message:QString("Revisão pronta • %1 selecionadas, %2 pendentes, %3 ignoradas de %4. Homônimos de outros artistas ficam separados.")
         .arg(s["selectedTotal"].toInt()).arg(s["pending"].toInt()).arg(s["ignoredTotal"].toInt()).arg(s["active"].toInt());
     emit changed();
@@ -242,7 +351,7 @@ void TextPlaylistImport::finishSearch(const QString &message){
 void TextPlaylistImport::cancel(){
     if(m_syncing)return;++m_generation;
     if(m_lookup){const int row=rowOf(m_lookupId);if(row>=0){auto item=m_rows[row].toMap();item["lookup"]="waiting";m_rows[row]=refreshed(item);}m_lookup.reset();m_lookupId=-1;m_pool.clear();}
-    m_busy=false;m_only.clear();emit changed();
+    m_busy=false;m_searchOrder.clear();emit changed();
 }
 void TextPlaylistImport::choose(int row,int candidate,bool selected){
     // Allowed during a search: the choice becomes a UserOverride kept until an explicit retry/edit.
@@ -317,6 +426,7 @@ bool TextPlaylistImport::saveDraft(const QString &name){
 }
 void TextPlaylistImport::autosave(){
     // Crash protection only; the explicit exit question still decides what is kept.
+    m_autosave.stop();
     if(!m_dirty||m_rows.isEmpty()||!m_saved.isEmpty())return;
     auto o=draftJson();o["autosave"]=true;
     if(!writeAtomically(draftFolder()+"/"+m_draftId+".autosave.json",QJsonDocument(o).toJson(QJsonDocument::Compact)))m_status="Aviso: a cópia automática de segurança do rascunho falhou.";
@@ -446,8 +556,16 @@ bool TextPlaylistImport::saveLocal(const QString &name,const QString &descriptio
     autosave();
     QVariantList audit;
     const auto tracks=selectedTracks(deduplicate,&audit);
-    const auto existing=m_music->playlistDetails(m_draftId);
-    m_saved=m_music->importPlaylist(name,description,m_cover,tracks,audit,m_draftId,m_targetId);
+    const bool partial=summary()["pending"].toInt()>0;
+    QString importId=m_draftId;
+    if(partial&&!tracks.isEmpty()){
+        if(!saveDraft(name))return false;
+        QByteArray identity=m_targetId.toUtf8();
+        for(const auto &track:tracks)identity+='\n'+track.toMap()["uri"].toString().toUtf8();
+        importId=QUuid::createUuidV5(QUuid(m_draftId),identity).toString(QUuid::WithoutBraces);
+    }
+    const auto existing=m_music->playlistDetails(importId);
+    m_saved=m_music->importPlaylist(name,description,m_cover,tracks,audit,importId,m_targetId);
     if(m_saved.isEmpty()){
         m_status="Informe um nome e selecione até 500 músicas. A biblioteca aceita até 100 playlists pessoais.";
         emit changed();
@@ -461,9 +579,9 @@ bool TextPlaylistImport::saveLocal(const QString &name,const QString &descriptio
     const auto folder=draftFolder();
     QPointer<TextPlaylistImport> self(this);
     QPointer<MusicCompanion> music(m_music);
-    m_music->persist([self,music,serial,id,draftId,folder,existing](bool ok){
+    m_music->persist([self,music,serial,id,draftId,folder,existing,partial](bool ok){
         if(!ok&&music&&existing.isEmpty())music->deletePlaylist(id);
-        if(ok&&!draftId.isEmpty()){
+        if(ok&&!partial&&!draftId.isEmpty()){
             QFile::remove(folder+"/"+draftId+".json");
             QFile::remove(folder+"/"+draftId+".autosave.json");
         }
@@ -472,7 +590,7 @@ bool TextPlaylistImport::saveLocal(const QString &name,const QString &descriptio
             self->m_autosave.stop();
             self->m_dirty=false;
             self->refreshDrafts();
-            self->finish("Playlist salva no Tonalify. Deseja salvar também na conta Spotify?");
+            self->finish(partial?"Selecionadas salvas no Tonalify. A lista completa continua em Continuar rascunho.":"Playlist salva no Tonalify. Deseja salvar também na conta Spotify?");
         }else{
             self->m_saved.clear();
             const auto storage=music?music->storageError():QString();
@@ -493,7 +611,7 @@ void TextPlaylistImport::sync(bool publicPlaylist){
     if(p["cloudUncertain"].toBool()){finish("O envio anterior não confirmou a criação. Confira sua Biblioteca Spotify antes de tentar criar outra cópia.");return;}
     patch({{"cloudUncertain",true},{"spotifyPublic",publicPlaylist}});
     call("POST","/me/playlists",{},json({{"name",p["name"].toString()},{"description",p["description"].toString()},{"public",publicPlaylist}}),"application/json",[this](int s,const QJsonDocument &doc){
-        if(!ok(s)||!QRegularExpression("^[A-Za-z0-9]{22}$").match(doc.object()["id"].toString()).hasMatch()){if(s>=400&&s<500)patch({{"cloudUncertain",false}});finish(failure(s));return;}
+        if(!ok(s)||!QRegularExpression("^[A-Za-z0-9]{22}$").match(doc.object()["id"].toString()).hasMatch()){if(s>=400&&s<500)patch({{"cloudUncertain",false}});finish(failure(s,doc));return;}
         m_cloudId=doc.object()["id"].toString();m_cursor=0;patch({{"spotifyId",m_cloudId},{"syncedCount",0},{"cloudUncertain",false}});emit spotifyChanged();uploadBatch();
     });
 }
@@ -501,7 +619,7 @@ void TextPlaylistImport::acknowledgeUncertainCreate(){if(!m_busy&&details()["spo
 void TextPlaylistImport::verifyRemote(const QString &path,QVariantList accumulated){
     if(++m_verifiedPages>12){finish("Não foi possível conferir a paginação da playlist. Nenhuma faixa extra foi enviada.");return;}
     call("GET",path,{}, {},{},[this,accumulated](int s,const QJsonDocument &doc)mutable{
-        if(!ok(s)){finish(failure(s));return;}auto o=doc.object();for(auto v:o["items"].toArray()){auto item=v.toObject();auto t=item["item"].toObject();if(t.isEmpty())t=item["track"].toObject();accumulated<<t["uri"].toString();}
+        if(!ok(s)){finish(failure(s,doc));return;}auto o=doc.object();for(auto v:o["items"].toArray()){auto item=v.toObject();auto t=item["item"].toObject();if(t.isEmpty())t=item["track"].toObject();accumulated<<t["uri"].toString();}
         const auto state=details();const bool append=state["appendMode"].toBool();
         if(!append&&accumulated.size()>m_upload.size()){finish("A playlist Spotify foi alterada. O envio foi interrompido para preservar seu conteúdo.");return;}
         auto next=o["next"].toString();if(!next.isEmpty()){verifyRemote(next,accumulated);return;}
@@ -530,11 +648,11 @@ void TextPlaylistImport::uploadBatch(){
     if(m_cursor>=m_upload.size()){patch({{"cloudComplete",true}});emit spotifyChanged();uploadCover();return;}
     QJsonArray uris;for(int i=m_cursor;i<std::min(m_cursor+100,int(m_upload.size()));++i)uris.append(m_upload[i].toMap()["uri"].toString());const int end=m_cursor+int(uris.size());
     patch({{"cloudUncertain",true}});m_status=QString("Spotify • enviando %1–%2 de %3").arg(m_cursor+1).arg(end).arg(m_upload.size());emit changed();
-    call(details()["appendMode"].toBool()||m_cursor>0?"POST":"PUT","/playlists/"+m_cloudId+"/items",{},json({{"uris",uris}}),"application/json",[this,end](int s,const QJsonDocument &){if(!ok(s)){finish(failure(s)+" Na próxima tentativa, o conteúdo será conferido antes de continuar.");return;}m_cursor=end;patch({{"syncedCount",m_cursor},{"cloudUncertain",false}});uploadBatch();});
+    call(details()["appendMode"].toBool()||m_cursor>0?"POST":"PUT","/playlists/"+m_cloudId+"/items",{},json({{"uris",uris}}),"application/json",[this,end](int s,const QJsonDocument &doc){if(!ok(s)){finish(failure(s,doc)+" Na próxima tentativa, o conteúdo será conferido antes de continuar.");return;}m_cursor=end;patch({{"syncedCount",m_cursor},{"cloudUncertain",false}});uploadBatch();});
 }
 void TextPlaylistImport::uploadCover(){
     if(details()["appendMode"].toBool()){finish("Músicas adicionadas à playlist Spotify existente. A cópia local das adições continua salva.");return;}
     if(m_cover.isEmpty()||details()["coverSynced"].toBool()){finish("Playlist salva no Tonalify e no Spotify.");return;}
     const auto bytes=m_cover.section(',',1).toLatin1();
-    call("PUT","/playlists/"+m_cloudId+"/images",{},bytes,"image/jpeg",[this](int s,const QJsonDocument &){if(ok(s)){patch({{"coverSynced",true}});finish("Playlist e capa salvas no Tonalify e no Spotify.");}else finish("Músicas copiadas. Capa pendente: "+failure(s)+" Autorize e use Enviar novamente para concluir só a capa.");});
+    call("PUT","/playlists/"+m_cloudId+"/images",{},bytes,"image/jpeg",[this](int s,const QJsonDocument &doc){if(ok(s)){patch({{"coverSynced",true}});finish("Playlist e capa salvas no Tonalify e no Spotify.");}else finish("Músicas copiadas. Capa pendente: "+failure(s,doc)+(s==401||s==403?" Use Autorizar e Enviar novamente para concluir a capa.":""));});
 }

@@ -27,7 +27,8 @@ struct Title {
 };
 
 // Decision classes (TONALIFY spec section 5 / V3 section 5). Pending = lookup not finished yet.
-enum class Match { Pending, Exact, Equivalent, Alternate, Cover, WrongArtist, WrongSong, Ambiguous, NotFound, Unavailable, LookupError, Incomplete, ArtistAmbiguous };
+enum class Match { Pending, Exact, Equivalent, Alternate, Cover, WrongArtist, WrongSong, Ambiguous, NotFound, Unavailable, LookupError, Incomplete, ArtistAmbiguous, PendingDeep };
+enum class Pass { Fast, Refine, Deep };
 
 struct Candidate {
     std::string id, uri, title, album, albumType, releaseDate, restriction, linkedFrom, source;
@@ -69,6 +70,7 @@ Decision decide(const Song &, const std::vector<Candidate> &, const std::vector<
 std::vector<std::string> queries(const Song &);
 // Duplicate key of a reference before any lookup: artist without article + canonical title core.
 std::string referenceKey(const Song &);
+std::string lookupKey(const Song &);
 // Stable fingerprint of a pasted batch (order-sensitive), to detect the same list added twice.
 std::string fingerprint(const std::vector<Song> &);
 
@@ -85,13 +87,15 @@ struct Request {
 // discography responses per import, so the same artist is scanned once per list.
 class Lookup {
 public:
-    explicit Lookup(Song song, std::string market = "from_token", int budget = 18, int discographyBudget = 240);
+    explicit Lookup(Song song, std::string market = "from_token", int budget = 18, int discographyBudget = 240,
+                    Pass pass = Pass::Deep);
     Request next();
     // total: the response's "total" (album tracks paging); -1 when unknown.
     std::vector<int> acceptTracks(const std::vector<Candidate> &, int total = -1);   // pool index for each input (dedup by uri)
     void acceptArtists(const std::vector<ArtistHit> &);
     void acceptAlbums(const std::vector<AlbumHit> &, int total = -1);
     void fail(int status, const std::string &message);
+    void cut();
     void seedArtists(const std::vector<ArtistHit> &);   // per-import cache: same artist on many lines
     void setContext(const Context &c) { context_ = c; safeKey_ = -1; }
     bool artistsResolved() const { return resolved_; }
@@ -109,14 +113,17 @@ private:
     Request make(Request::Kind, std::string path, std::vector<std::pair<std::string, std::string>>, std::string label);
     bool hasRequestedArtistTrack() const;
     bool safeNow();
+    Decision evaluated() const;
     Song song_; std::string market_; int budget_, discoBudget_, used_ = 0, searchUsed_ = 0, discoUsed_ = 0, stage_ = 0, error_ = 0;
     std::vector<Candidate> pool_; std::vector<ArtistHit> artists_; std::vector<AlbumHit> albums_;
     std::vector<std::string> text_, discoIds_; size_t textIndex_ = 1, albumIndex_ = 0, discoArtist_ = 0;
     int listOffset_ = 0, listTotal_ = -1, trackOffset_ = 0, releasesChecked_ = 0;
     bool listAppears_ = false, resolved_ = false, finished_ = false, incomplete_ = false, albumsOrdered_ = false, exhausted_ = false, discoStarted_ = false, discoCut_ = false;
+    bool requestBudgetCut_ = false;
     std::string errorMessage_; Request current_; long safeKey_ = -1; bool safe_ = false, retry_ = false; int attempts_ = 0;
     std::map<std::string, std::set<std::string>> titlesById_;   // every title core seen per artist profile
     std::map<std::string, int> releasesById_;
     Context context_;
+    Pass pass_;
 };
 }
