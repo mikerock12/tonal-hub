@@ -1,9 +1,17 @@
 package app.tonal.android;
 
+import android.app.Activity;
 import android.app.Instrumentation;
+import android.app.UiAutomation;
+import android.content.Intent;
 import android.content.Context;
 import android.database.sqlite.SQLiteDatabase;
+import android.os.Bundle;
 import android.os.Debug;
+import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.os.SystemClock;
 
 import org.json.JSONArray;
@@ -59,6 +67,79 @@ final class LibraryV4DeviceTests {
             require(reopened.tracksById(Collections.singleton(key(0))).length()==1,"old metadata persisted");
         }
     }
+    static String verifyIndexedSearch(Context context)throws Exception{
+        try(PersonalDatabase db=new PersonalDatabase(context,"v4-large-fixture.sqlite")){
+            require(db.trackCount()==100000,"reuse a 100,000-track scalability fixture");
+            JSONArray times=new JSONArray();
+            for(int i=0;i<3;i++){
+                long start=SystemClock.elapsedRealtimeNanos();
+                JSONArray rows=db.trackPage("","Fixture 0",101);
+                times.put((SystemClock.elapsedRealtimeNanos()-start)/1000);
+                require(rows.length()==1&&rows.getJSONObject(0).getJSONObject("track").getString("title").equals("Fixture 0"),
+                        "indexed search found the oldest metadata");
+            }
+            return new JSONObject().put("tracks",100000).put("indexed_search_us",times).toString();
+        }
+    }
+    static String verifyLibraryUi(Instrumentation test)throws Exception{
+        Activity activity=test.startActivitySync(new Intent(test.getTargetContext(),MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        UiAutomation automation=test.getUiAutomation();
+        MusicPanel[] screen=new MusicPanel[1];
+        var storeField=MusicPanel.class.getDeclaredField("store");
+        var bodyField=MusicPanel.class.getDeclaredField("body");
+        var open=MusicPanel.class.getDeclaredMethod("show");
+        storeField.setAccessible(true);bodyField.setAccessible(true);open.setAccessible(true);
+        test.runOnMainSync(()->{
+            try{
+                screen[0]=new MusicPanel(activity,null,rows->{},artist->{});
+                storeField.set(screen[0],new MusicStore(activity,"v4-large-fixture.json"));
+                open.invoke(screen[0]);
+            }catch(Exception e){throw new IllegalStateException(e);}
+        });
+        try{
+            long start=SystemClock.elapsedRealtime();
+            click(automation,"Todas as músicas");
+            RepertoireUiTests.find(automation,"100000 músicas únicas",20000);
+            RepertoireUiTests.find(automation,"Fixture 0",10000);
+            long openMs=SystemClock.elapsedRealtime()-start;
+            test.runOnMainSync(()->{
+                try{
+                    LinearLayout body=(LinearLayout)bodyField.get(screen[0]);
+                    ScrollView scroll=(ScrollView)body.getChildAt(body.getChildCount()-1);
+                    scroll.fullScroll(View.FOCUS_DOWN);
+                }catch(Exception e){throw new IllegalStateException(e);}
+            });
+            start=SystemClock.elapsedRealtime();
+            click(automation,"Próxima página");
+            RepertoireUiTests.find(automation,"Fixture 100",10000);
+            long nextMs=SystemClock.elapsedRealtime()-start;
+            click(automation,"Buscar no título ou artista");
+            AccessibilityNodeInfo root=automation.getRootInActiveWindow();
+            AccessibilityNodeInfo editor=findEditor(root);
+            require(editor!=null,"library search field");
+            Bundle args=new Bundle();
+            args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,"Fixture 0");
+            require(editor.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args),"fill library search");
+            start=SystemClock.elapsedRealtime();
+            click(automation,"Salvar");
+            RepertoireUiTests.find(automation,"Fixture 0",15000);
+            return new JSONObject().put("tracks",100000).put("open_ms",openMs).put("next_page_ms",nextMs)
+                    .put("search_ms",SystemClock.elapsedRealtime()-start).toString();
+        }finally{test.runOnMainSync(activity::finish);}
+    }
+    private static AccessibilityNodeInfo findEditor(AccessibilityNodeInfo node){
+        if(node==null)return null;
+        if(node.isEditable())return node;
+        for(int i=0;i<node.getChildCount();i++){
+            AccessibilityNodeInfo editor=findEditor(node.getChild(i));
+            if(editor!=null)return editor;
+        }
+        return null;
+    }
+    private static void click(UiAutomation automation,String text){
+        require(RepertoireUiTests.find(automation,text,10000).performAction(AccessibilityNodeInfo.ACTION_CLICK),"click "+text);
+    }
     static String run(Instrumentation instrumentation)throws Exception{
         Context context=instrumentation.getTargetContext();
         for(int count:new int[]{2999,3000,3001,10000,50000})threshold(instrumentation,count);
@@ -110,11 +191,12 @@ final class LibraryV4DeviceTests {
         try(SQLiteDatabase old=SQLiteDatabase.openDatabase(context.getDatabasePath(name).getPath(),null,SQLiteDatabase.OPEN_READWRITE)){
             old.execSQL("DROP INDEX playlist_items_track");
             old.execSQL("DROP INDEX favorites_position");
+            old.execSQL("DROP INDEX tracks_search_fields");
             old.setVersion(1);
         }
         try(PersonalDatabase db=new PersonalDatabase(context,name);PersonalDatabase restored=new PersonalDatabase(context,restoreName)){
             JSONObject state=db.read();
-            require(db.getReadableDatabase().getVersion()==2&&db.trackCount()==100000,"schema 1 Android upgrade");
+            require(db.getReadableDatabase().getVersion()==3&&db.trackCount()==100000,"schema 1 Android upgrade");
             require(state.getJSONArray("events").length()==1&&state.getJSONArray("favorites").length()==3100,"archive after migration");
             require(db.playlistKeys("legacy-49",499,2).length()==1,"playlist last page after migration");
             SQLiteDatabase sql=db.getWritableDatabase();

@@ -647,4 +647,4 @@ Publicação 0.15.13: PR42 mesclado em 8d8308e7be5c85cd3ccd69da007fbd7fab293dfe,
 
 ## Biblioteca pessoal V4 — 0.18.4
 
-A remoção do teto de 3.000 faixas e do bloqueio de 7 MiB na importação usa gravações SQLite incrementais, páginas de 100 e busca local. O esquema 2 preserva as linhas anteriores e compartilha capas idênticas conforme as playlists são gravadas. O formato de backup v2 usa streaming, contagens e SHA-256, com restauração transacional entre Android e Windows para o mesmo player. O leitor legado e a confirmação local dos rascunhos continuam. Ver [contrato e rollback](docs/PERSONAL_LIBRARY_V4_0184.md).
+A remoção do teto de 3.000 faixas e do bloqueio de 7 MiB na importação usa gravações SQLite incrementais, páginas de 100 e busca local. O esquema 3 preserva as linhas anteriores e compartilha capas idênticas conforme as playlists são gravadas. O formato de backup v2 usa streaming, contagens e SHA-256, com restauração transacional entre Android e Windows para o mesmo player. O leitor legado e a confirmação local dos rascunhos continuam. Ver [contrato e rollback](docs/PERSONAL_LIBRARY_V4_0184.md).
