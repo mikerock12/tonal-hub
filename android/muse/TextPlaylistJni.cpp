@@ -1,4 +1,5 @@
 #include <jni.h>
+#include <memory>
 #include "playlist/TextPlaylistCore.hpp"
 #include <string>
 #include <vector>
@@ -30,8 +31,18 @@ std::vector<std::string> decisionStrings(const tp::Decision &d){
     return out;
 }
 }
-extern "C" JNIEXPORT jlong JNICALL Java_app_tonal_android_TextPlaylistNative_lookupCreate(JNIEnv *e,jclass,jbyteArray artist,jbyteArray title,jbyteArray original,jint pass,jint artistBudget){
-    try{return reinterpret_cast<jlong>(new tp::Lookup({bytes(e,artist),bytes(e,title),bytes(e,original)},"from_token",pass==1?6:18,artistBudget,static_cast<tp::Pass>(pass)));}catch(const std::exception &x){error(e,x);return 0;}
+extern "C" JNIEXPORT jlong JNICALL Java_app_tonal_android_TextPlaylistNative_lookupCreate(JNIEnv *e,jclass,jbyteArray artist,jbyteArray title,jbyteArray original,jint pass,jint artistBudget,jlong titleIndex){
+    try {
+        auto result=std::make_unique<tp::Lookup>(tp::Song{bytes(e,artist),bytes(e,title),bytes(e,original)},"from_token",pass==1?6:18,artistBudget,static_cast<tp::Pass>(pass));
+        result->setAlbumTitleIndex(reinterpret_cast<tp::AlbumTitleIndex*>(titleIndex));
+        return reinterpret_cast<jlong>(result.release());
+    }catch(const std::exception &x){error(e,x);return 0;}
+}
+extern "C" JNIEXPORT jlong JNICALL Java_app_tonal_android_TextPlaylistNative_albumTitleIndexCreate(JNIEnv *e,jclass){
+    try{return reinterpret_cast<jlong>(new tp::AlbumTitleIndex);}catch(const std::exception &x){error(e,x);return 0;}
+}
+extern "C" JNIEXPORT void JNICALL Java_app_tonal_android_TextPlaylistNative_albumTitleIndexFree(JNIEnv *,jclass,jlong h){
+    delete reinterpret_cast<tp::AlbumTitleIndex*>(h);
 }
 extern "C" JNIEXPORT void JNICALL Java_app_tonal_android_TextPlaylistNative_lookupCut(JNIEnv *,jclass,jlong h){lookup(h)->cut();}
 extern "C" JNIEXPORT jstring JNICALL Java_app_tonal_android_TextPlaylistNative_lookupKey(JNIEnv *e,jclass,jbyteArray artist,jbyteArray title){return string(e,tp::lookupKey({bytes(e,artist),bytes(e,title),{}}));}

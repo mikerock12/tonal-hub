@@ -24,8 +24,8 @@ Dialog {
         quota = controller.quotaState()
         if (quota.error) sawQuota = true
     }
-    Timer { interval:1000; repeat:true; running:root.opened && root.step===1 && root.sawQuota
-            && !!root.quota.error && root.quotaLocked && root.Window.active; onTriggered:root.refreshQuota() }
+    Timer { objectName:"quotaCountdown";interval:1000; repeat:true; running:root.opened && root.step===1 && root.sawQuota
+            && !!root.quota.error && root.quotaLocked && root.parent && root.parent.Window.active; onTriggered:root.refreshQuota() }
     onStepChanged: if(step===1) refreshQuota()
     onOpened: {sawQuota=false;refreshQuota()}
     // Leaving with unsaved review work always asks (V3.1 section 13): X, Fechar, Esc and "Interpretar" again.
@@ -77,7 +77,7 @@ Dialog {
         Label { text: step===0?"Sua próxima playlist começa com um texto":step===1?"Escolha as gravações certas":step===2?"Dê sua identidade à playlist":"Pronta para ouvir";color:"#ffffff";font.pixelSize:25;font.bold:true;Layout.fillWidth:true;wrapMode:Text.WordWrap }
         Label {text:"1 · Colar texto     2 · Revisar músicas     3 · Personalizar     4 · Salvar";color:"#86cce7";font.pixelSize:13}
         Rectangle {Layout.fillWidth:true;implicitHeight:notice.implicitHeight+22;color:"#202c35";radius:10
-            Label {id:notice;anchors.fill:parent;anchors.margins:11;
+            Label {id:notice;objectName:"importNotice";anchors.fill:parent;anchors.margins:11;
                 text:root.step===1&&root.quota.error ? root.quota.error.message :
                     root.step===1&&root.sawQuota&&!root.controller.busy&&root.controller.status.indexOf("Busca pausada")===0
                     ? "Você já pode tentar novamente." : root.controller.status || "Cole uma lista, setlist ou músicas copiadas de um show.";
@@ -117,7 +117,7 @@ Dialog {
                 ComboBox {objectName:"sectionFilter";Layout.preferredWidth:300;enabled:!root.controller.busy;model:root.sections.map(s=>s.label+" ("+root.sectionCount(s.key)+")");currentIndex:Math.max(0,root.sections.findIndex(s=>s.key===root.filter));onActivated:index=>{root.filter=root.sections[index].key;review.positionViewAtBeginning()}}
                 Button {objectName:"missingFilter";text:root.filter==="pending"?"Mostrar todas":"Só pendências ("+root.missingCount()+")";enabled:!root.controller.busy;onClicked:{root.filter=root.filter==="pending"?"all":"pending";review.positionViewAtBeginning()}}
                 BusyIndicator {running:root.controller.busy;visible:running;implicitWidth:30;implicitHeight:30}
-                Button {text:root.controller.busy?"Interromper busca":"Buscar pendentes";enabled:root.controller.busy||!root.quotaLocked;
+                Button {objectName:"searchPending";text:root.controller.busy?"Interromper busca":"Buscar pendentes";enabled:root.controller.busy||!root.quotaLocked;
                     onClicked:if(root.controller.busy)root.controller.cancel();else if(searchMode.currentIndex===1)root.controller.refine();else root.controller.search()}
             }
             RowLayout {Layout.fillWidth:true

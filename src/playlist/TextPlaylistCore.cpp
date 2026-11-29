@@ -404,6 +404,13 @@ std::string lookupKey(const Song &s){
     const auto t=title(s.title);
     return referenceKey(s)+"|"+std::to_string(int(t.version))+"|"+(t.coverMarker?"cover":"original");
 }
+const Title &AlbumTitleIndex::get(const std::string &raw){
+    const auto now=std::chrono::steady_clock::now();
+    if(now>=expires_||titles_.size()>=4096){titles_.clear();expires_=now+std::chrono::minutes(10);}
+    if(const auto found=titles_.find(raw);found!=titles_.end())return found->second;
+    return titles_.emplace(raw,title(raw)).first->second;
+}
+void AlbumTitleIndex::clear(){titles_.clear();expires_={};}
 std::string fingerprint(const std::vector<Song> &songs){
     // FNV-1a over the ordered reference keys: identical pasted lists give the same value.
     unsigned long long h=1469598103934665603ull;
@@ -482,6 +489,7 @@ Request Lookup::next() {
         case 1:stage_=2;if(resolved_)continue;
             return make(Request::Artists,"/search",{{"q","artist:\""+escaped(song_.artist)+"\""},{"type","artist"},{"limit","10"}},"busca do artista");
         case 2:
+            if(pass_==Pass::Refine){stage_=trim(song_.artist).empty()?7:3;continue;}
             if(textIndex_<text_.size()){const auto q=text_[textIndex_++];return make(Request::Tracks,"/search",{{"q",q},{"type","track"},{"limit","10"}},"busca textual: "+q);}
             stage_=trim(song_.artist).empty()?7:3;continue;
         case 3: {
@@ -508,14 +516,14 @@ Request Lookup::next() {
             if(!albumsOrdered_){
                 const auto core=title(song_.title).core;
                 auto rank=[&](const AlbumHit &x){const auto n=title(x.name).core;if(n==core)return 0;if(n.find(core)!=std::string::npos)return 1;if(x.appearsOn)return 6;
-                    return x.type=="album"?2:x.type=="compilation"?3:4;};
+                    return x.type=="album"?2:x.type=="single"?3:4;};
                 std::stable_sort(albums_.begin(),albums_.end(),[&](const AlbumHit &a,const AlbumHit &b){return rank(a)<rank(b);});
                 albumsOrdered_=true;
             }
             if(albumIndex_<albums_.size()){const auto a=albums_[albumIndex_];
                 auto r=make(Request::AlbumTracks,"/albums/"+a.id+"/tracks",{{"limit","50"},{"offset",std::to_string(trackOffset_)}},"faixas de "+a.name);r.album=a;current_.album=a;return r;}
             exhausted_=!discoCut_&&pass_==Pass::Deep;stage_=6;continue;
-        case 6:stage_=7;if(hasRequestedArtistTrack()||searchUsed_>=budget_)continue;
+        case 6:stage_=7;if(pass_==Pass::Refine||hasRequestedArtistTrack()||searchUsed_>=budget_)continue;
             return make(Request::Tracks,"/search",{{"q","track:\""+escaped(song_.title)+"\""},{"type","track"},{"limit","10"}},"busca só pelo título (homônimos ficam separados)");
         default:finished_=true;break;
         }
@@ -529,7 +537,8 @@ std::vector<int> Lookup::acceptTracks(const std::vector<Candidate> &input,int to
         const auto key=c.uri.empty()?c.id:c.uri;
         if(key.empty()){map.push_back(-1);continue;}
         if(album){
-            const auto t=title(c.title);if(titlesById_.size()<8&&titlesById_[current_.album.artistId].size()<4000)titlesById_[current_.album.artistId].insert(t.core);
+            const auto t=albumTitleIndex_&&c.title.size()<=1024?albumTitleIndex_->get(c.title):title(c.title);
+            if(titlesById_.size()<8&&titlesById_[current_.album.artistId].size()<4000)titlesById_[current_.album.artistId].insert(t.core);
             // An album lists every song of the artist: keep only titles related to the request, not the whole tracklist.
             if(titleFit(req,t)==TitleFit::Different){map.push_back(-1);continue;}
         }

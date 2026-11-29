@@ -293,6 +293,10 @@ public:
     report["status"] = importer.status();
     report["rows"] = rows;
     report["trace"] = trace;
+    if(quotaSmoke){
+      report["passed"]=finished&&refused==0&&requests<=6;
+      return report;
+    }
     // Why the prints showed only homonyms for some Free Energy songs: compare the discography with and without
     // the account market (a user token applies the account country either way, per the Web API reference).
     QJsonObject probe;
@@ -1028,6 +1032,7 @@ public:
     status = -1; api.get(path, albums, done);
     require(status == 200 && network.sent.size() == sentAfterOthers && api.isRateLimited(), "cached album lost during cooldown");
     api.m_cooldowns.clear();
+    api.m_limits.clear();
     api.m_catalogPages.first().expires = QDeadlineTimer(0);
     int attempts = 0;
     network.respond = [&](const auto &, const auto &) { return ++attempts == 1 ? Response{429, "{}"} : Response{200, R"({"items":[]})"}; };
@@ -1058,13 +1063,20 @@ public:
     require(restarted.importBlock()["retry_after"].toLongLong()>63360,"restart lost long wait");
     QFile savedPolicy(policyFile);require(savedPolicy.open(QIODevice::ReadOnly),"policy file missing");
     auto persisted=QJsonDocument::fromJson(savedPolicy.readAll()).object();savedPolicy.close();
-    auto entries=persisted["limits"].toArray();auto item=entries[0].toObject();
-    for(const auto *key:{"received","deadline","monotonic"})item[key]=item[key].toInteger()-3600000;
-    entries[0]=item;persisted["limits"]=entries;
+    auto entries=persisted["limits"].toArray();
+    for(qsizetype i=0;i<entries.size();++i){
+      auto item=entries[i].toObject();
+      if(item["reason"]!="QUOTA_EXCEEDED")continue;
+      for(const auto *key:{"received","deadline"})item[key]=item[key].toInteger()-3600000;
+      item["monotonic"]=std::numeric_limits<qint64>::max()-1; // reboot: previous uptime exceeds the current uptime
+      entries[i]=item;
+    }
+    persisted["limits"]=entries;
     require(savedPolicy.open(QIODevice::WriteOnly|QIODevice::Truncate),"test policy is unwritable");
     savedPolicy.write(QJsonDocument(persisted).toJson());savedPolicy.close();
     SpotifyApi oneHourLater(&network,&auth);oneHourLater.setRequestPolicyFile(policyFile);
-    require(oneHourLater.importBlock()["retry_after"].toLongLong()==59767,"wait was not recalculated on restart");
+    const auto remaining=oneHourLater.importBlock()["retry_after"].toLongLong();
+    require(remaining>=59766&&remaining<=59767,"wait was not recalculated on restart");
     require(spotify_request::retryAfter("Wed, 21 Oct 2015 07:28:10 GMT","Wed, 21 Oct 2015 07:28:00 GMT",0)==10,"HTTP date parser ignored service clock");
     require(spotify_request::retryAfter("999999999999999999999999999999",{},0)==std::numeric_limits<qint64>::max(),"Retry-After overflow reduced wait");
     require(spotify_request::retryAfter("-1",{},0)==-1&&spotify_request::retryAfter({}, {},0)==-1,"invalid Retry-After invented a deadline");

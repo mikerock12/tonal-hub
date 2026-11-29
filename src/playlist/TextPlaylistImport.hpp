@@ -117,6 +117,7 @@ private:
     struct ArtistPage { std::vector<tonal::playlist::ArtistHit> artists; QDeadlineTimer expires; };
     struct CachedPage { QJsonDocument doc; QDeadlineTimer expires; };
     QHash<QString,ArtistPage> m_artistCache;
+    tonal::playlist::AlbumTitleIndex m_albumTitles;
     QCache<QString,CachedPage> m_responses{8192};
     LookupRequest m_lookupRequest;
     std::function<QVariantMap()> m_quota;

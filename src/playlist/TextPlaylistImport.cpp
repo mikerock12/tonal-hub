@@ -140,7 +140,7 @@ QVariantMap TextPlaylistImport::searchMetrics() const{
     values["pending"]=summary()["pending"];values["pending_deep"]=summary()["deep"];
     values["policy"]="text-quota-v1";return values;
 }
-void TextPlaylistImport::clearLookupCache(){m_responses.clear();m_artistCache.clear();}
+void TextPlaylistImport::clearLookupCache(){m_responses.clear();m_artistCache.clear();m_albumTitles.clear();}
 void TextPlaylistImport::search(bool manual){startSearch({},tp::Pass::Fast,manual);}
 void TextPlaylistImport::refine(){startSearch({},tp::Pass::Refine,true);}
 void TextPlaylistImport::investigate(int row,bool artist){
@@ -201,6 +201,7 @@ void TextPlaylistImport::nextRow(int cursor){
     auto item=m_rows[row].toMap();
     m_lookup=std::make_unique<tp::Lookup>(tp::Song{utf8(item["artist"].toString()),utf8(item["title"].toString()),utf8(item["original"].toString())},
         "from_token",m_pass==tp::Pass::Refine?6:18,m_pass==tp::Pass::Refine?24:120,m_pass);
+    m_lookup->setAlbumTitleIndex(&m_albumTitles);
     m_lookupId=item["requestId"].toInt();m_pool.clear();
     const auto key=norm(item["artist"].toString());
     const auto cached=m_artistCache.constFind(key);
@@ -407,7 +408,7 @@ bool TextPlaylistImport::restore(const QJsonObject &o){
     if(rows.size()>2000)return false;
     cancel();m_rows=rows;m_draftId=o["draftId"].toString();m_draftName=o["name"].toString();m_createdAt=o["createdAt"].toString();m_detected=o["detectedArtist"].toString();
     m_format=o["format"].toInt();m_defaultArtist=o["defaultArtist"].toString();m_cover=o["cover"].toString();m_nextId=std::max(maxId,o["nextId"].toInt());m_nextBatch=o["nextBatch"].toInt();
-    m_pins=o["pins"].toObject().toVariantMap();m_batches=o["batches"].toArray().toVariantList();m_saved.clear();m_targetId.clear();m_artistCache.clear();m_responses.clear();
+    m_pins=o["pins"].toObject().toVariantMap();m_batches=o["batches"].toArray().toVariantList();m_saved.clear();m_targetId.clear();clearLookupCache();m_searchMetrics.clear();m_searchFamilies.clear();
     return true;
 }
 bool TextPlaylistImport::saveDraft(const QString &name){
