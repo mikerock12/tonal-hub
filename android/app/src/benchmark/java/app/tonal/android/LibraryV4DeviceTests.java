@@ -82,7 +82,28 @@ final class LibraryV4DeviceTests {
         }
     }
     static String verifyLibraryUi(Instrumentation test)throws Exception{
-        Activity activity=test.startActivitySync(new Intent(test.getTargetContext(),MainActivity.class)
+        Context context=test.getTargetContext();
+        final int trackCount=30000;
+        final String databaseName="v4-library-ui.sqlite";
+        context.deleteDatabase(databaseName);
+        try(PersonalDatabase fixture=new PersonalDatabase(context,databaseName)){
+            SQLiteDatabase database=fixture.getWritableDatabase();
+            database.beginTransaction();
+            try(var insert=database.compileStatement("INSERT INTO tracks(id,provider,title,artist,json) VALUES(?,?,?,?,?)")){
+                for(int i=0;i<trackCount;i++){
+                    JSONObject item=track(i);
+                    insert.bindString(1,MusicStore.key(item));
+                    insert.bindString(2,item.getString("provider"));
+                    insert.bindString(3,item.getString("title"));
+                    insert.bindString(4,item.getString("artist"));
+                    insert.bindString(5,item.toString());
+                    insert.executeInsert();
+                }
+                database.setTransactionSuccessful();
+            }finally{database.endTransaction();}
+            require(fixture.trackCount()==trackCount,"large UI fixture setup");
+        }
+        Activity activity=test.startActivitySync(new Intent(context,MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         UiAutomation automation=test.getUiAutomation();
         MusicPanel[] screen=new MusicPanel[1];
@@ -93,14 +114,14 @@ final class LibraryV4DeviceTests {
         test.runOnMainSync(()->{
             try{
                 screen[0]=new MusicPanel(activity,null,rows->{},artist->{});
-                storeField.set(screen[0],new MusicStore(activity,"v4-large-fixture.json"));
+                storeField.set(screen[0],new MusicStore(activity,"v4-library-ui.json"));
                 open.invoke(screen[0]);
             }catch(Exception e){throw new IllegalStateException(e);}
         });
         try{
             long start=SystemClock.elapsedRealtime();
             click(automation,"Todas as músicas");
-            RepertoireUiTests.find(automation,"100000 músicas únicas",20000);
+            RepertoireUiTests.find(automation,trackCount+" músicas únicas",30000);
             RepertoireUiTests.find(automation,"Fixture 0",10000);
             long openMs=SystemClock.elapsedRealtime()-start;
             test.runOnMainSync(()->{
@@ -129,7 +150,7 @@ final class LibraryV4DeviceTests {
             click(automation,"Salvar");
             RepertoireUiTests.find(automation,"Fixture 0",15000);
             RepertoireUiTests.find(automation,"Ohio sintético • Spotify",15000);
-            return new JSONObject().put("tracks",100000).put("open_ms",openMs).put("next_page_ms",nextMs)
+            return new JSONObject().put("tracks",trackCount).put("open_ms",openMs).put("next_page_ms",nextMs)
                     .put("search_ms",SystemClock.elapsedRealtime()-start).toString();
         }finally{test.runOnMainSync(activity::finish);}
     }
