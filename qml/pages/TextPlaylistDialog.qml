@@ -11,15 +11,27 @@ Dialog {
     property string filter: "all"
     readonly property var sections: [{key:"all",label:"Todas"},{key:"pending",label:"Pendências"},{key:"selected",label:"Encontradas e selecionadas"},{key:"equivalent",label:"Equivalentes para confirmar"},
         {key:"alternate",label:"Versões alternativas"},{key:"ambiguous",label:"Artista ambíguo (cadastros)"},{key:"wrongArtist",label:"Só artista errado"},{key:"notFound",label:"Não encontradas"},
-        {key:"unavailable",label:"Indisponíveis na região"},{key:"error",label:"Busca incompleta / erro"},{key:"duplicate",label:"Já está na playlist"},{key:"ignored",label:"Ignoradas"},
+        {key:"unavailable",label:"Indisponíveis na região"},{key:"deep",label:"Aguardando investigação"},{key:"error",label:"Busca incompleta / erro"},{key:"duplicate",label:"Já está na playlist"},{key:"ignored",label:"Ignoradas"},
         {key:"replaced",label:"Substituídas"},{key:"batch",label:"Só adicionadas agora"},{key:"waiting",label:"Aguardando busca"}]
     readonly property string lastBatch: controller.batches.length?controller.batches[controller.batches.length-1].batchId:""
     property string exitAction: "close"
     property var batchPreview: ({})
+    property var quota: ({})
+    property bool sawQuota: false
+    readonly property bool quotaLocked: !!quota.error && !quota.retry_allowed
+    function refreshQuota() {
+        if (typeof controller.quotaState !== "function") return
+        quota = controller.quotaState()
+        if (quota.error) sawQuota = true
+    }
+    Timer { objectName:"quotaCountdown";interval:1000; repeat:true; running:root.opened && root.step===1 && root.sawQuota
+            && !!root.quota.error && root.quotaLocked && root.parent && root.parent.Window.active; onTriggered:root.refreshQuota() }
+    onStepChanged: if(step===1) refreshQuota()
+    onOpened: {sawQuota=false;refreshQuota()}
     // Leaving with unsaved review work always asks (V3.1 section 13): X, Fechar, Esc and "Interpretar" again.
     function requestExit(action){exitAction=action||"close";if(controller.dirty&&controller.rows.length>0&&step>0&&step<3&&!controller.syncing)exitDialog.open();else proceed()}
     function proceed(){if(exitAction==="parse")startParse();else close()}
-    function startParse(){controller.parse(sourceText.text,format.currentIndex,artist.text);if(controller.rows.length){step=1;filter="all";controller.search()}}
+    function startParse(){controller.parse(sourceText.text,format.currentIndex,artist.text);if(controller.rows.length){step=1;filter="all";controller.search(false)}}
     function groupTitle(g){return g==="requested"?"Correspondências do artista solicitado":g==="versions"?"Outras versões e edições do mesmo artista":g==="homonyms"?"Cadastros homônimos a revisar":"Resultados não correspondentes (outros artistas ou músicas)"}
     property var playlistTargets: Playlists.editable || []
     function inSection(row,key){const section=row.section||"waiting";if(key==="batch")return row.batchId===lastBatch&&section!=="replaced";if(section==="replaced")return key==="replaced"||key==="all";
@@ -53,6 +65,7 @@ Dialog {
     Connections {
         target:root.controller;ignoreUnknownSignals:true
         function onChanged(){
+            if(root.opened&&root.step===1)root.refreshQuota()
             if(root.step===2&&!root.controller.busy&&root.controller.savedId)root.step=3
         }
     }
@@ -64,7 +77,12 @@ Dialog {
         Label { text: step===0?"Sua próxima playlist começa com um texto":step===1?"Escolha as gravações certas":step===2?"Dê sua identidade à playlist":"Pronta para ouvir";color:"#ffffff";font.pixelSize:25;font.bold:true;Layout.fillWidth:true;wrapMode:Text.WordWrap }
         Label {text:"1 · Colar texto     2 · Revisar músicas     3 · Personalizar     4 · Salvar";color:"#86cce7";font.pixelSize:13}
         Rectangle {Layout.fillWidth:true;implicitHeight:notice.implicitHeight+22;color:"#202c35";radius:10
-            Label {id:notice;anchors.fill:parent;anchors.margins:11;text:root.controller.status || "Cole uma lista, setlist ou músicas copiadas de um show.";textFormat:Text.PlainText;wrapMode:Text.WordWrap;color:"#d7eaf3"}
+            Label {id:notice;objectName:"importNotice";anchors.fill:parent;anchors.margins:11;
+                text:root.step===1&&root.quota.error ? root.quota.error.message :
+                    root.step===1&&root.sawQuota&&!root.controller.busy&&root.controller.status.indexOf("Busca pausada")===0
+                    ? "Você já pode tentar novamente." : root.controller.status || "Cole uma lista, setlist ou músicas copiadas de um show.";
+                Accessible.name:root.step===1&&root.quota.spoken ? root.quota.spoken : text
+                textFormat:Text.PlainText;wrapMode:Text.WordWrap;color:"#d7eaf3"}
         }
         ColumnLayout {visible:root.step===0;Layout.fillWidth:true;Layout.fillHeight:true
             ColumnLayout {objectName:"draftsPanel";visible:root.controller.drafts.length>0;Layout.fillWidth:true;spacing:6
@@ -99,7 +117,16 @@ Dialog {
                 ComboBox {objectName:"sectionFilter";Layout.preferredWidth:300;enabled:!root.controller.busy;model:root.sections.map(s=>s.label+" ("+root.sectionCount(s.key)+")");currentIndex:Math.max(0,root.sections.findIndex(s=>s.key===root.filter));onActivated:index=>{root.filter=root.sections[index].key;review.positionViewAtBeginning()}}
                 Button {objectName:"missingFilter";text:root.filter==="pending"?"Mostrar todas":"Só pendências ("+root.missingCount()+")";enabled:!root.controller.busy;onClicked:{root.filter=root.filter==="pending"?"all":"pending";review.positionViewAtBeginning()}}
                 BusyIndicator {running:root.controller.busy;visible:running;implicitWidth:30;implicitHeight:30}
-                Button {text:root.controller.busy?"Interromper busca":"Buscar / tentar pendentes";onClicked:root.controller.busy?root.controller.cancel():root.controller.search()}
+                Button {objectName:"searchPending";text:root.controller.busy?"Interromper busca":"Buscar pendentes";enabled:root.controller.busy||!root.quotaLocked;
+                    onClicked:if(root.controller.busy)root.controller.cancel();else if(searchMode.currentIndex===1)root.controller.refine();else root.controller.search()}
+            }
+            RowLayout {Layout.fillWidth:true
+                ComboBox {id:searchMode;model:["Busca rápida","Investigar pendências"];enabled:!root.controller.busy}
+                Label {property var metrics:root.controller.searchMetrics||({})
+                    Layout.fillWidth:true;wrapMode:Text.WordWrap;color:"#a8b0b7"
+                    text:(metrics.requests_attempted||0)+" consultas · "+(metrics.fast_checked||0)+" verificadas na busca rápida · "+
+                        (metrics.selected?((metrics.requests_attempted||0)/metrics.selected).toFixed(2):"—")+" por seleção · "+
+                        (metrics.pending?((metrics.requests_attempted||0)/metrics.pending).toFixed(2):"—")+" por pendência"}
             }
             RowLayout {Layout.fillWidth:true
                 Button {objectName:"addMoreSongs";text:"Adicionar mais músicas";enabled:!root.controller.busy;onClicked:{addText.text="";root.batchPreview={};addDialog.open()}}
@@ -132,7 +159,9 @@ Dialog {
                                 Label {objectName:"reviewReason";visible:text.length>0;text:root.reasonOf(modelData);textFormat:Text.PlainText;color:"#9fb3c2";font.pixelSize:12;Layout.fillWidth:true;elide:Text.ElideRight;ToolTip.text:text;ToolTip.visible:reasonHover.hovered;HoverHandler{id:reasonHover}}
                             }
                             Button {text:"Gravações";enabled:!root.controller.syncing&&modelData.candidates.length>0;onClicked:{versionDialog.row=sourceIndex;versionDialog.currentChoice=modelData.choice;versionDialog.candidates=modelData.candidates;versionDialog.requested=modelData.artist;versionDialog.open()}}
-                            Button {objectName:"reviewRetry";text:modelData.section==="notFound"||modelData.section==="wrongArtist"?"Buscar na discografia":"Tentar de novo";visible:modelData.section!=="replaced"&&(modelData.manual||modelData.section==="error"||modelData.section==="notFound"||modelData.section==="wrongArtist");enabled:!root.controller.busy;onClicked:root.controller.retry(sourceIndex)}
+                            Button {objectName:"reviewRetry";text:"Tentar de novo";visible:modelData.section!=="replaced"&&(modelData.manual||modelData.section==="error");enabled:!root.controller.busy&&!root.quotaLocked;onClicked:root.controller.retry(sourceIndex)}
+                            Button {text:"Buscar profundamente";visible:!modelData.selected&&!modelData.manual&&modelData.section!=="replaced";
+                                enabled:!root.controller.busy&&!root.quotaLocked;onClicked:{deepDialog.row=sourceIndex;deepDialog.artist=modelData.artist;deepDialog.open()}}
                             Button {objectName:"reviewIgnore";text:"Ignorar";visible:!modelData.ignored&&!modelData.manual&&modelData.section!=="replaced"&&modelData.section!=="error"&&modelData.section!=="notFound"&&modelData.section!=="wrongArtist";enabled:!root.controller.syncing;onClicked:root.controller.ignore(sourceIndex)}
                         }
                     }
@@ -180,6 +209,15 @@ Dialog {
             Button {objectName:"playlistContinue";text:root.step===0?"Interpretar e buscar":root.step===1?"Personalizar":importTarget.currentIndex>0?"Salvar adições no Tonalify":"Salvar no Tonalify";visible:root.step<3;enabled:!root.controller.busy&&(root.step!==1||root.controller.selectedCount>0)
                 onClicked:{if(root.step===0){if(root.controller.dirty&&root.controller.rows.length>0){root.exitAction="parse";exitDialog.open()}else root.startParse()}else if(root.step===1)root.step=2;else {root.controller.setTargetPlaylist(importTarget.currentIndex>0&&importTarget.currentIndex<=root.playlistTargets.length?root.playlistTargets[importTarget.currentIndex-1].id:"");if(root.controller.saveLocal(playlistName.text,description.text,deduplicate.checked)&&!root.controller.busy)root.step=3}}
             }
+        }
+    }
+    Dialog {id:deepDialog;parent:Overlay.overlay;anchors.centerIn:parent;modal:true;title:"Buscar profundamente"
+        property int row:-1;property string artist:""
+        contentItem:ColumnLayout {
+            Label {Layout.preferredWidth:480;wrapMode:Text.WordWrap;text:"Até 120 consultas novas por investigação. As páginas lidas podem atender outras referências do mesmo artista."}
+            Button {text:"Investigar esta faixa";onClicked:{root.controller.investigate(deepDialog.row,false);deepDialog.close()}}
+            Button {text:"Investigar todos os pendentes deste artista";enabled:!!deepDialog.artist;onClicked:{root.controller.investigate(deepDialog.row,true);deepDialog.close()}}
+            Button {text:"Cancelar";onClicked:deepDialog.close()}
         }
     }
     FileDialog {id:coverFile;title:"Capa da playlist";nameFilters:["Imagens (*.jpg *.jpeg *.png *.webp)"];onAccepted:root.controller.setCover(selectedFile)}

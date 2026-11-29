@@ -1,14 +1,20 @@
 #include "SpotifyApi.h"
 #include "AuthManager.h"
 #include "NetworkDeadline.h"
+#include "SpotifyRequestPolicy.h"
 
 #include <QJSEngine>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QSaveFile>
 #include <QLoggingCategory>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QRandomGenerator>
 #include <QTimer>
 #include <QUrlQuery>
 #include <utility>
@@ -42,9 +48,12 @@ QString queryValue(const QVariant &raw) {
 }
 } // namespace
 
+namespace policy = spotify_request;
+
 SpotifyApi::SpotifyApi(QNetworkAccessManager *nam, AuthManager *auth,
                        QObject *parent)
     : QObject(parent), m_nam(nam), m_auth(auth) {
+  m_policyClock.start();
   connect(m_auth, &AuthManager::tokenRefreshed, this,
           &SpotifyApi::flushWaiting);
   connect(m_auth, &AuthManager::authenticatedChanged, this,
@@ -71,6 +80,14 @@ QUrl SpotifyApi::buildUrl(const QString &path, const QVariantMap &query) const {
       q.addQueryItem(it.key(), QString::fromLatin1(
                                    QUrl::toPercentEncoding(queryValue(v))));
     }
+    url.setQuery(q.query(QUrl::FullyEncoded), QUrl::StrictMode);
+  }
+  if (url.path() == "/v1/search") {
+    QUrlQuery q(url);
+    bool valid = false;
+    const auto requested = q.queryItemValue("limit").toInt(&valid);
+    q.removeAllQueryItems("limit");
+    q.addQueryItem("limit", QString::number(valid ? qBound(1, requested, 10) : 10));
     url.setQuery(q.query(QUrl::FullyEncoded), QUrl::StrictMode);
   }
   return url;
@@ -146,6 +163,58 @@ void SpotifyApi::raw(const QByteArray &method,const QString &path,const QVariant
   enqueue(std::move(p));
 }
 
+void SpotifyApi::importLookup(const QString &path, const QVariantMap &query, Callback cb,
+                              std::function<bool()> current, std::function<void()> sent, bool manual) {
+  Pending p{"GET", buildUrl(path, query), {}, std::move(cb)};
+  p.retryServer = false;
+  p.mass = true;
+  p.manual = manual;
+  p.isCurrent = std::move(current);
+  p.sent = std::move(sent);
+  enqueue(std::move(p));
+}
+
+void SpotifyApi::setRequestPolicyFile(const QString &path) {
+  m_policyFile = path;
+  QFile file(path);
+  if (!file.open(QIODevice::ReadOnly) || file.size() > 32768) return;
+  const auto state = QJsonDocument::fromJson(file.readAll()).object();
+  if (state["version"].toInt() != 1) return;
+  const auto now = QDateTime::currentMSecsSinceEpoch();
+  const auto steady = m_policyClock.msecsSinceReference()+m_policyClock.elapsed();
+  for (const auto &value : state["limits"].toArray()) {
+    const auto item = value.toObject();
+    const auto family = item["family"].toString();
+    static const QRegularExpression familyPattern("^[A-Z]+ /v1/[A-Za-z_/:]+$");
+    if (m_limits.size() >= 64 || !familyPattern.match(family).hasMatch()) continue;
+    const Limit limit{policy::reason(item["reason"].toString()), family, item["retryAfter"].toInteger(-2),
+                     item["received"].toInteger(), item["deadline"].toInteger(), item["monotonic"].toInteger(-1)};
+    if (limit.received <= 0 || limit.deadline < limit.received || limit.retryAfter < -1 || limit.monotonic < 0) continue;
+    const auto duration = limit.retryAfter < 0 ? policy::unknownProbeMs : policy::millis(limit.retryAfter);
+    auto elapsed = qMax<qint64>(0, now - limit.received);
+    if (steady >= limit.monotonic) elapsed = qMin(elapsed, steady - limit.monotonic);
+    const auto remaining = duration == std::numeric_limits<qint64>::max() ? duration : qMax<qint64>(0, duration - elapsed);
+    if (remaining == 0 && limit.retryAfter >= 0) continue;
+    const auto key = limit.reason == "ENDPOINT_LIMIT" ? family : QStringLiteral("*");
+    m_limits.insert(key, limit);
+    m_cooldowns.insert(key, remaining >= std::numeric_limits<qint64>::max() / 1000000
+                                 ? QDeadlineTimer(QDeadlineTimer::Forever) : QDeadlineTimer(remaining, Qt::PreciseTimer));
+  }
+  expireCooldowns();
+}
+
+void SpotifyApi::saveRequestPolicy() const {
+  if (m_policyFile.isEmpty()) return;
+  QJsonArray values;
+  for (const auto &limit : m_limits)
+    values.append(QJsonObject{{"reason", limit.reason}, {"family", limit.family}, {"retryAfter", limit.retryAfter},
+                              {"received", limit.received}, {"deadline", limit.deadline}, {"monotonic",limit.monotonic}});
+  QSaveFile file(m_policyFile);
+  if (!QDir().mkpath(QFileInfo(file.fileName()).absolutePath()) || !file.open(QIODevice::WriteOnly)) return;
+  const auto data = QJsonDocument(QJsonObject{{"version", 1}, {"limits", values}}).toJson(QJsonDocument::Compact);
+  if (file.write(data) == data.size()) file.commit();
+}
+
 void SpotifyApi::enqueue(Pending p) {
   if(p.url.scheme()!="https"||p.url.host()!="api.spotify.com"||
      !p.url.userInfo().isEmpty()||p.url.port()!=-1||!p.url.path().startsWith("/v1/")) {
@@ -174,10 +243,23 @@ void SpotifyApi::flushWaiting(bool tokenOk) {
   }
 }
 
+void SpotifyApi::drainRequests() {
+  auto priority=[](const Pending &request){
+    if(request.url.path().startsWith("/v1/me/player"))return 0;
+    return request.verb=="GET"?2:1;
+  };
+  while (m_foregroundInFlight<4&&!m_foregroundQueue.isEmpty()) {
+    const auto next=std::min_element(m_foregroundQueue.begin(),m_foregroundQueue.end(),
+        [priority](const Pending &a,const Pending &b){return priority(a)<priority(b);});
+    auto request=std::move(*next);
+    m_foregroundQueue.erase(next);
+    enqueue(std::move(request));
+  }
+}
+
 QString SpotifyApi::cooldownKey(const Pending &p) const {
   auto parts = p.url.path().split('/');
-  // Share a service wait across IDs and pagination of the same endpoint,
-  // without inventing a global outage from one catalog endpoint's 429.
+  // Report only the endpoint family. Paths in telemetry never include IDs or query values.
   if (parts.size() > 3 && QStringList{"artists", "albums", "playlists", "tracks",
       "shows", "episodes", "audiobooks", "chapters", "users"}.contains(parts[2]))
     parts[3] = ":id";
@@ -191,9 +273,44 @@ QString SpotifyApi::cooldownKey(const Pending &p) const {
 
 void SpotifyApi::expireCooldowns() {
   for (auto it = m_cooldowns.begin(); it != m_cooldowns.end();)
-    if (it.value().hasExpired()) it = m_cooldowns.erase(it); else ++it;
+    if (it.value().hasExpired() && m_limits.value(it.key()).retryAfter >= 0) {
+      m_limits.remove(it.key()); it = m_cooldowns.erase(it);
+    } else ++it;
   const bool active = !m_cooldowns.isEmpty();
   if (active != m_rateLimited) { m_rateLimited = active; emit rateLimitedChanged(); }
+}
+
+QString SpotifyApi::blockedKey(const QString &family) const {
+  if (!m_cooldowns.contains("*")) return m_cooldowns.contains(family) ? family : QString();
+  if (m_cooldowns.contains(family) && !m_cooldowns[family].hasExpired() &&
+      (m_cooldowns["*"].hasExpired() || (!m_cooldowns["*"].isForever() &&
+       (m_cooldowns[family].isForever() || m_cooldowns[family].remainingTime() > m_cooldowns["*"].remainingTime()))))
+    return family;
+  return "*";
+}
+
+QJsonDocument SpotifyApi::blockReply(const QString &key, bool local) const {
+  const auto timer = m_cooldowns.value(key);
+  const auto limit = m_limits.value(key, {"UNKNOWN_429", key, 0, 0, 0, 0});
+  const qint64 remaining = limit.retryAfter < 0 ? -1 : timer.isForever() ? limit.retryAfter : policy::seconds(timer.remainingTime());
+  return QJsonDocument(QJsonObject{
+      {"retry_after", remaining}, {"retry_after_original", limit.retryAfter},
+      {"received_at", limit.received}, {"cooldown_until", limit.retryAfter < 0 ? 0 : limit.deadline},
+      {"rate_limit_source", local ? "local" : "spotify"}, {"endpoint_family", limit.family},
+      {"retry_allowed", limit.retryAfter < 0 && timer.hasExpired() && !m_massInFlight},
+      {"spoken", policy::message(limit.reason, remaining, true)},
+      {"error", QJsonObject{{"reason", limit.reason}, {"message", policy::message(limit.reason, remaining)}}}});
+}
+
+QVariantMap SpotifyApi::importBlock() {
+  expireCooldowns();
+  QString key;
+  for (const auto *family : {"GET /v1/search","GET /v1/artists/:id/albums","GET /v1/albums/:id/tracks"}) {
+    const auto next = blockedKey(family);
+    if (!next.isEmpty() && (key.isEmpty() || m_cooldowns[next].isForever() ||
+        (!m_cooldowns[key].isForever() && m_cooldowns[next].remainingTime() > m_cooldowns[key].remainingTime()))) key=next;
+  }
+  return key.isEmpty() ? QVariantMap{} : blockReply(key, true).object().toVariantMap();
 }
 
 void SpotifyApi::send(Pending p) {
@@ -217,22 +334,31 @@ void SpotifyApi::send(Pending p) {
       }
     }
   }
-  const auto limit = m_cooldowns.constFind(cooldownKey(p));
-  const qint64 remaining = limit == m_cooldowns.cend() ? 0 : limit.value().remainingTime();
-  if (remaining > 0) {
-    // A scheduled retry can wake a fraction before the deadline; wait out the
-    // remainder instead of turning that retry into a terminal local 429.
-    if ((p.verb != "GET" || p.attempts > 0) && remaining <= 30000 && p.attempts < 3) {
-      QTimer::singleShot(int(remaining), Qt::PreciseTimer, this,
-                        [this, p]() mutable { enqueue(std::move(p)); });
-      return;
-    }
-    const qint64 seconds = (remaining + 999) / 1000;
-    if (p.cb) p.cb(429, QJsonDocument(QJsonObject{
-        {"retry_after", seconds}, {"rate_limit_source", "local"}, {"error", QJsonObject{{"message",
-          QStringLiteral("O Spotify limitou as consultas. Aguarde %1 s para tentar novamente.").arg(seconds)}}}}));
+  const QString family = cooldownKey(p);
+  const QString blocked = blockedKey(family);
+  const bool probe = !blocked.isEmpty() && p.manual && !m_massInFlight &&
+      m_limits.value(blocked).retryAfter < 0 && m_cooldowns[blocked].hasExpired();
+  if (!blocked.isEmpty() && !probe) {
+    if (p.cb) p.cb(429, blockReply(blocked, true));
     return;
   }
+  if (!p.mass && m_foregroundInFlight >= 4) {
+    if (m_foregroundQueue.size() < 64) m_foregroundQueue.append(std::move(p));
+    else if (p.cb) p.cb(503, {});
+    return;
+  }
+  const auto now = m_policyClock.elapsed();
+  while (!m_starts.isEmpty() && now - m_starts.first() >= policy::windowMs) m_starts.removeFirst();
+  if (p.mass && (m_massInFlight || m_foregroundInFlight || m_starts.size() >= policy::massPerWindow)) {
+    const auto wait = m_massInFlight || m_foregroundInFlight ? 250 : policy::windowMs - (now - m_starts.first());
+    QTimer::singleShot(int(wait) + QRandomGenerator::global()->bounded(50, 250), Qt::PreciseTimer, this,
+                       [this, p]() mutable { enqueue(std::move(p)); });
+    return;
+  }
+  if (p.mass) m_massInFlight = true; else ++m_foregroundInFlight;
+  m_starts.append(now);
+  if (m_starts.size() > policy::massPerWindow) m_starts.removeFirst();
+  if (p.sent) p.sent();
   QNetworkRequest req(p.url);
   req.setRawHeader("Authorization",
                    "Bearer " + m_auth->accessToken().toLatin1());
@@ -251,11 +377,25 @@ void SpotifyApi::send(Pending p) {
 
   p.attempts++;
   const int catalogEpoch = m_catalogEpoch;
-  connect(reply, &QNetworkReply::finished, this, [this, reply, p, catalogEpoch]() mutable {
+  connect(reply, &QNetworkReply::finished, this, [this, reply, p, catalogEpoch, family, blocked, probe]() mutable {
     reply->deleteLater();
     const int status =
         reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QByteArray data = reply->readAll();
+    if (p.mass) m_massInFlight = false; else --m_foregroundInFlight;
+    if (!m_foregroundQueue.isEmpty()) QTimer::singleShot(0,this,&SpotifyApi::drainRequests);
+    if (probe && status != 429 && m_limits.contains(blocked) && m_limits[blocked].retryAfter < 0) {
+      if (status >= 200 && status < 300) { m_cooldowns.remove(blocked); m_limits.remove(blocked); }
+      else {
+        auto &limit = m_limits[blocked];
+        limit.received = QDateTime::currentMSecsSinceEpoch();
+        limit.deadline = policy::deadline(limit.received, policy::unknownProbeMs);
+        limit.monotonic = m_policyClock.msecsSinceReference()+m_policyClock.elapsed();
+        m_cooldowns.insert(blocked, QDeadlineTimer(policy::unknownProbeMs, Qt::PreciseTimer));
+      }
+      saveRequestPolicy();
+      expireCooldowns();
+    }
     const bool cancelled = p.notifyCancellation && p.isCurrent && !p.isCurrent();
     if (cancelled && status != 429) {
       if (p.cb)
@@ -269,28 +409,31 @@ void SpotifyApi::send(Pending p) {
       return;
     }
     if (status == 429) {
-      bool valid = false;
-      const qint64 header = reply->rawHeader("Retry-After").toLongLong(&valid);
-      // Spotify may ask for hours. Never truncate the wait to 60 seconds.
-      const qint64 retryAfter = valid && header > 0 ? header : 30;
-      const qint64 delay = retryAfter > std::numeric_limits<qint64>::max() / 1000
-          ? std::numeric_limits<qint64>::max() : retryAfter * 1000;
+      const auto received = QDateTime::currentMSecsSinceEpoch();
+      const auto retryAfter = policy::retryAfter(reply->rawHeader("Retry-After"), reply->rawHeader("Date"), received);
+      const auto delay = retryAfter < 0 ? policy::unknownProbeMs : policy::millis(retryAfter);
+      const auto wire = QJsonDocument::fromJson(data).object()["error"].toObject();
+      const auto reason = policy::reason(wire["reason"].toString());
       expireCooldowns();
-      const QString key = cooldownKey(p);
+      const QString key = reason == "ENDPOINT_LIMIT" && m_cooldowns.size() < 64 ? family : QStringLiteral("*");
       const auto previous = m_cooldowns.constFind(key);
-      if (previous == m_cooldowns.cend() || delay > previous.value().remainingTime())
-        m_cooldowns.insert(key, QDeadlineTimer(delay, Qt::PreciseTimer));
+      if (previous == m_cooldowns.cend() || (!previous.value().isForever() && delay >= previous.value().remainingTime())) {
+        m_cooldowns.insert(key, delay >= std::numeric_limits<qint64>::max() / 1000000
+                                ? QDeadlineTimer(QDeadlineTimer::Forever) : QDeadlineTimer(delay, Qt::PreciseTimer));
+        m_limits.insert(key, {reason, family, retryAfter, received, policy::deadline(received, delay),
+                              m_policyClock.msecsSinceReference()+m_policyClock.elapsed()});
+        saveRequestPolicy();
+      }
       if (!m_rateLimited) {
         m_rateLimited = true;
         emit rateLimitedChanged();
       }
       if (cancelled) { if (p.cb) p.cb(499, {}); return; }
-      if (retryAfter <= 30 && p.attempts < 3) {
-        QTimer::singleShot(int(retryAfter * 1000), Qt::PreciseTimer, this,
+      if (!p.mass && reason != "QUOTA_EXCEEDED" && retryAfter >= 0 && retryAfter <= 30 && p.attempts < 3) {
+        QTimer::singleShot(int(qMax<qint64>(1000, delay)) + QRandomGenerator::global()->bounded(100,350), Qt::PreciseTimer, this,
                          [this, p]() mutable { enqueue(std::move(p)); });
       } else if (p.cb) {
-        p.cb(429, QJsonDocument(QJsonObject{{"retry_after", retryAfter}, {"rate_limit_source", "spotify"},
-          {"error", QJsonObject{{"message", QStringLiteral("O Spotify limitou as consultas. Aguarde %1 s para tentar novamente.").arg(retryAfter)}}}}));
+        p.cb(429, blockReply(key, false));
       }
       return;
     }
@@ -302,16 +445,10 @@ void SpotifyApi::send(Pending p) {
 
     if (status == 401)
       emit unauthorized();
-    const QString target =
-        p.url.toString(QUrl::RemoveScheme | QUrl::RemoveAuthority);
     if (status >= 400 || status == 0) {
-      const QByteArray detail =
-          data.isEmpty() ? reply->errorString().toUtf8() : data.left(300);
-      qCWarning(lcApi, "%s %s -> %d %s", p.verb.constData(), qPrintable(target),
-                status, detail.constData());
+      qCWarning(lcApi, "%s -> %d", qPrintable(family), status);
     } else {
-      qCDebug(lcApi, "%s %s -> %d", p.verb.constData(), qPrintable(target),
-              status);
+      qCDebug(lcApi, "%s -> %d", qPrintable(family), status);
     }
 
     const auto doc = data.isEmpty() ? QJsonDocument() : QJsonDocument::fromJson(data);

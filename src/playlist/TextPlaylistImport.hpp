@@ -1,6 +1,8 @@
 #pragma once
 #include <QObject>
 #include <QHash>
+#include <QCache>
+#include <QDeadlineTimer>
 #include <QSet>
 #include <QTimer>
 #include <QVariantList>
@@ -36,10 +38,12 @@ class TextPlaylistImport : public QObject {
     Q_PROPERTY(QVariantList drafts READ drafts NOTIFY draftsChanged)
     Q_PROPERTY(QVariantList batches READ batches NOTIFY changed)
     Q_PROPERTY(QVariantMap pins READ pins NOTIFY changed)
+    Q_PROPERTY(QVariantMap searchMetrics READ searchMetrics NOTIFY changed)
 public:
     using Reply=std::function<void(int,const QJsonDocument &)>;
     using Request=std::function<void(const QByteArray &,const QString &,const QVariantMap &,
         const QByteArray &,const QByteArray &,Reply,std::function<bool()>)>;
+    using LookupRequest=std::function<void(const QString &,const QVariantMap &,Reply,std::function<bool()>,std::function<void()>,bool)>;
     static constexpr int kDraftSchema=1, kMaxDrafts=20, kStoredCandidates=8;
     TextPlaylistImport(MusicCompanion *,Request,QObject *parent=nullptr);
     ~TextPlaylistImport() override;
@@ -55,9 +59,14 @@ public:
     QVariantList drafts() const{return m_drafts;}QVariantList batches() const{return m_batches;}QVariantMap pins() const{return m_pins;}
     void setRequestSpacing(int ms){m_spacing=std::max(0,ms);}
     void setDraftFolder(const QString &folder){m_draftFolder=folder;refreshDrafts();}
+    void setLookupTransport(LookupRequest request,std::function<QVariantMap()> quota,std::function<int()> epoch);
+    QVariantMap searchMetrics() const;
     QString draftFolder() const;
     Q_INVOKABLE void parse(const QString &,int format=0,const QString &artist={});
-    Q_INVOKABLE void search();Q_INVOKABLE void cancel();
+    Q_INVOKABLE void search(bool manual=true);Q_INVOKABLE void cancel();
+    Q_INVOKABLE void refine();
+    Q_INVOKABLE void investigate(int row,bool artist);
+    Q_INVOKABLE QVariantMap quotaState();
     Q_INVOKABLE void retry(int row);
     Q_INVOKABLE void choose(int row,int candidate,bool selected=true);
     Q_INVOKABLE void ignore(int row);
@@ -89,7 +98,9 @@ signals:
     void changed();void spotifyChanged();void draftsChanged();
 private:
     void call(const QByteArray &,const QString &,const QVariantMap &,const QByteArray &,const QByteArray &,Reply);
-    void startSearch(const QSet<int> &only);void nextRow(int row);void step();void completeRow();void finishSearch(const QString &message={});
+    void startSearch(const QSet<int> &only,tonal::playlist::Pass pass=tonal::playlist::Pass::Fast,bool manual=false);
+    void nextRow(int row);void step();void completeRow();void finishSearch(const QString &message={});
+    void clearLookupCache();
     void handleReply(int id,tonal::playlist::Request::Kind kind,const tonal::playlist::AlbumHit &owner,int status,const QJsonDocument &doc);
     void applyDecision(int row);int rowOf(int requestId) const;void markDuplicate(int row);
     void touch();void autosave();QJsonObject draftJson() const;bool restore(const QJsonObject &);bool writeAtomically(const QString &path,const QByteArray &);
@@ -99,9 +110,22 @@ private:
     MusicCompanion *m_music;Request m_request;QVariantList m_rows,m_upload,m_drafts,m_batches;QVariantMap m_pins;
     QString m_status,m_detected,m_cover,m_saved,m_cloudId,m_targetId,m_stopReason,m_draftId,m_draftName,m_draftFolder,m_createdAt,m_defaultArtist;
     int m_generation=0,m_cursor=0,m_verifiedPages=0,m_nextId=0,m_nextBatch=0,m_lookupId=-1,m_spacing=350,m_format=0;
-    bool m_busy=false,m_syncing=false,m_dirty=false;QSet<int> m_only;
+    bool m_busy=false,m_syncing=false,m_dirty=false;
+    QList<int> m_searchOrder;
+    int m_searchCursor=0;
     std::unique_ptr<tonal::playlist::Lookup> m_lookup;QVariantList m_pool;
-    QHash<QString,std::vector<tonal::playlist::ArtistHit>> m_artistCache;   // per import: same artist on many lines
-    QHash<QString,QPair<int,QJsonDocument>> m_responses;                     // per import: discography read once per artist
+    struct ArtistPage { std::vector<tonal::playlist::ArtistHit> artists; QDeadlineTimer expires; };
+    struct CachedPage { QJsonDocument doc; QDeadlineTimer expires; };
+    QHash<QString,ArtistPage> m_artistCache;
+    tonal::playlist::AlbumTitleIndex m_albumTitles;
+    QCache<QString,CachedPage> m_responses{8192};
+    LookupRequest m_lookupRequest;
+    std::function<QVariantMap()> m_quota;
+    std::function<int()> m_epoch;
+    tonal::playlist::Pass m_pass=tonal::playlist::Pass::Fast;
+    QHash<QString,int> m_artistCalls;
+    QVariantMap m_searchMetrics,m_searchFamilies;
+    int m_cacheEpoch=0,m_batchCalls=0;
+    bool m_manualProbe=false;
     QTimer m_autosave;
 };

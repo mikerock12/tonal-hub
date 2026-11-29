@@ -3,6 +3,7 @@
 #include "Player.h"
 #include "DesktopUpdate.h"
 #include "SpotifyApi.h"
+#include "SpotifyRequestPolicy.h"
 #include "playback/ListeningMix.hpp"
 #include "playlist/TextPlaylistImport.hpp"
 #include <QElapsedTimer>
@@ -205,6 +206,8 @@ public:
       report["skipped"] = "Saved session could not be refreshed"; return report;
     }
     SpotifyApi api(&network, &auth);
+    const bool quotaSmoke=QCoreApplication::arguments().contains("--quota-smoke");
+    if(quotaSmoke)api.setRequestPolicyFile(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/spotify-request-policy.json");
     QTemporaryDir storage;
     MusicCompanion music(nullptr, storage.path());
     int requests = 0, refused = 0;
@@ -214,9 +217,7 @@ public:
     TextPlaylistImport importer(&music, [&](const QByteArray &method, const QString &path, const QVariantMap &query, const QByteArray &body,
                                             const QByteArray &mime, TextPlaylistImport::Reply cb, std::function<bool()> current) {
       if (method != "GET") { ++refused; cb(400, {}); return; }
-      ++requests;
       const QString family = path.startsWith("/search") ? "search:" + query.value("type").toString() : path.startsWith("/artists/") ? "artist_albums" : "album_tracks";
-      families[family] = families.value(family) + 1;
       QString reference;
       if (self) for (const auto &v : self->rows()) if (v.toMap()["lookup"].toString() == "searching") { reference = v.toMap()["artist"].toString() + " - " + v.toMap()["title"].toString(); break; }
       QJsonObject entry{{"reference", reference}, {"family", family}, {"path", path.startsWith("/search") ? QString("/search") : path.section('/', 0, 1) + "/:id/" + path.section('/', 3)},
@@ -224,7 +225,7 @@ public:
         {"limit", query.value("limit").toInt()}, {"market", query.value("market").toString()}};
       const int index = int(trace.size());
       trace.append(entry);
-      api.raw(method, path, query, body, mime, [&, index, cb, family](int status, const QJsonDocument &doc) {
+      const auto finish=[&, index, cb, family](int status, const QJsonDocument &doc) {
         auto e = trace[index].toObject();
         e["http"] = status;
         const auto o = doc.object();
@@ -232,9 +233,16 @@ public:
         e["items"] = int(items["items"].toArray().size());
         e["total"] = items["total"];
         e["next"] = !items["next"].toString().isEmpty();
+        if(status==429){e["reason"]=o["error"].toObject()["reason"];e["retry_after_s"]=o["retry_after_original"];e["source"]=o["rate_limit_source"];}
         trace[index] = e;
         cb(status, doc);
-      }, std::move(current));
+      };
+      if(quotaSmoke)
+        api.importLookup(path,query,finish,std::move(current),[&,family]{++requests;++families[family];},false);
+      else {
+        ++requests;++families[family];
+        api.raw(method,path,query,body,mime,finish,std::move(current));
+      }
     });
     self = &importer;
     // The 15 references of the user's prints (TONALIFY spec section 11), or --text-file <UTF-8 list>.
@@ -248,11 +256,12 @@ public:
       QFile file(QCoreApplication::arguments()[textArg + 1]);
       if (file.open(QIODevice::ReadOnly)) text = QString::fromUtf8(file.readAll());
     }
+    if(quotaSmoke)text=QStringLiteral("Nirvana - About a Girl\nNirvana - Come as You Are\nVeruca Salt - Seether");
     QElapsedTimer timer;
     timer.start();
     importer.parse(text);
-    importer.search();
-    const bool finished = spin([&] { return !importer.busy(); }, 900000);
+    importer.search(false);
+    const bool finished = spin([&] { return !importer.busy(); }, quotaSmoke?45000:900000);
     QJsonArray rows;
     for (const auto &value : importer.rows()) {
       const auto row = value.toMap();
@@ -284,6 +293,10 @@ public:
     report["status"] = importer.status();
     report["rows"] = rows;
     report["trace"] = trace;
+    if(quotaSmoke){
+      report["passed"]=finished&&refused==0&&requests<=6;
+      return report;
+    }
     // Why the prints showed only homonyms for some Free Energy songs: compare the discography with and without
     // the account market (a user token applies the account country either way, per the Web API reference).
     QJsonObject probe;
@@ -1001,7 +1014,7 @@ public:
     api.get(path, albums, done); require(spin([&]{return status == 200;}), "discography response missing");
     status = -1; api.get(path, albums, done);
     require(status == 200 && network.sent.size() == 1, "discography revisit did not use cache");
-    network.respond = [](const auto &, const auto &) { return Response{429, "{}", false, 0, "7200"}; };
+    network.respond = [](const auto &, const auto &) { return Response{429, R"({"error":{"reason":"ENDPOINT_LIMIT"}})", false, 0, "7200"}; };
     status = -1; api.get(path, {{"include_groups", "single"}}, done);
     require(spin([&]{return status == 429;}), "long rate limit callback stuck");
     require(result.object()["retry_after"].toInteger() == 7200 && api.m_cooldowns.cbegin().value().remainingTime() > 7190000,
@@ -1019,6 +1032,7 @@ public:
     status = -1; api.get(path, albums, done);
     require(status == 200 && network.sent.size() == sentAfterOthers && api.isRateLimited(), "cached album lost during cooldown");
     api.m_cooldowns.clear();
+    api.m_limits.clear();
     api.m_catalogPages.first().expires = QDeadlineTimer(0);
     int attempts = 0;
     network.respond = [&](const auto &, const auto &) { return ++attempts == 1 ? Response{429, "{}"} : Response{200, R"({"items":[]})"}; };
@@ -1031,6 +1045,58 @@ public:
     require(!api.isRateLimited(), "cooldown remained active after expiration");
     emit auth.authenticatedChanged();
     require(api.m_catalogPages.isEmpty(), "discography cache survived account change");
+    QTemporaryDir quotaFiles;
+    const auto policyFile=quotaFiles.filePath("policy.json");
+    api.setRequestPolicyFile(policyFile);
+    network.respond=[](const auto &,const auto &){return Response{429,R"({"error":{"reason":"QUOTA_EXCEEDED"}})",false,0,"63367"};};
+    status=-1;api.importLookup("/search",{},done,{}, {},false);
+    require(spin([&]{return status==429;}),"quota response absent");
+    const auto block=result.object();
+    require(block["retry_after_original"].toInteger()==63367&&block["error"].toObject()["reason"]=="QUOTA_EXCEEDED"&&
+        block["error"].toObject()["message"].toString().contains("17 h 36 min 07 s")&&
+        block["spoken"].toString().contains("17 horas, 36 minutos e 7 segundos"),"typed quota and visual/spoken duration lost");
+    SpotifyApi restarted(&network,&auth);
+    restarted.setRequestPolicyFile(policyFile);
+    const int before=network.sent.size();
+    status=-1;restarted.get("/playlists/other/items",{},done);
+    require(status==429&&network.sent.size()==before&&result.object()["rate_limit_source"]=="local","restart sent a call during quota");
+    require(restarted.importBlock()["retry_after"].toLongLong()>63360,"restart lost long wait");
+    QFile savedPolicy(policyFile);require(savedPolicy.open(QIODevice::ReadOnly),"policy file missing");
+    auto persisted=QJsonDocument::fromJson(savedPolicy.readAll()).object();savedPolicy.close();
+    auto entries=persisted["limits"].toArray();
+    for(qsizetype i=0;i<entries.size();++i){
+      auto item=entries[i].toObject();
+      if(item["reason"]!="QUOTA_EXCEEDED")continue;
+      for(const auto *key:{"received","deadline"})item[key]=item[key].toInteger()-3600000;
+      item["monotonic"]=std::numeric_limits<qint64>::max()-1; // reboot: previous uptime exceeds the current uptime
+      entries[i]=item;
+    }
+    persisted["limits"]=entries;
+    require(savedPolicy.open(QIODevice::WriteOnly|QIODevice::Truncate),"test policy is unwritable");
+    savedPolicy.write(QJsonDocument(persisted).toJson());savedPolicy.close();
+    SpotifyApi oneHourLater(&network,&auth);oneHourLater.setRequestPolicyFile(policyFile);
+    const auto remaining=oneHourLater.importBlock()["retry_after"].toLongLong();
+    require(remaining>=59766&&remaining<=59767,"wait was not recalculated on restart");
+    require(spotify_request::retryAfter("Wed, 21 Oct 2015 07:28:10 GMT","Wed, 21 Oct 2015 07:28:00 GMT",0)==10,"HTTP date parser ignored service clock");
+    require(spotify_request::retryAfter("999999999999999999999999999999",{},0)==std::numeric_limits<qint64>::max(),"Retry-After overflow reduced wait");
+    require(spotify_request::retryAfter("-1",{},0)==-1&&spotify_request::retryAfter({}, {},0)==-1,"invalid Retry-After invented a deadline");
+    QFile durations(":/spotify-test/retry-durations.tsv");require(durations.open(QIODevice::ReadOnly),"duration fixtures missing");
+    while(!durations.atEnd()){
+      const auto parts=durations.readLine().trimmed().split('\t');
+      require(parts.size()==2&&spotify_request::duration(parts[0].toLongLong())==QString::fromUtf8(parts[1]),"duration fixture mismatch");
+    }
+    SpotifyApi unknown(&network,&auth);
+    network.respond=[](const auto &,const auto &){return Response{429,"{}",false,0,""};};
+    status=-1;unknown.importLookup("/search",{},done,{}, {},false);
+    require(spin([&]{return status==429;})&&result.object()["error"].toObject()["reason"]=="UNKNOWN_429"&&
+        result.object()["retry_after"].toInteger()==-1,"missing reason or wait was invented");
+    const int blockedRequests=network.sent.size();
+    unknown.m_cooldowns["*"]=QDeadlineTimer(0);
+    status=-1;unknown.importLookup("/search",{},done,{}, {},false);
+    require(status==429&&network.sent.size()==blockedRequests&&unknown.importBlock()["retry_allowed"].toBool(),"unknown wait tried automatically");
+    network.respond=[](const auto &,const auto &){return Response{200,R"({"tracks":{"items":[]}})"};};
+    status=-1;unknown.importLookup("/search",{},done,{}, {},true);
+    require(spin([&]{return status==200;})&&network.sent.size()==blockedRequests+1&&unknown.importBlock().isEmpty(),"explicit probe did not clear unknown wait");
     std::cout << "PASS catalog cache, full Retry-After, independent endpoint waits, short recovery and account clear\n";
   }
   static void networkAndResume() {
