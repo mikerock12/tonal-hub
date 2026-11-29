@@ -9,7 +9,7 @@ final class MusicInsights {
     private static void put(JSONObject o,String k,Object v){MusicStore.put(o,k,v);}
     static long cutoff(int days){if(days<=0)return 0;Calendar c=Calendar.getInstance();c.set(Calendar.HOUR_OF_DAY,0);c.set(Calendar.MINUTE,0);c.set(Calendar.SECOND,0);c.set(Calendar.MILLISECOND,0);c.add(Calendar.DAY_OF_YEAR,1-Math.max(1,Math.min(365000,days)));return c.getTimeInMillis();}
     static JSONObject report(MusicStore store,int days,String dimension){return report(store,days,dimension,30);}
-    static JSONObject report(MusicStore store,int days,String dimension,int limit){return report(store,days,dimension,limit,store.data);}
+    static JSONObject report(MusicStore store,int days,String dimension,int limit){return report(store,days,dimension,limit,store.recentState());}
     static JSONObject report(MusicStore store,int days,String dimension,int limit,JSONObject data){
         long cutoff=cutoff(days),now=System.currentTimeMillis(),ms=0;int plays=0;
         JSONObject all=MusicStore.object(data,"tracks");TreeMap<String,JSONObject> groups=new TreeMap<>();
@@ -45,13 +45,13 @@ final class MusicInsights {
     // Build one index per journal revision, never scan the journal once per list row.
     private static MusicStore indexed;private static int revision=-1;private static final Map<String,JSONObject> index=new HashMap<>();
     static JSONObject summary(MusicStore store,String kind,String value){
-        if(indexed!=store||revision!=store.revision){indexed=store;revision=store.revision;index.clear();JSONObject tracks=MusicStore.object(store.data,"tracks");
+        if(indexed!=store||revision!=store.revision){indexed=store;revision=store.revision;index.clear();JSONObject tracks=MusicStore.object(store.recentState(),"tracks");
             for(Object v:MusicStore.values(MusicStore.array(store.data,"events"))){JSONObject e=(JSONObject)v,t=tracks.optJSONObject(e.optString("key"));if(t==null)continue;
                 for(String dimension:new String[]{"track","artist","album"}){String id=dimension.equals("track")?MusicStore.key(t):dimension.equals("artist")?t.optString("artist"):t.optString("artist")+"|"+t.optString("album");if(id.isEmpty())continue;String k=dimension+"|"+id;JSONObject r=index.get(k);if(r==null){r=new JSONObject();index.put(k,r);}put(r,"ms",r.optLong("ms")+Math.max(0,Math.min(86400000,e.optLong("ms"))));put(r,"plays",r.optInt("plays")+(e.optBoolean("play")?1:0));JSONObject ids=MusicStore.object(r,"ids");put(ids,MusicStore.key(t),true);put(r,"ids",ids);put(r,"tracks",ids.length());}
             }
         }return index.getOrDefault(kind+"|"+value,new JSONObject());
     }
-    static JSONObject details(MusicStore store,int days){return details(store,days,store.data);}
+    static JSONObject details(MusicStore store,int days){return details(store,days,store.recentState());}
     static JSONObject details(MusicStore store,int days,JSONObject data){
         JSONObject r=report(store,days,"artists",30,data);put(r,"artists",r.opt("rows"));put(r,"albums",report(store,days,"albums",30,data).opt("rows"));put(r,"genres",report(store,days,"genres",30,data).opt("rows"));
         long cutoff=cutoff(days),now=System.currentTimeMillis(),ms=0;Map<String,Long> sums=new TreeMap<>();Set<String> coverage=new HashSet<>();JSONObject tracks=MusicStore.object(data,"tracks");

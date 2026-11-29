@@ -10,7 +10,9 @@ final class LocalStories {
     private final File modelDir,root;
     private Runnable observer;
     private int period=7;
-    private String status="Resumo de gêneros e clima por regras locais, sem modelo.",summary="",sources="";
+    private static final String IDLE="Resumo de gêneros e clima por regras locais, sem modelo.";
+    private String status=IDLE,summary="",sources="";
+    private boolean busy;
     private JSONArray items=new JSONArray();
 
     LocalStories(Context context,String module){
@@ -24,19 +26,28 @@ final class LocalStories {
         File[] old=new File(root,"summaries").listFiles((dir,name)->name.endsWith(".json"));if(old!=null)for(File file:old)file.delete();
     }
     void setPlaying(boolean value){}
-    void selectPeriod(int days){if(period!=days){period=days;summary=sources="";items=new JSONArray();notifyChanged();}}
-    void resetSummary(){summary=sources="";items=new JSONArray();removeLegacyFiles();notifyChanged();}
+    void selectPeriod(int days){
+        if(period==days)return;
+        period=days;
+        clear();busy=false;status=IDLE;notifyChanged();
+    }
+    private void clear(){summary=sources="";items=new JSONArray();}
+    void begin(int days){
+        period=days;clear();busy=true;status="Consultando as escutas do período…";notifyChanged();
+    }
+    void fail(String message){busy=false;status=message;notifyChanged();}
+    void resetSummary(){clear();busy=false;status=IDLE;notifyChanged();}
     void observe(Runnable update){observer=update;}
     void detach(){observer=null;}
     private void notifyChanged(){if(observer!=null)observer.run();}
-    JSONObject state(){JSONObject o=new JSONObject();MusicStore.put(o,"playbackPrioritized",false);MusicStore.put(o,"ready",true);MusicStore.put(o,"busy",false);MusicStore.put(o,"downloading",false);MusicStore.put(o,"status",status);MusicStore.put(o,"summary",summary);MusicStore.put(o,"sources",sources);MusicStore.put(o,"items",items);MusicStore.put(o,"partial",false);MusicStore.put(o,"progress",0);MusicStore.put(o,"legacyBytes",0);MusicStore.put(o,"modelBytes",0);MusicStore.put(o,"cacheBytes",0);MusicStore.put(o,"engine","Regras locais • sem modelo");return o;}
+    JSONObject state(){JSONObject o=new JSONObject();MusicStore.put(o,"playbackPrioritized",false);MusicStore.put(o,"ready",true);MusicStore.put(o,"busy",busy);MusicStore.put(o,"downloading",false);MusicStore.put(o,"status",status);MusicStore.put(o,"summary",summary);MusicStore.put(o,"sources",sources);MusicStore.put(o,"items",items);MusicStore.put(o,"partial",false);MusicStore.put(o,"progress",0);MusicStore.put(o,"legacyBytes",0);MusicStore.put(o,"modelBytes",0);MusicStore.put(o,"cacheBytes",0);MusicStore.put(o,"engine","Regras locais • sem modelo");return o;}
     void capture(JSONObject track,String lyrics){}
-    void cancel(){status="Resumo local por regras; nenhuma inferência em andamento.";notifyChanged();}
+    void cancel(){if(busy){busy=false;status=IDLE;notifyChanged();}}
     void download(){status="Nenhum modelo ou download é necessário.";notifyChanged();}
     void removeModel(){removeLegacyFiles();status="Os pesos antigos foram removidos. Este resumo não usa modelo.";notifyChanged();}
 
     void analyze(JSONArray tracks,int days){
-        period=days;summary=sources="";items=new JSONArray();
+        period=days;clear();busy=false;
         if(tracks.length()==0){status="Não há músicas ouvidas neste período.";notifyChanged();return;}
         LinkedHashMap<String,Integer> genres=new LinkedHashMap<>(),moods=new LinkedHashMap<>();
         String[] moodNames={"intenso","contemplativo","afetivo","festivo"};

@@ -409,8 +409,50 @@ final class TextPlaylistWizard {
         LinearLayout choices=ui.row();ui.weight(choices,action("Escolher capa…",()->{collectDetails();pendingCover=new WeakReference<>(this);Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);activity.startActivityForResult(i,COVER_REQUEST);}));ui.weight(choices,action("Remover capa",()->{collectDetails();cover="";render();}));content.addView(choices);deduplicateInput=new CheckBox(activity);deduplicateInput.setText("Remover músicas repetidas");deduplicateInput.setTextColor(Ui.TEXT);deduplicateInput.setChecked(deduplicate);content.addView(deduplicateInput);content.addView(ui.text("A playlist é salva neste aparelho primeiro. Você escolhe depois se deseja copiá-la para sua conta Spotify.",14,Ui.MUTED));scroll(content);
     }
     private void collectDetails(){if(step==2&&nameInput!=null){name=nameInput.getText().toString().trim();description=descriptionInput.getText().toString();deduplicate=deduplicateInput.isChecked();int target=destinationInput==null?0:destinationInput.getSelectedItemPosition();targetId=target>0&&target-1<targets.size()?targets.get(target-1).optString("id"):"";}}
-    private void saveLocal(){collectDetails();JSONArray selected=new JSONArray();HashSet<String> seen=new HashSet<>();JSONArray audit=new JSONArray();for(Row r:rows)if(r.replacedBy==0&&r.selected&&r.choice>=0){JSONObject t=r.candidates.optJSONObject(r.choice);if(t!=null&&(!deduplicate||seen.add(t.optString("uri")))){selected.put(t);JSONObject entry=new JSONObject();MusicStore.put(entry,"requested",(r.artist+" - "+r.title));MusicStore.put(entry,"uri",t.optString("uri"));MusicStore.put(entry,"match",t.optString("match"));MusicStore.put(entry,"reason",(r.manual?"Escolha manual: ":"")+t.optString("reason")+(r.replacementOf>0?" (substitui a referência "+r.replacementOf+")":""));MusicStore.put(entry,"manual",r.manual);audit.put(entry);}}try{saved=store.importPlaylist(name,description,cover,selected,audit);if(!targetId.isEmpty())patch("spotifyId",targetId,"appendMode",true,"appendBase",new JSONArray(),"appendBaseReady",false,"syncedCount",0,"cloudComplete",false,"cloudUncertain",false,"coverSynced",true);step=3;busy=true;state("Confirmando gravação local…");render();int serial=generation;store.persist(ok->{if(closed||generation!=serial)return;if(ok&&!draftId.isEmpty()){new File(draftDir(),draftId+".json").delete();new File(draftDir(),draftId+".autosave.json").delete();main.removeCallbacks(autosaveTask);dirty=false;}
-                finish(ok?"Playlist salva no Tonalify. Rascunho concluído. Deseja salvar também na conta Spotify?":"A gravação local falhou; o rascunho continua disponível. Confira o espaço em disco e exporte backup antes de enviar.");});}catch(Exception e){state(e.getMessage());}}
+    private void saveLocal(){
+        collectDetails();
+        autosave();
+        JSONArray selected=new JSONArray(),audit=new JSONArray();
+        HashSet<String> seen=new HashSet<>();
+        for(Row row:rows){
+            if(row.replacedBy!=0||!row.selected||row.choice<0)continue;
+            JSONObject track=row.candidates.optJSONObject(row.choice);
+            if(track==null||(deduplicate&&!seen.add(track.optString("uri"))))continue;
+            selected.put(track);
+            JSONObject entry=new JSONObject();
+            MusicStore.put(entry,"requested",row.artist+" - "+row.title);
+            MusicStore.put(entry,"uri",track.optString("uri"));
+            MusicStore.put(entry,"match",track.optString("match"));
+            MusicStore.put(entry,"reason",(row.manual?"Escolha manual: ":"")+track.optString("reason")+
+                    (row.replacementOf>0?" (substitui a referência "+row.replacementOf+")":""));
+            MusicStore.put(entry,"manual",row.manual);
+            audit.put(entry);
+        }
+        try{
+            boolean existing=!draftId.isEmpty()&&store.playlist(draftId).length()>0;
+            saved=store.importPlaylist(name,description,cover,selected,audit,draftId,targetId);
+            busy=true;
+            state("Confirmando gravação local…");render();
+            int serial=generation;
+            String id=saved,completedDraft=draftId;
+            store.persist(ok->{
+                if(!ok&&!existing)store.delete(id);
+                if(ok&&!completedDraft.isEmpty()){
+                    new File(draftDir(),completedDraft+".json").delete();
+                    new File(draftDir(),completedDraft+".autosave.json").delete();
+                }
+                if(closed||generation!=serial)return;
+                if(ok){
+                    step=3;
+                    main.removeCallbacks(autosaveTask);dirty=false;
+                    finish("Playlist salva no Tonalify. Deseja salvar também na conta Spotify?");
+                }else{
+                    saved="";
+                    finish(store.lastStorageError+". O rascunho continua disponível para tentar novamente.");
+                }
+            });
+        }catch(Exception error){state(error.getMessage());}
+    }
     private JSONObject saved(){return store.playlist(saved);}
     private void patch(Object... values){JSONObject p=new JSONObject();for(int i=0;i<values.length;i+=2)MusicStore.put(p,String.valueOf(values[i]),values[i+1]);store.patchPlaylist(saved,p);}
     private void complete(){JSONObject p=saved();LinearLayout content=ui.column();content.addView(ui.title(p.optString("name"),25));content.addView(ui.text(p.optString("description"),15,Ui.MUTED));content.addView(ui.text(MusicStore.array(p,"tracks").length()+" músicas • salvas neste aparelho",15,Ui.BLUE));content.addView(action("Ouvir / abrir playlist local",()->{dialog.dismiss();MusicPanel.showPlaylist(activity,api,saved);}));ui.space(content,20);content.addView(ui.title(p.optBoolean("appendMode")?"Adicionar à playlist Spotify existente":"Salvar também no Spotify?",22));visibilityInput=spinner(new String[]{"Privada","Pública"},p.optBoolean("spotifyPublic")?1:0);visibilityInput.setEnabled(!busy&&p.optString("spotifyId").isEmpty());visibilityInput.setVisibility(p.optBoolean("appendMode")?View.GONE:View.VISIBLE);content.addView(visibilityInput);content.addView(action(p.optBoolean("appendMode")?"Adicionar músicas à playlist":p.optString("spotifyId").isEmpty()?"Salvar também no Spotify":"Concluir / conferir envio",()->sync(visibilityInput.getSelectedItemPosition()==1)));

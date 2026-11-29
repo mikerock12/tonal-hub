@@ -1,4 +1,5 @@
 #pragma once
+#include <QCache>
 #include <QDate>
 #include <QObject>
 #include "LocalStories.h"
@@ -10,6 +11,7 @@
 #include <QVariantList>
 #include <QSet>
 #include <QJsonDocument>
+#include <atomic>
 #include <functional>
 #include <memory>
 
@@ -22,6 +24,8 @@ class MusicCompanion : public QObject {
   Q_PROPERTY(QVariantList homeAlbums READ homeAlbums NOTIFY homeAlbumsChanged)
   Q_PROPERTY(bool homeHistoryError READ homeHistoryError NOTIFY homeAlbumsChanged)
   Q_PROPERTY(QVariantMap storageInfo READ storageInfo NOTIFY changed)
+  Q_PROPERTY(bool backupBusy READ backupBusy NOTIFY backupChanged)
+  Q_PROPERTY(qint64 backupBytes READ backupBytes NOTIFY backupChanged)
   Q_PROPERTY(QVariantMap current READ current NOTIFY currentChanged)
   Q_PROPERTY(QVariantMap artistNotes READ artistNotes NOTIFY artistNotesChanged)
   Q_PROPERTY(QVariantList favorites READ favorites NOTIFY changed)
@@ -57,6 +61,10 @@ public:
   bool historyEnabled() const{return m_data.value("history").toBool(true);}
   void setHistoryEnabled(bool);
   void rememberTracks(const QVariantList&);
+  QJsonObject storedTrack(const QString &id) const;
+  Q_INVOKABLE void requestLibraryPage(const QString &after, const QString &search, const QString &playlist, bool favorites, bool shake, int seed);
+  Q_INVOKABLE void requestLibraryQueue(const QString &playlist,int position,bool shake,int seed);
+  Q_INVOKABLE void cancelLibraryPage(){++(*m_libraryRequest);++m_libraryQueueRequest;}
   QString background() const{return m_data.value("background").toString("Aurora");}
   void setBackground(const QString &);
   QString photo() const{return m_data.value("photo").toString();}
@@ -87,12 +95,13 @@ public:
   void setFavorite(const QVariantMap &,bool);
   Q_INVOKABLE QString createPlaylist(const QString &);
   QString importPlaylist(const QString &name,const QString &description,const QString &cover,
-                         const QVariantList &tracks,const QVariantList &audit={});
+                         const QVariantList &tracks,const QVariantList &audit={},const QString &draftId={},const QString &targetId={});
   static QJsonArray safeImportAudit(const QJsonArray &);
   QString storageFolder() const;   // folder of the personal library (drafts live beside it)
   Q_INVOKABLE QVariantMap playlistDetails(const QString &id) const;
   void updatePlaylistDetails(const QString &id,const QVariantMap &patch);
   void persist(std::function<void(bool)> done);
+  QString storageError() const{return m_storageError;}
   Q_INVOKABLE void renamePlaylist(const QString &,const QString &);
   Q_INVOKABLE void deletePlaylist(const QString &);
   Q_INVOKABLE void addToPlaylist(const QString &,const QVariantMap &);
@@ -101,8 +110,8 @@ public:
   Q_INVOKABLE void play(const QVariantList &tracks,int index=0){emit queueRequested(tracks,index);}
   LocalStories* stories()const{return m_stories;}
   Q_INVOKABLE void analyzeStories(int days);
-  Q_INVOKABLE void selectStoryPeriod(int days){m_stories->selectPeriod(days);}
-  Q_INVOKABLE void cancelStories(){m_storyRequested=false;m_stories->cancel();}
+  Q_INVOKABLE void selectStoryPeriod(int days);
+  Q_INVOKABLE void cancelStories(){++m_storyRequest;m_stories->cancel();}
   bool statisticsBusy()const{return m_statisticsRunning;}
   QVariantMap statisticsReport() const{return m_statisticsReport;}
   QVariantList homeAlbums() const{return m_homeAlbums;}
@@ -121,6 +130,9 @@ public:
   Q_INVOKABLE void importLyrics(const QString &,bool translation=false);
   Q_INVOKABLE bool useDisplayedLyrics(const QString &trackUri,const QVariantList &lines);
   Q_INVOKABLE void seek(int ms){emit seekRequested(ms);}
+  bool backupBusy() const{return bool(m_backup);}
+  qint64 backupBytes() const{return m_backup?m_backup->bytes.load():0;}
+  Q_INVOKABLE void cancelBackup(){if(m_backup)m_backup->canceled=true;}
   Q_INVOKABLE bool exportFullBackup(const QUrl &);
   Q_INVOKABLE bool exportBackup(const QUrl &);
   Q_INVOKABLE bool restoreFullBackup(const QUrl &);
@@ -131,6 +143,10 @@ public:
   static QVariantMap tone(const QString &,const QString &genre);
 signals:
   void homeAlbumsChanged();
+  void backupChanged();
+  void libraryChanged();
+  void libraryPageReady(const QVariantList &rows, const QString &next, qint64 total);
+  void libraryQueueReady(const QVariantList &rows);
   void statisticsChanged();
   void metadataRequested(const QVariantMap &track);
   void artistNotesChanged();
@@ -141,17 +157,37 @@ signals:
   void spotifyFavoriteRequested(const QVariantMap &,bool);
 private:
   friend class CompanionTests;
+  struct BackupOperation {
+    std::atomic_bool canceled=false;
+    std::atomic<qint64> bytes=0;
+  };
+  std::shared_ptr<BackupOperation> m_backup;
+  QTimer m_backupTimer;
   bool m_restoring=false;
+  QString m_storageError;
   QVariantList m_homeAlbums;bool m_homeRunning=false,m_homeHistoryError=false;
   static QJsonObject validateBackup(const QJsonObject &,const QString &,QString &);
   void applyRestored(const QJsonObject &);
   static QVariantMap statisticsFor(const QJsonObject &,int,const QString &);
   static QVariantMap insightsFor(const QJsonObject &,int);
-  LocalStories *m_stories=nullptr;bool m_storyRequested=false;int m_storyDays=7;
-  QVariantList m_statisticsTracks;QJsonObject m_statisticsData;QVariantMap m_statisticsReport,m_insightsReport;bool m_statisticsRunning=false;
+  LocalStories *m_stories=nullptr;
+  quint64 m_storyRequest=0;
+  int m_storyDays=7;
+  QVariantMap m_statisticsReport,m_insightsReport;bool m_statisticsRunning=false;
   int m_statisticsDays=-1;QString m_statisticsDimension;quint64 m_statisticsRevision=~quint64(0),m_statisticsGeneration=0;
   QString syncKey() const;void metadataNext();
   void save();void flush();void checkpoint();
+  QJsonObject storedTracks(const QStringList &ids) const;
+  QJsonObject recentState() const;
+  void rememberTrack(const QString &id, const QJsonObject &track);
+  void stageTracks(const QVariantList &tracks);
+  void acknowledgeLibrary(const QJsonObject &written);
+  QJsonObject playlistRecord(const QString &id) const;
+  void putPlaylist(const QString &id,const QJsonObject &record);
+  QVariantList resolveTracks(const QJsonArray &keys) const;
+  mutable QCache<QString,QJsonObject> m_trackCache{512};
+  std::shared_ptr<std::atomic<quint64>> m_libraryRequest=std::make_shared<std::atomic<quint64>>(0);
+  quint64 m_libraryQueueRequest=0;
   void get(const QUrl &,std::function<void(int,const QJsonDocument &)>,std::function<bool()> active={});
   void getArtistNote(const QUrl &,std::function<void(int,const QJsonDocument &)>);
   void acceptLyrics(const QJsonObject &);
