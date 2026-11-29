@@ -226,13 +226,26 @@ inline void playlistCoreCases(){
             if(r.kind==Request::Albums){look.acceptAlbums({{"EEEEEEEEEEEEEEEEEEEEE5","Love Sign","album","2011",""}},1);}
             else if(r.kind==Request::AlbumTracks){look.fail(404,"not found");++failures;}
             else look.acceptTracks({});}
-        expectCore(artistsRequests==0&&failures==1&&look.decision().match==Match::NotFound,"404 on an album skips the step; seeded artist reused");
-        expectCore(look.decision().reason.find("indisponível na sua região")!=std::string::npos,"absence after the discography is not claimed as absence from Spotify");
+        expectCore(artistsRequests==0&&failures==1&&look.decision().match==Match::Incomplete&&!look.discographyComplete(),
+                   "404 on an album leaves the discography incomplete and reuses the seeded artist");
     }
     {   // Safe result ends early: one track search + one artist search.
         Lookup look({"Free Energy","Girls Want Rock",{}});look.next();look.acceptTracks({track("Girls Want Rock",{"Free Energy"},{}, {"AAAAAAAAAAAAAAAAAAAAA1"},1)});
         look.next();look.acceptArtists({{"AAAAAAAAAAAAAAAAAAAAA1","Free Energy"}});
         expectCore(look.next().kind==Request::None&&look.requests()==2&&look.decision().autoSelect,"early finish after artist confirmation");
+    }
+    {
+        Lookup fast({"Free Energy","Dream City",{}},"from_token",18,24,Pass::Fast);
+        const auto request=fast.next();
+        expectCore(request.kind==Request::Tracks&&request.path=="/search","fast pass starts with structured track search");
+        fast.acceptTracks({});
+        expectCore(fast.next().kind==Request::None&&fast.requests()==1&&fast.decision().match==Match::PendingDeep,
+                   "fast miss stays pending after one call");
+        Lookup budget({"Free Energy","Dream City",{}},"from_token",6,24,Pass::Refine);
+        budget.next();budget.acceptTracks({});budget.cut();
+        expectCore(budget.decision().match==Match::Incomplete&&!budget.discographyComplete(),"budget cut stays incomplete");
+        expectCore(lookupKey({"Scrawl","Song Part II",{}})==lookupKey({"Scrawl","Song, Pt. 2",{}})&&
+                   lookupKey({"Scrawl","Song",{}})!=lookupKey({"Scrawl","Song - Live",{}}),"deduplicates intentions with the same edition");
     }
     {   // Budget exhaustion is reported as incomplete, not as absence.
         Lookup look({"Free Energy","Hope Child",{}},"from_token",2);Request r;while((r=look.next()).kind!=Request::None){if(r.kind==Request::Artists)look.acceptArtists({});else look.acceptTracks({});}

@@ -1,29 +1,68 @@
 package app.tonal.android;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 public final class SpotifyCatalogPolicyChecks {
     private static int checks;
     private static void check(boolean value,String message){if(!value)throw new AssertionError(message);checks++;}
-    public static void main(String[] args){
+    public static void main(String[] args) throws Exception {
         long[] now={1000};SpotifyCatalogPolicy policy=new SpotifyCatalogPolicy(()->now[0]);
         String url="https://api.spotify.com/v1/artists/band/albums?include_groups=album&limit=10";
         policy.remember(url,"albums");check("albums".equals(policy.cached(url)),"revisit cache");
         check(policy.cached(url.replace("=album&","=single&"))==null,"categories mixed");
         policy.remember("https://api.spotify.com/v1/me/tracks","private");check(policy.cached("https://api.spotify.com/v1/me/tracks")==null,"private data cached");
-        policy.limited("GET",url,7200);check(policy.remaining("GET",url)==7200,"long Retry-After truncated");
-        String album="https://api.spotify.com/v1/albums/record",playlist="https://api.spotify.com/v1/playlists/list";
-        check(policy.remaining("GET",album)==0,"artist limit blocked album opening");
-        check(policy.remaining("GET",playlist)==0,"artist limit blocked playlist opening");
-        check(policy.remaining("GET","https://api.spotify.com/v1/search?q=band")==0,"artist limit blocked search");
-        check(policy.remaining("GET",url.replace("/band/","/other/").replace("=album&","=single&"))==7200,"ID/category bypassed service wait");
-        check(policy.remaining("POST",url)==0,"read wait leaked into another method");
-        policy.limited("GET",album,120);check(policy.remaining("GET",playlist)==0,"album limit blocked playlist");
-        check(policy.remaining("GET",album+"?market=BR")==120,"query bypassed album wait");
-        now[0]+=1500;check(policy.remaining("GET",url)==7199,"remaining wait rounded down");
-        policy.limited("GET",url,1);check(policy.remaining("GET",url)==7199,"short response shortened active cooldown");
+        var wall=new long[]{1_800_000_000_000L};
+        var saved=new String[]{""};
+        var coordinator=new SpotifyRequestCoordinator(()->wall[0],()->now[0],"",state->saved[0]=state);
+        var source=SpotifyCatalogPolicy.scope("GET",url);
+        var other=SpotifyCatalogPolicy.scope("GET","https://api.spotify.com/v1/albums/record?market=BR");
+        var scoped=coordinator.observe(SpotifyRequestCoordinator.Reason.ENDPOINT_LIMIT,source,7200,wall[0]);
+        check(coordinator.blocked(other)==null,"explicit endpoint limit blocked unrelated endpoint");
+        check(coordinator.blocked(SpotifyCatalogPolicy.scope("GET",url.replace("/band/","/other/")))==scoped,"ID bypassed service wait");
+        var quota=coordinator.observe(SpotifyRequestCoordinator.Reason.QUOTA_EXCEEDED,"GET /v1/search",63367,wall[0]);
+        check(coordinator.blocked(other)==quota&&coordinator.remaining(quota)==63367,"quota wait not shared or truncated");
+        check(quota.deadlineEpoch==wall[0]+63367000&&quota.retryAfter==63367,"precision lost");
         check("albums".equals(policy.cached(url)),"cache unavailable while blocked");
-        int epoch=policy.epoch();policy.clear();check(policy.cached(url)==null&&policy.remaining("GET",url)==7199,"logout cache/cooldown");
+        int epoch=policy.epoch();policy.clear();check(policy.cached(url)==null&&coordinator.blocked(other)==quota,"logout erased cooldown");
         policy.remember(url,"late previous account",epoch);check(policy.cached(url)==null,"late response repopulated cleared cache");
-        now[0]+=7200000;check(policy.remaining("GET",url)==0,"cooldown failed to expire");
+        now[0]+=3600000;wall[0]+=3600000;
+        var restarted=new SpotifyRequestCoordinator(()->wall[0],()->now[0],saved[0],state->saved[0]=state);
+        check(restarted.remaining(restarted.blocked(other))==59767,"restart did not subtract real elapsed time");
+        wall[0]+=900000000L;
+        var skew=new SpotifyRequestCoordinator(()->wall[0],()->now[0],saved[0],state->{});
+        check(skew.remaining(skew.blocked(other))==59767,"forward clock adjustment bypassed wait");
+        wall[0]-=900000000L;
+        restarted.observe(SpotifyRequestCoordinator.Reason.RATE_LIMIT,other,1,wall[0]);
+        check(restarted.remaining(restarted.blocked(other))==59767,"short response shortened active cooldown");
+        now[0]+=59767000;wall[0]+=59767000;
+        check(restarted.blocked(other)==null,"cooldown failed to expire");
+        var unknown=restarted.observe(SpotifyRequestCoordinator.Reason.UNKNOWN_429,source,-1,wall[0]);
+        check(restarted.blocked(other)==unknown&&!restarted.mayProbe(unknown),"invalid wait can probe immediately");
+        now[0]+=60000;
+        check(restarted.blocked(other)==unknown&&restarted.mayProbe(unknown),"manual probe did not unlock");
+        check(restarted.admissionDelay(true)==0&&restarted.admissionDelay(true)>0,"mass is not serialized");
+        check(restarted.admissionDelay(false)==0,"mass did not reserve foreground capacity");
+        restarted.release(true);
+        check(restarted.admissionDelay(true)>0,"mass did not yield to interactive work");
+        restarted.release(false);
+        restarted.completeProbe(unknown,200);
+        check(restarted.blocked(other)==null,"successful manual probe did not clear indefinite wait");
+        now[0]+=30000;
+        for(int i=0;i<24;i++){check(restarted.admissionDelay(true)==0,"bulk window early stop");restarted.release(true);}
+        check(restarted.admissionDelay(true)==30000,"bulk exceeded local window");
+        check(restarted.admissionDelay(false)==0,"bulk budget blocked interactive work");restarted.release(false);
+        check(SpotifyRequestCoordinator.retryAfter("63367",null,0)==63367,"seconds header");
+        check(SpotifyRequestCoordinator.retryAfter("Wed, 21 Oct 2015 07:28:10 GMT","Wed, 21 Oct 2015 07:28:00 GMT",wall[0])==10,"HTTP date and clock skew");
+        check(SpotifyRequestCoordinator.retryAfter("999999999999999999999999999999",null,0)==Long.MAX_VALUE,"overflow");
+        check(SpotifyRequestCoordinator.retryAfter("-1",null,0)==-1&&SpotifyRequestCoordinator.retryAfter(null,null,0)==-1,"invalid header");
+        check(SpotifyRequestCoordinator.Reason.fromWire("")==SpotifyRequestCoordinator.Reason.UNKNOWN_429,"unknown 429 reason");
+        check(SpotifyRequestCoordinator.message(quota.reason,63367,true).endsWith("17 horas, 36 minutos e 7 segundos."),"screen reader phrase");
+        check(SpotifyRequestCoordinator.message(unknown.reason,-1,false).equals("Spotify limitou as consultas. Prazo de liberação não informado."),"no invented release time");
+        for(String line:Files.readAllLines(Path.of("tests/spotify/retry-durations.tsv"))){
+            var fields=line.split("\t",2);
+            check(SpotifyRequestCoordinator.duration(Long.parseLong(fields[0]),false).equals(fields[1]),"display fixture "+fields[0]);
+        }
         policy.remember(url,"albums");now[0]+=600000;check(policy.cached(url)==null,"TTL expiration");
         for(int i=0;i<33;i++)policy.remember(url+"&offset="+i,"page"+i);
         check(policy.cached(url+"&offset=0")==null&&"page32".equals(policy.cached(url+"&offset=32")),"bounded pages");

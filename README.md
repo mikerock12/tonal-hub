@@ -450,6 +450,11 @@ inícios espontâneos relatados no telefone não foi reproduzida fisicamente.
 
 ## Dados, letras e áudio: limites práticos
 
+O Text to Tonalify 0.18.5 começa pela busca rápida e permite investigar faixas
+e artistas sob demanda. A espera indicada pelo Spotify aparece como duração,
+inclusive após reabrir o app. Salvar uma seleção parcial mantém o rascunho
+completo. [Busca e quotas](docs/TEXT_SPOTIFY_QUOTAS_0185.md).
+
 A biblioteca 0.18.4 grava faixas em SQLite sem o teto de 3.000 músicas.
 Em **Sua música → Biblioteca → Todas as músicas**, busque pelo título ou artista
 e consulte o total de músicas únicas. O backup em fluxo pode ser restaurado

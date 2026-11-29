@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Tonal VERSION 0.18.4 LANGUAGES C CXX)
+project(Tonal VERSION 0.18.5 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -275,6 +275,7 @@ if(BUILD_TESTING AND TONAL_ADVANCED_AUDIO)
     target_include_directories(TonalSpotifyRecoveryTests PRIVATE src)
     target_link_libraries(TonalSpotifyRecoveryTests PRIVATE tonal_audio tonal_indie_catalog tonal_companion tonal_playlist_core tonal_text_playlist Qt6::Qml)
     qt_add_resources(TonalSpotifyRecoveryTests "mix_rules" PREFIX "/companion" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES resources/music-rules.json)
+    qt_add_resources(TonalSpotifyRecoveryTests "retry_durations" PREFIX "/spotify-test" BASE "${CMAKE_CURRENT_SOURCE_DIR}/tests/spotify" FILES tests/spotify/retry-durations.tsv)
     if(MSVC)
         target_compile_options(TonalSpotifyRecoveryTests PRIVATE /utf-8 /W4)
     endif()

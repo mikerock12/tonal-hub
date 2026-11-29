@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 28/11/2026, Windows 0.18.4 e Android 0.18.4, versionCode 54 (ver seção 0.18.4 ao final). As seções anteriores são históricas; o contrato atual do leitor está na seção 0.15.2 e as correções visuais/player mais recentes ao final deste arquivo.
+Estado atual: 29/11/2026, Windows 0.18.5 e Android 0.18.5, versionCode 55. Para quotas e Text to Tonalify V4.1, consulte a seção ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -751,3 +751,10 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
 - Separar limites de fila, playlist, imagem e backup dos dados únicos persistidos. Registrar evidência física e streaming autenticado apenas se executados.
 
 - Entrega 0.18.4. App PR80 merge `e9ec4d8`, quatro checks no PR e CI principal da main aprovados. Release v0.18.4 com Windows, ZIP e APKs assinados/alinhados. Portal PR96/97, Worker `8e402eb0` e verificação em produção. Backup privado com 59 arquivos verificados por tamanho, acesso somente proprietário e remontagem local. Evidências em docs/release-0184-tests.json e docs/artifacts-0184.json. O registro posterior e os ajustes da fixture Android não alteram os binários.
+
+## Text to Tonalify V4.1 — 0.18.5
+
+- Ler docs/TEXT_SPOTIFY_QUOTAS_0185.md. Busca rápida é a passagem inicial. Investigar pendências tem orçamento por artista e lote, e busca profunda exige escolha explícita. Resultados parciais mantêm a origem, a ordem e as escolhas.
+- HTTP 429 preserva razão e Retry-After operacional entre sessões. Prazo desconhecido admite uma sondagem manual controlada. Nenhuma investigação começa automaticamente ao vencer a espera. O relógio visível nunca consulta a Web API.
+- Deduplicar consultas sem eliminar repetições intencionais de linhas. Resultados em cache expiram e a troca de conta invalida dados reaproveitáveis. Salvar uma seleção parcial mantém o rascunho completo.
+- Validar lotes grandes e bloqueios com respostas sintéticas. Leitura autenticada de validação usa lote pequeno, somente GET e para no primeiro HTTP 429. O orçamento local não mede a quota oficial.

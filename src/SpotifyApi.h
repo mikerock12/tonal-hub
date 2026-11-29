@@ -2,6 +2,7 @@
 
 #include <QJSEngine>
 #include <QDeadlineTimer>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QJSValue>
 #include <QJsonDocument>
@@ -46,6 +47,11 @@ public:
   void raw(const QByteArray &method,const QString &path,const QVariantMap &query,
            const QByteArray &body,const QByteArray &contentType,Callback cb,
            std::function<bool()> isCurrent = {});
+  void importLookup(const QString &path, const QVariantMap &query, Callback cb,
+                    std::function<bool()> isCurrent, std::function<void()> sent, bool manual);
+  void setRequestPolicyFile(const QString &path);
+  QVariantMap importBlock();
+  int catalogEpoch() const { return m_catalogEpoch; }
 
   // Para o QML: App.api.call("GET", "/me/playlists", {limit: 50}, null,
   // function(status, data) {...})
@@ -72,6 +78,9 @@ private:
     bool retryServer = true;
     // Opt-in for serialized controls: release their slot on supersession.
     bool notifyCancellation = false;
+    bool mass = false;
+    bool manual = false;
+    std::function<void()> sent;
   };
 
   QUrl buildUrl(const QString &path, const QVariantMap &query) const;
@@ -80,13 +89,25 @@ private:
   void flushWaiting(bool tokenOk);
   QString cooldownKey(const Pending &p) const;
   void expireCooldowns();
+  QString blockedKey(const QString &family) const;
+  QJsonDocument blockReply(const QString &key, bool local) const;
+  void saveRequestPolicy() const;
+  void drainRequests();
 
   QNetworkAccessManager *m_nam;
   AuthManager *m_auth;
   QPointer<QJSEngine> m_engine;
   QList<Pending> m_waiting; // aguardando refresh do token
+  QList<Pending> m_foregroundQueue;
   bool m_rateLimited = false;
   QHash<QString, QDeadlineTimer> m_cooldowns;
+  struct Limit { QString reason, family; qint64 retryAfter, received, deadline, monotonic; };
+  QHash<QString, Limit> m_limits;
+  QString m_policyFile;
+  QElapsedTimer m_policyClock;
+  QList<qint64> m_starts;
+  bool m_massInFlight = false;
+  int m_foregroundInFlight = 0;
   struct CatalogPage { QUrl url; QJsonDocument doc; QDeadlineTimer expires; };
   QList<CatalogPage> m_catalogPages; // only public artist discography, 32 pages / 10 min
   int m_catalogEpoch = 0;
