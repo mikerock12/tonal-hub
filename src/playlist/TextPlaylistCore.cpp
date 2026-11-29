@@ -297,10 +297,10 @@ const char *code(Match m) {
     switch(m){case Match::Exact:return "EXACT_MATCH";case Match::Equivalent:return "EQUIVALENT_MATCH";case Match::Alternate:return "ALTERNATE_VERSION";
         case Match::Cover:return "COVER_OR_OTHER_ARTIST";case Match::WrongArtist:return "WRONG_ARTIST";case Match::WrongSong:return "WRONG_SONG";
         case Match::Ambiguous:return "AMBIGUOUS";case Match::NotFound:return "NOT_FOUND";case Match::Unavailable:return "UNAVAILABLE_IN_MARKET";
-        case Match::LookupError:return "LOOKUP_ERROR";case Match::Incomplete:return "SEARCH_INCOMPLETE";case Match::ArtistAmbiguous:return "ARTIST_AMBIGUOUS";default:return "PENDING";}
+        case Match::LookupError:return "LOOKUP_ERROR";case Match::Incomplete:return "SEARCH_INCOMPLETE";case Match::ArtistAmbiguous:return "ARTIST_AMBIGUOUS";case Match::PendingDeep:return "PENDING_DEEP_SEARCH";default:return "PENDING";}
 }
 Match matchFromCode(const std::string &value) {
-    for(auto m:{Match::Exact,Match::Equivalent,Match::Alternate,Match::Cover,Match::WrongArtist,Match::WrongSong,Match::Ambiguous,Match::NotFound,Match::Unavailable,Match::LookupError,Match::Incomplete,Match::ArtistAmbiguous})
+    for(auto m:{Match::Exact,Match::Equivalent,Match::Alternate,Match::Cover,Match::WrongArtist,Match::WrongSong,Match::Ambiguous,Match::NotFound,Match::Unavailable,Match::LookupError,Match::Incomplete,Match::ArtistAmbiguous,Match::PendingDeep})
         if(value==code(m))return m;
     return Match::Pending;
 }
@@ -308,7 +308,7 @@ std::string label(Match m) {
     switch(m){case Match::Exact:return "Encontrada";case Match::Equivalent:return "Equivalente";case Match::Alternate:return "Versão alternativa";
         case Match::Cover:return "Cover / outro intérprete";case Match::WrongArtist:return "Artista errado";case Match::WrongSong:return "Outra música do artista";
         case Match::Ambiguous:return "Ambígua";case Match::NotFound:return "Não encontrada";case Match::Unavailable:return "Indisponível na região";
-        case Match::LookupError:return "Erro na busca";case Match::Incomplete:return "Busca incompleta";case Match::ArtistAmbiguous:return "Artista ambíguo";default:return "Aguardando";}
+        case Match::LookupError:return "Erro na busca";case Match::Incomplete:return "Busca incompleta";case Match::ArtistAmbiguous:return "Artista ambíguo";case Match::PendingDeep:return "Aguardando investigação";default:return "Aguardando";}
 }
 bool requestedArtistResult(Match m){return m==Match::Exact||m==Match::Equivalent||m==Match::Alternate||m==Match::Ambiguous||m==Match::Unavailable||m==Match::ArtistAmbiguous;}
 const char *group(Match m){
@@ -400,6 +400,17 @@ std::vector<std::string> queries(const Song &s) {
 
 // ---- duplicates ------------------------------------------------------------------------------
 std::string referenceKey(const Song &s){return artistName(s.artist)+"|"+title(s.title).core;}
+std::string lookupKey(const Song &s){
+    const auto t=title(s.title);
+    return referenceKey(s)+"|"+std::to_string(int(t.version))+"|"+(t.coverMarker?"cover":"original");
+}
+const Title &AlbumTitleIndex::get(const std::string &raw){
+    const auto now=std::chrono::steady_clock::now();
+    if(now>=expires_||titles_.size()>=4096){titles_.clear();expires_=now+std::chrono::minutes(10);}
+    if(const auto found=titles_.find(raw);found!=titles_.end())return found->second;
+    return titles_.emplace(raw,title(raw)).first->second;
+}
+void AlbumTitleIndex::clear(){titles_.clear();expires_={};}
 std::string fingerprint(const std::vector<Song> &songs){
     // FNV-1a over the ordered reference keys: identical pasted lists give the same value.
     unsigned long long h=1469598103934665603ull;
@@ -408,10 +419,10 @@ std::string fingerprint(const std::vector<Song> &songs){
 }
 
 // ---- progressive lookup --------------------------------------------------------------------
-Lookup::Lookup(Song song,std::string market,int budget,int discographyBudget):song_(std::move(song)),market_(std::move(market)),
-    budget_(std::clamp(budget,1,40)),discoBudget_(std::clamp(discographyBudget,1,600)) {
+Lookup::Lookup(Song song,std::string market,int budget,int discographyBudget,Pass pass):song_(std::move(song)),market_(std::move(market)),
+    budget_(std::clamp(budget,1,40)),discoBudget_(std::clamp(discographyBudget,1,600)),pass_(pass) {
     text_=queries(song_);
-    if(trim(song_.artist).empty()){textIndex_=0;stage_=2;}
+    if(trim(song_.artist).empty()&&pass_!=Pass::Fast){textIndex_=0;stage_=2;}
 }
 int Lookup::backoffMs() const{return retry_?(attempts_<=1?1500:4000):0;}
 Request Lookup::make(Request::Kind kind,std::string path,std::vector<std::pair<std::string,std::string>> query,std::string label) {
@@ -445,13 +456,30 @@ Context Lookup::effectiveContext() const {
 bool Lookup::safeNow() {
     size_t titles=0;for(const auto &[id,t]:titlesById_)titles+=t.size();
     const long key=long(pool_.size())*64+long(artists_.size())*2+(resolved_?1:0)+long(titles)*100000+long(context_.preferredId.size());
-    if(key!=safeKey_){safeKey_=key;safe_=decide(song_,pool_,artists_,resolved_,effectiveContext()).autoSelect;}
+    if(key!=safeKey_){safeKey_=key;safe_=evaluated().autoSelect;}
     return safe_;
+}
+Decision Lookup::evaluated() const {
+    auto d=decide(song_,pool_,artists_,resolved_,effectiveContext());
+    if(pass_==Pass::Deep||!d.autoSelect)return d;
+    const auto &candidate=pool_[d.ordered[d.choice].index];
+    const auto identity=artistFit(song_.artist,candidate,artists_,resolved_);
+    if(identity.fit==ArtistFit::ById||
+        (!identity.id.empty()&&identity.id==context_.preferredId))return d;
+    d.autoSelect=false;
+    d.match=Match::Ambiguous;
+    d.reason="Identidade do artista ainda não confirmada pelo ID Spotify";
+    d.ordered[d.choice].safe=false;
+    d.ordered[d.choice].match=d.match;
+    d.ordered[d.choice].reason=d.reason;
+    return d;
 }
 Request Lookup::next() {
     if(retry_&&!finished_){retry_=false;++used_;(current_.kind==Request::Albums||current_.kind==Request::AlbumTracks?discoUsed_:searchUsed_)++;return current_;}
     while(!finished_) {
-        if(used_>0&&(resolved_||trim(song_.artist).empty())&&safeNow()){finished_=true;break;}
+        if(used_>0&&(resolved_||!context_.preferredId.empty()||trim(song_.artist).empty())&&safeNow()){finished_=true;break;}
+        if(pass_==Pass::Fast&&used_>0&&(stage_>=2||resolved_||trim(song_.artist).empty()||
+            !decide(song_,pool_).autoSelect)){finished_=true;break;}
         const bool disco=stage_==3||stage_==4;
         if(!disco&&searchUsed_>=budget_){incomplete_=stage_<7;finished_=true;break;}
         if(disco&&discoUsed_>=discoBudget_){discoCut_=true;stage_=6;continue;}
@@ -461,6 +489,7 @@ Request Lookup::next() {
         case 1:stage_=2;if(resolved_)continue;
             return make(Request::Artists,"/search",{{"q","artist:\""+escaped(song_.artist)+"\""},{"type","artist"},{"limit","10"}},"busca do artista");
         case 2:
+            if(pass_==Pass::Refine){stage_=trim(song_.artist).empty()?7:3;continue;}
             if(textIndex_<text_.size()){const auto q=text_[textIndex_++];return make(Request::Tracks,"/search",{{"q",q},{"type","track"},{"limit","10"}},"busca textual: "+q);}
             stage_=trim(song_.artist).empty()?7:3;continue;
         case 3: {
@@ -474,7 +503,7 @@ Request Lookup::next() {
             const auto &id=discoIds_[discoArtist_];const int cap=listAppears_?50:300;
             if((listTotal_>=0&&listOffset_>=listTotal_)||listOffset_>=cap){
                 if(listTotal_<0||listOffset_<listTotal_)discoCut_=discoCut_||listOffset_>=cap;
-                if(!listAppears_)listAppears_=true;else{listAppears_=false;++discoArtist_;}
+                if(!listAppears_&&pass_==Pass::Deep)listAppears_=true;else{listAppears_=false;++discoArtist_;}
                 listOffset_=0;listTotal_=-1;continue;
             }
             std::string name;for(const auto &a:artists_)if(a.id==id)name=a.name;
@@ -487,14 +516,14 @@ Request Lookup::next() {
             if(!albumsOrdered_){
                 const auto core=title(song_.title).core;
                 auto rank=[&](const AlbumHit &x){const auto n=title(x.name).core;if(n==core)return 0;if(n.find(core)!=std::string::npos)return 1;if(x.appearsOn)return 6;
-                    return x.type=="album"?2:x.type=="compilation"?3:4;};
+                    return x.type=="album"?2:x.type=="single"?3:4;};
                 std::stable_sort(albums_.begin(),albums_.end(),[&](const AlbumHit &a,const AlbumHit &b){return rank(a)<rank(b);});
                 albumsOrdered_=true;
             }
             if(albumIndex_<albums_.size()){const auto a=albums_[albumIndex_];
                 auto r=make(Request::AlbumTracks,"/albums/"+a.id+"/tracks",{{"limit","50"},{"offset",std::to_string(trackOffset_)}},"faixas de "+a.name);r.album=a;current_.album=a;return r;}
-            exhausted_=!discoCut_;stage_=6;continue;
-        case 6:stage_=7;if(hasRequestedArtistTrack()||searchUsed_>=budget_)continue;
+            exhausted_=!discoCut_&&pass_==Pass::Deep;stage_=6;continue;
+        case 6:stage_=7;if(pass_==Pass::Refine||hasRequestedArtistTrack()||searchUsed_>=budget_)continue;
             return make(Request::Tracks,"/search",{{"q","track:\""+escaped(song_.title)+"\""},{"type","track"},{"limit","10"}},"busca só pelo título (homônimos ficam separados)");
         default:finished_=true;break;
         }
@@ -502,12 +531,14 @@ Request Lookup::next() {
     return {};
 }
 std::vector<int> Lookup::acceptTracks(const std::vector<Candidate> &input,int total) {
+    safeKey_=-1;
     std::vector<int> map;const Title req=title(song_.title);const bool album=current_.kind==Request::AlbumTracks;
     for(auto c:input) {
         const auto key=c.uri.empty()?c.id:c.uri;
         if(key.empty()){map.push_back(-1);continue;}
         if(album){
-            const auto t=title(c.title);if(titlesById_.size()<8&&titlesById_[current_.album.artistId].size()<4000)titlesById_[current_.album.artistId].insert(t.core);
+            const auto t=albumTitleIndex_&&c.title.size()<=1024?albumTitleIndex_->get(c.title):title(c.title);
+            if(titlesById_.size()<8&&titlesById_[current_.album.artistId].size()<4000)titlesById_[current_.album.artistId].insert(t.core);
             // An album lists every song of the artist: keep only titles related to the request, not the whole tracklist.
             if(titleFit(req,t)==TitleFit::Different){map.push_back(-1);continue;}
         }
@@ -544,22 +575,24 @@ void Lookup::acceptAlbums(const std::vector<AlbumHit> &hits,int total) {
     if(total>=0)listTotal_=total;else if(hits.size()<10)listTotal_=listOffset_;
 }
 void Lookup::fail(int status,const std::string &message) {
-    // Catalog gaps are not lookup errors: a missing album or a rejected filter only skips that step.
-    if(current_.kind==Request::AlbumTracks&&(status==400||status==404)){trackOffset_=0;++albumIndex_;return;}
-    if(current_.kind==Request::Albums&&(status==400||status==404)){listTotal_=listOffset_;return;}
-    if(current_.kind==Request::Artists&&(status==400||status==404)){resolved_=true;return;}
-    if(current_.kind==Request::Tracks&&status==400)return;
+    // Continue past an unusable catalog page without claiming a complete discography.
+    if(current_.kind==Request::AlbumTracks&&(status==400||status==404)){discoCut_=true;trackOffset_=0;++albumIndex_;return;}
+    if(current_.kind==Request::Albums&&(status==400||status==404)){discoCut_=true;listTotal_=listOffset_;return;}
     // Transient failures (network, timeout, 5xx) are repeated twice with growing waits before becoming LOOKUP_ERROR.
     const bool transient=status<=0||status==500||status==502||status==503||status==504;
     if(transient&&attempts_<2&&current_.kind!=Request::None){++attempts_;retry_=true;return;}
     error_=status==0?-1:status;errorMessage_=message.empty()?"Falha de rede ou da API":message;finished_=true;
 }
+void Lookup::cut(){requestBudgetCut_=true;finished_=true;}
 Decision Lookup::decision() const {
-    Decision d=decide(song_,pool_,artists_,resolved_,effectiveContext());
+    Decision d=evaluated();
+    if(error_){d.autoSelect=false;d.match=Match::LookupError;d.reason="Busca incompleta: "+errorMessage_+(pool_.empty()?"":"; resultados parciais mantidos para revisão");return d;}
     if(d.autoSelect)return d;
-    if(error_){d.match=Match::LookupError;d.reason="Busca incompleta: "+errorMessage_+(pool_.empty()?"":"; resultados parciais mantidos para revisão");return d;}
     if(!finished_){d.match=Match::Pending;return d;}
+    if(requestBudgetCut_){d.match=Match::Incomplete;d.reason+="; orçamento de consultas atingido, resultados disponíveis para revisão";return d;}
     if(d.match!=Match::NotFound)return d;
+    if(pass_==Pass::Fast){d.match=Match::PendingDeep;d.reason+="; a busca rápida não percorre a discografia";return d;}
+    if(pass_==Pass::Refine){d.match=Match::Incomplete;d.reason+="; investigação limitada, use Buscar profundamente";return d;}
     std::string who;for(const auto &id:discoIds_)for(const auto &a:artists_)if(a.id==id)who=a.name;
     if(discoStarted_&&!exhausted_){
         d.match=Match::Incomplete;

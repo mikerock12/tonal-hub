@@ -25,6 +25,9 @@ Item {
         property var pins:({})
         property int savedDrafts:0
         property int discards:0
+        property int quotaReads:0
+        property var quota:({})
+        function quotaState(){quotaReads++;return quota}
         property var summary:({active:rows.length,replacedTotal:0,toSave:selectedCount})
         function refreshDrafts(){}
         function saveDraft(name){savedDrafts++;dirty=false;drafts=[{id:"d1",name:name||"Rascunho de teste",total:rows.length,selected:selectedCount,pending:rows.length-selectedCount,updatedAt:"2026-11-28T10:00:00Z",recovery:false}];status="Rascunho salvo";return true}
@@ -64,7 +67,26 @@ Item {
     TextPlaylistDialog {id:wizard;controller:mock;parent:host}
     TestCase {
         name:"TextPlaylistScreen";when:windowShown
-        function init(){mock.dirty=false;mock.rows=[];mock.drafts=[];mock.batches=[];mock.selectedCount=0}
+        function init(){mock.dirty=false;mock.rows=[];mock.drafts=[];mock.batches=[];mock.selectedCount=0;mock.quota={};mock.quotaReads=0}
+        function test_quota_blocks_only_search_and_stops_timer_on_close(){
+            mock.quota={error:{message:"Quota de consultas do Spotify esgotada. Novas tentativas em 17 h 36 min 07 s."},
+                        spoken:"Quota de consultas do Spotify esgotada. Novas tentativas em 17 horas, 36 minutos e 7 segundos.",
+                        retry_allowed:false}
+            mock.status="Busca pausada"
+            mock.parse("",0,"")
+            wizard.fresh();wizard.step=1;tryCompare(wizard,"opened",true)
+            const button=findChild(host,"searchPending"), notice=findChild(host,"importNotice")
+            verify(notice.text.includes("17 h 36 min 07 s"))
+            verify(!button.enabled);verify(findChild(host,"saveDraftButton").enabled)
+            verify(findChild(host,"addMoreSongs").enabled)
+            const firstRead=mock.quotaReads
+            tryVerify(()=>mock.quotaReads>firstRead,2500)
+            mock.quota={}
+            tryCompare(button,"enabled",true,2500)
+            compare(notice.text,"Você já pode tentar novamente.")
+            mock.dirty=false;wizard.close();tryCompare(wizard,"opened",false)
+            const closedReads=mock.quotaReads;wait(1100);compare(mock.quotaReads,closedReads)
+        }
         function test_local_first_native_wizard(){
             wizard.fresh();tryCompare(wizard,"visible",true)
             const input=findChild(host,"playlistTextInput"),next=findChild(host,"playlistContinue")

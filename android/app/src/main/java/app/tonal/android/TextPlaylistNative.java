@@ -8,7 +8,11 @@ final class TextPlaylistNative {
     static native String normalize(byte[] value);
     static native String label(byte[] code);
     // One native lookup per reference, used only on the UI thread and always freed.
-    static native long lookupCreate(byte[] artist,byte[] title,byte[] original);
+    static native long lookupCreate(byte[] artist,byte[] title,byte[] original,int pass,int artistBudget,long titleIndex);
+    static native long albumTitleIndexCreate();
+    static native void albumTitleIndexFree(long handle);
+    static native void lookupCut(long lookup);
+    static native String lookupKey(byte[] artist,byte[] title);
     static native void lookupFree(long handle);
     static native String[] lookupNext(long handle);
     static native int[] lookupTracks(long handle,String[] fields,int total);

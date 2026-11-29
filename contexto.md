@@ -657,3 +657,12 @@ A release [v0.18.4](https://github.com/mikerock12/tonal-hub/releases/tag/v0.18.4
 A matriz sintética chegou a 100.000 faixas nos dois sistemas e fez a restauração cruzada. A AVD também abriu, paginou e buscou em uma base isolada com 30.000 faixas. O CTest Windows passou em 12/13 na suíte e o teste de áudio passou na repetição isolada. Teste Ohio 188 + 12 sintético. O telefone físico e o rascunho real permanecem pendentes.
 
 Portal PR96/97, Worker `8e402eb0`, downloads e hashes em produção conferidos. Backup privado com 59 arquivos, 356.019.837 bytes, somente proprietário. Os binários correspondem ao código de produto `9a60f2a`. [Resultados](docs/release-0184-tests.json) e [artefatos](docs/artifacts-0184.json).
+
+## Text to Tonalify V4.1 — 0.18.5
+
+A busca rápida consulta a faixa e confirma o cadastro do artista quando há
+uma correspondência possível. Pendências podem ser investigadas em lotes
+agrupados por artista ou em uma busca profunda sob demanda. O importador
+mostra as consultas efetivas e mantém a lista completa após salvar um recorte.
+Android e Windows guardam o bloqueio HTTP 429 entre sessões e apresentam a
+duração em horas, minutos, segundos e dias. [Contrato e limites](docs/TEXT_SPOTIFY_QUOTAS_0185.md).

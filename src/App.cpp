@@ -38,6 +38,12 @@ App::App(QObject *parent)
     , m_jam(new JamController(m_player,m_librespot,m_api,this))
     , m_catalogStats(new CatalogStats(m_librespot,this))
 {
+    m_api->setRequestPolicyFile(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/spotify-request-policy.json");
+    m_textPlaylist->setLookupTransport(
+        [this](const QString &path,const QVariantMap &query,TextPlaylistImport::Reply reply,std::function<bool()> current,
+               std::function<void()> sent,bool manual){
+            m_api->importLookup(path,query,std::move(reply),std::move(current),std::move(sent),manual);
+        },[this]{return m_api->importBlock();},[this]{return m_api->catalogEpoch();});
     // Ícone da janela e da barra de tarefas com as cores do tema escolhido.
     updateWindowIcon();
     connect(m_theme,&ThemeCatalog::changed,this,&App::updateWindowIcon);

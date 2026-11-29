@@ -11,6 +11,7 @@ import java.security.*;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
 import java.util.function.BooleanSupplier;
+import java.util.function.BiConsumer;
 import org.json.*;
 
 final class SpotifyClient {
@@ -21,16 +22,43 @@ final class SpotifyClient {
     static final String ENGINE_CACHE="librespot-oauth-v2";
     static final String SCOPES="streaming user-read-private user-read-playback-state user-modify-playback-state user-read-currently-playing user-library-read user-library-modify playlist-modify-private playlist-modify-public playlist-read-private playlist-read-collaborative user-read-recently-played user-top-read user-follow-read user-follow-modify ugc-image-upload";
     final ExecutorService worker=Executors.newFixedThreadPool(2);
+    private final java.util.concurrent.atomic.AtomicLong webOrder=new java.util.concurrent.atomic.AtomicLong();
+    private final ThreadPoolExecutor web=new ThreadPoolExecutor(2,2,0,TimeUnit.MILLISECONDS,new PriorityBlockingQueue<>());
     private final Activity activity;
     private volatile boolean closed;
     private final SpotifyCatalogPolicy catalogPolicy=new SpotifyCatalogPolicy();
+    private final SpotifyRequestCoordinator coordinator;
     private static final ScheduledExecutorService deadlines=Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"spotify-deadlines");t.setDaemon(true);return t;});
     private final Secrets secrets;
     private final boolean engine;
     private volatile JSONObject tokens;
     private volatile ServerSocket callback;
+    private static final class WebTask implements Runnable,Comparable<WebTask> {
+        final int priority;final long order;final Runnable task;
+        WebTask(int priority,long order,Runnable task){this.priority=priority;this.order=order;this.task=task;}
+        @Override public int compareTo(WebTask other){
+            int byPriority=Integer.compare(priority,other.priority);
+            return byPriority==0?Long.compare(order,other.order):byPriority;
+        }
+        @Override public void run(){task.run();}
+    }
+    private void webExecute(String method,String path,boolean mass,Runnable task){
+        boolean control=path.startsWith("me/player")||path.startsWith("https://api.spotify.com/v1/me/player");
+        int priority=mass?3:control?0:method.equals("GET")?2:1;
+        try{web.execute(new WebTask(priority,webOrder.getAndIncrement(),task));}
+        catch(RejectedExecutionException error){if(!closed)throw error;}
+    }
     SpotifyClient(Activity activity){this(activity,false);}
-    SpotifyClient(Activity activity,boolean engine){this.activity=activity;this.engine=engine;secrets=new Secrets(activity,engine);tokens=secrets.load();}
+    SpotifyClient(Activity activity,boolean engine){
+        this.activity=activity;this.engine=engine;secrets=new Secrets(activity,engine);tokens=secrets.load();
+        var preferences=activity.getSharedPreferences("spotify_request_policy",0);
+        coordinator=new SpotifyRequestCoordinator(System::currentTimeMillis,android.os.SystemClock::elapsedRealtime,
+            preferences.getString("state",""),state->preferences.edit().putString("state",state).commit());
+    }
+    int catalogEpoch(){return catalogPolicy.epoch();}
+    SpotifyRequestCoordinator.Block importBlock(){return coordinator.importBlock();}
+    boolean canProbe(SpotifyRequestCoordinator.Block block){return coordinator.mayProbe(block);}
+    long remaining(SpotifyRequestCoordinator.Block block){return coordinator.remaining(block);}
     boolean loggedIn(){return tokens!=null;}
     static String encode(String s){try{return java.net.URLEncoder.encode(s,"UTF-8");}catch(java.io.UnsupportedEncodingException impossible){throw new AssertionError(impossible);}}
     private static String random(){byte[] bytes=new byte[32];new SecureRandom().nextBytes(bytes);return Base64.encodeToString(bytes,Base64.URL_SAFE|Base64.NO_WRAP|Base64.NO_PADDING);}
@@ -95,56 +123,118 @@ final class SpotifyClient {
         get(path,result,failure,()->!closed);
     }
     void get(String path,Consumer<JSONObject> result,Consumer<String> failure,BooleanSupplier valid){
+        get(path,result,(status,error)->failure.accept(error),valid,0);
+    }
+    void get(String path,Consumer<JSONObject> result,BiConsumer<Integer,String> failure,BooleanSupplier valid){
         get(path,result,failure,valid,0);
     }
-    private void get(String path,Consumer<JSONObject> result,Consumer<String> failure,BooleanSupplier valid,int attempt){
+    private void get(String path,Consumer<JSONObject> result,BiConsumer<Integer,String> failure,BooleanSupplier valid,int attempt){
         if(closed||!valid.getAsBoolean())return;
-        worker.execute(()->{if(closed||!valid.getAsBoolean())return;try{
-            int epoch=catalogPolicy.epoch();String url=apiUrl(path);String token=accessToken();
+        webExecute("GET",path,false,()->{if(closed||!valid.getAsBoolean())return;try{
+            int epoch=catalogPolicy.epoch();String url=apiUrl(path);
             String cached=catalogPolicy.cached(url);
-            JSONObject json=cached!=null?new JSONObject(cached):catalogRequest(url,"GET",null,token,"application/json");
+            JSONObject json=cached!=null?new JSONObject(cached):catalogRequest(url,"GET",null,"application/json",false,false,()->{});
             if(cached==null&&json.optJSONArray("items")!=null)catalogPolicy.remember(url,json.toString(),epoch);
             activity.runOnUiThread(()->{if(!closed&&valid.getAsBoolean())result.accept(json);});
         }catch(Exception error){
             if(error instanceof ApiFailure){ApiFailure api=(ApiFailure)error;
                 if(api.status==401&&attempt<1){synchronized(this){if(tokens!=null)MusicStore.put(tokens,"expires_at",0);}get(path,result,failure,valid,attempt+1);return;}
-                if(api.status==429&&api.retryAfter<=30&&attempt<2){deadlines.schedule(()->get(path,result,failure,valid,attempt+1),Math.max(1,api.retryAfter),TimeUnit.SECONDS);return;}
+                if(api.status==429&&api.block!=null&&api.retryAfter>=0&&api.retryAfter<=30
+                    &&api.block.reason!=SpotifyRequestCoordinator.Reason.QUOTA_EXCEEDED&&attempt<2){
+                    deadlines.schedule(()->get(path,result,failure,valid,attempt+1),Math.max(1,api.retryAfter)*1000+ThreadLocalRandom.current().nextInt(100,350),TimeUnit.MILLISECONDS);return;}
             }
-            activity.runOnUiThread(()->{if(!closed&&valid.getAsBoolean())failure.accept(error.getMessage());});
+            activity.runOnUiThread(()->{if(!closed&&valid.getAsBoolean())failure.accept(error instanceof ApiFailure api?api.status:0,error.getMessage());});
         }});
     }
-    private JSONObject catalogRequest(String url,String method,String body,String token,String mime) throws Exception {
-        int remaining=catalogPolicy.remaining(method,url);
-        if(remaining>0)throw rateLimit(remaining);
-        try{return requestContent(url,method,body,token,mime);}
-        catch(ApiFailure error){if(error.status==429){catalogPolicy.limited(method,url,error.retryAfter);throw rateLimit(catalogPolicy.remaining(method,url));}throw error;}
+    private JSONObject catalogRequest(String url,String method,String body,String mime,boolean mass,boolean manual,Runnable sent) throws Exception {
+        String family=SpotifyCatalogPolicy.scope(method,url);
+        SpotifyRequestCoordinator.Block probe;
+        synchronized(coordinator){
+            var block=coordinator.blocked(family);
+            probe=manual&&coordinator.mayProbe(block)?block:null;
+            if(block!=null&&probe==null)throw new ApiFailure(block,block.retryAfter<0?-1:coordinator.remaining(block),"");
+            long delay=coordinator.admissionDelay(mass);
+            if(delay>0)throw new AdmissionDelay(delay);
+        }
+        int status=0;
+        try{
+            String token=accessToken();
+            synchronized(coordinator){
+                var latest=coordinator.blocked(family);
+                if(latest!=null&&latest!=probe)throw new ApiFailure(latest,latest.retryAfter<0?-1:coordinator.remaining(latest),"");
+            }
+            sent.run();
+            JSONObject result=requestContent(url,method,body,token,mime);
+            status=200;
+            return result;
+        }catch(ApiFailure error){
+            status=error.status;
+            if(status==429&&error.block==null){
+                var observed=coordinator.observe(SpotifyRequestCoordinator.Reason.fromWire(error.reason),family,error.retryAfter,error.receivedAt);
+                throw new ApiFailure(observed,error.retryAfter,error.requestId);
+            }
+            throw error;
+        }finally{
+            synchronized(coordinator){coordinator.completeProbe(probe,status);coordinator.release(mass);}
+        }
     }
-    private static ApiFailure rateLimit(int seconds){return new ApiFailure(429,seconds,"Spotify HTTP 429: consultas temporariamente limitadas. Aguarde "+seconds+" s para tentar novamente.");}
+    private static final class AdmissionDelay extends IOException {
+        final long millis;
+        AdmissionDelay(long millis){this.millis=millis;}
+    }
     // Paging links come from Spotify. Never send a bearer token to another origin.
     static String apiUrl(String path) throws IOException {
         URI uri=URI.create(path.contains("://")?path:"https://api.spotify.com/v1/"+path);
         if(!"https".equals(uri.getScheme())||!"api.spotify.com".equals(uri.getHost())||uri.getPort()!=-1||uri.getUserInfo()!=null||!uri.getPath().startsWith("/v1/"))throw new IOException("Endereço de catálogo inválido");
+        if(uri.getPath().equals("/v1/search")){
+            var query=new java.util.StringJoiner("&");
+            int limit=10;
+            if(uri.getRawQuery()!=null)for(String field:uri.getRawQuery().split("&")){
+                if(field.startsWith("limit=")){
+                    try{limit=Math.max(1,Math.min(10,Integer.parseInt(field.substring(6))));}catch(NumberFormatException ignored){}
+                }else if(!field.isEmpty())query.add(field);
+            }
+            query.add("limit="+limit);
+            return "https://api.spotify.com/v1/search?"+query;
+        }
         return uri.toString();
     }
     void mutate(String method,String path,JSONObject body,Consumer<JSONObject> result,Consumer<String> failure){
-        worker.execute(()->{try{JSONObject json=catalogRequest(apiUrl(path),method,body==null?null:body.toString(),accessToken(),"application/json");activity.runOnUiThread(()->{if(!closed)result.accept(json);});}catch(Exception error){deliver(failure,error.getMessage());}});
+        webExecute(method,path,false,()->{if(closed)return;try{JSONObject json=catalogRequest(apiUrl(path),method,body==null?null:body.toString(),"application/json",false,false,()->{});activity.runOnUiThread(()->{if(!closed)result.accept(json);});}catch(Exception error){deliver(failure,error.getMessage());}});
     }
     static final class ApiFailure extends IOException {
-        final int status,retryAfter;
-        ApiFailure(int s,int retry,String message){super(message);status=s;retryAfter=retry;}
+        final int status;
+        final long retryAfter,receivedAt;
+        final String reason,requestId;
+        final SpotifyRequestCoordinator.Block block;
+        ApiFailure(int status,long retry,String reason,String message,String requestId,long receivedAt){
+            super(message);this.status=status;retryAfter=retry;this.reason=reason;this.requestId=requestId;this.receivedAt=receivedAt;block=null;
+        }
+        ApiFailure(SpotifyRequestCoordinator.Block block,long seconds,String requestId){
+            super(SpotifyRequestCoordinator.message(block.reason,seconds,false));
+            status=429;retryAfter=seconds;reason=block.reason.name();receivedAt=block.receivedAt;this.block=block;this.requestId=requestId;
+        }
     }
-    void importCall(String method,String path,String payload,String mime,Consumer<JSONObject> result,Consumer<String> failure,BooleanSupplier valid){importCall(method,path,payload,mime,result,failure,valid,0);}
-    private void importCall(String method,String path,String payload,String mime,Consumer<JSONObject> result,Consumer<String> failure,BooleanSupplier valid,int attempt){
+    void importCall(String method,String path,String payload,String mime,Consumer<JSONObject> result,BiConsumer<Integer,String> failure,BooleanSupplier valid){
+        importRequest(method,path,payload,mime,result,error->failure.accept(error instanceof ApiFailure api?api.status:0,error.getMessage()),valid,()->{},false,false,0);
+    }
+    void importLookup(String path,Consumer<JSONObject> result,Consumer<Exception> failure,BooleanSupplier valid,Runnable sent,boolean manual){
+        importRequest("GET",path,null,"application/json",result,failure,valid,sent,true,manual,0);
+    }
+    private void importRequest(String method,String path,String payload,String mime,Consumer<JSONObject> result,Consumer<Exception> failure,BooleanSupplier valid,Runnable sent,boolean mass,boolean manual,int attempt){
         if(closed||!valid.getAsBoolean())return;
-        worker.execute(()->{if(!valid.getAsBoolean())return;try{
-            JSONObject value=catalogRequest(apiUrl(path),method,payload,accessToken(),mime);
+        webExecute(method,path,mass,()->{if(closed||!valid.getAsBoolean())return;try{
+            JSONObject value=catalogRequest(apiUrl(path),method,payload,mime,mass,manual,sent);
             activity.runOnUiThread(()->{if(!closed&&valid.getAsBoolean())result.accept(value);});
         }catch(Exception error){
-            if(error instanceof ApiFailure){ApiFailure api=(ApiFailure)error;
-                if(api.status==401&&attempt<1){synchronized(this){if(tokens!=null)MusicStore.put(tokens,"expires_at",0);}new android.os.Handler(android.os.Looper.getMainLooper()).post(()->importCall(method,path,payload,mime,result,failure,valid,attempt+1));return;}
-                if(api.status==429&&api.retryAfter<=30&&attempt<3){new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->importCall(method,path,payload,mime,result,failure,valid,attempt+1),Math.max(1,api.retryAfter)*1000L);return;}
+            if(error instanceof AdmissionDelay){
+                deadlines.schedule(()->importRequest(method,path,payload,mime,result,failure,valid,sent,mass,manual,attempt),
+                    ((AdmissionDelay)error).millis+ThreadLocalRandom.current().nextInt(50,250),TimeUnit.MILLISECONDS);return;
             }
-            activity.runOnUiThread(()->{if(!closed&&valid.getAsBoolean())failure.accept(error.getMessage());});
+            if(error instanceof ApiFailure){ApiFailure api=(ApiFailure)error;
+                if(api.status==401&&attempt<1){synchronized(this){if(tokens!=null)MusicStore.put(tokens,"expires_at",0);}new android.os.Handler(android.os.Looper.getMainLooper()).post(()->importRequest(method,path,payload,mime,result,failure,valid,sent,mass,false,attempt+1));return;}
+            }
+            activity.runOnUiThread(()->{if(!closed&&valid.getAsBoolean())failure.accept(error);});
         }});
     }
     static JSONObject request(String url,String method,String form,String token) throws Exception {return request(url,method,form,token,false);}
@@ -156,12 +246,21 @@ final class SpotifyClient {
             connection.setConnectTimeout(15000);connection.setReadTimeout(15000);connection.setRequestMethod(method);connection.setInstanceFollowRedirects(false);
             if(token!=null)connection.setRequestProperty("Authorization","Bearer "+token);
             if(form!=null){connection.setDoOutput(true);connection.setRequestProperty("Content-Type",mime);try(OutputStream output=connection.getOutputStream()){output.write(form.getBytes(StandardCharsets.UTF_8));}}
-            int code=connection.getResponseCode();InputStream input=code<400?connection.getInputStream():connection.getErrorStream();
+            int code=connection.getResponseCode();long receivedAt=System.currentTimeMillis();InputStream input=code<400?connection.getInputStream():connection.getErrorStream();
             ByteArrayOutputStream bytes=new ByteArrayOutputStream();if(input!=null){try(input){byte[] block=new byte[8192];int count;while((count=input.read(block))!=-1){if(bytes.size()+count>4*1024*1024)throw new IOException("Resposta muito grande");bytes.write(block,0,count);}}}
             String body=new String(bytes.toByteArray(),StandardCharsets.UTF_8);
-            if(code>=400){String detail="";try{JSONObject error=new JSONObject(body);Object e=error.opt("error");detail=e instanceof JSONObject?((JSONObject)e).optString("message"):error.optString("error_description");}catch(JSONException ignored){}throw new ApiFailure(code,Math.max(1,connection.getHeaderFieldInt("Retry-After",30)),"Spotify HTTP "+code+(detail.isEmpty()?"":": "+detail));}
+            if(code>=400){
+                String detail="",reason="";
+                try{JSONObject error=new JSONObject(body);JSONObject nested=error.optJSONObject("error");
+                    detail=nested==null?error.optString("error_description"):nested.optString("message");
+                    reason=nested==null?"":nested.optString("reason");
+                }catch(JSONException ignored){}
+                long retry=SpotifyRequestCoordinator.retryAfter(connection.getHeaderField("Retry-After"),connection.getHeaderField("Date"),receivedAt);
+                String id=connection.getHeaderField("Spotify-Request-Id");
+                throw new ApiFailure(code,retry,reason,"Spotify HTTP "+code+(detail.isEmpty()?"":": "+detail),id==null?"":id,receivedAt);
+            }
             if(body.trim().isEmpty())return new JSONObject();Object parsed=new JSONTokener(body).nextValue();return parsed instanceof JSONArray?new JSONObject().put("items",parsed):(JSONObject)parsed;
         }finally{deadline.cancel(false);connection.disconnect();}
     }
-    void close(){closed=true;try{if(callback!=null)callback.close();}catch(IOException ignored){}worker.shutdownNow();}
+    void close(){closed=true;try{if(callback!=null)callback.close();}catch(IOException ignored){}web.shutdownNow();worker.shutdownNow();}
 }
