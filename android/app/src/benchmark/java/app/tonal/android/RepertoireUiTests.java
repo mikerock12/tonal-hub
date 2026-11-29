@@ -6,6 +6,7 @@ import android.app.UiAutomation;
 import android.content.Intent;
 import android.os.SystemClock;
 import android.view.accessibility.AccessibilityNodeInfo;
+import java.util.Locale;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -16,7 +17,8 @@ final class RepertoireUiTests {
             AccessibilityNodeInfo root=automation.getRootInActiveWindow();
             if(root!=null){
                 for(AccessibilityNodeInfo node:root.findAccessibilityNodeInfosByText(text)){
-                    if(node.getText()!=null&&node.getText().toString().contains(text))return node;
+                    if(node.getText()!=null&&node.getText().toString().toLowerCase(Locale.ROOT)
+                            .contains(text.toLowerCase(Locale.ROOT)))return node;
                 }
             }
             SystemClock.sleep(100);
