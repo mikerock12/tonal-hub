@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QDateTime>
 #include <QJSEngine>
 #include <QDeadlineTimer>
 #include <QElapsedTimer>
@@ -23,15 +24,19 @@ class AuthManager;
 class SpotifyApi : public QObject {
   Q_OBJECT
   Q_PROPERTY(bool rateLimited READ isRateLimited NOTIFY rateLimitedChanged)
+  Q_PROPERTY(QString rateLimitMessage READ rateLimitMessage NOTIFY rateLimitedChanged)
 
 public:
   using Callback = std::function<void(int status, const QJsonDocument &doc)>;
 
   SpotifyApi(QNetworkAccessManager *nam, AuthManager *auth,
              QObject *parent = nullptr);
+  ~SpotifyApi() override;
 
   void setJsEngine(QJSEngine *engine) { m_engine = engine; }
   bool isRateLimited() const { return m_rateLimited; }
+  QString rateLimitMessage() const;
+  Q_INVOKABLE QString refreshRateLimitMessage();
 
   // path: "/me/player", "me/playlists" ou URL completa (links "next" de
   // paginação)
@@ -50,6 +55,7 @@ public:
   void importLookup(const QString &path, const QVariantMap &query, Callback cb,
                     std::function<bool()> isCurrent, std::function<void()> sent, bool manual);
   void setRequestPolicyFile(const QString &path);
+  void setSessionCacheFile(const QString &path);
   QVariantMap importBlock();
   int catalogEpoch() const { return m_catalogEpoch; }
 
@@ -93,6 +99,17 @@ private:
   QJsonDocument blockReply(const QString &key, bool local) const;
   void saveRequestPolicy() const;
   void drainRequests();
+  void onClientIdChanged();
+
+  static qint64 sessionTtlMs(const QUrl &url);
+  QJsonDocument cachedSession(const QUrl &url, bool allowStale);
+  void rememberSession(const QUrl &url, const QJsonDocument &doc, qint64 rawBytes, int epoch);
+  void invalidateSessionCache(const QByteArray &verb, const QUrl &url);
+  void loadSessionCache();
+  void saveSessionCache();
+  static QString computeClientHash(const QString &clientId);
+  qint64 steadyNowMs() const;
+  static QString currentBootId();
 
   QNetworkAccessManager *m_nam;
   AuthManager *m_auth;
@@ -101,14 +118,21 @@ private:
   QList<Pending> m_foregroundQueue;
   bool m_rateLimited = false;
   QHash<QString, QDeadlineTimer> m_cooldowns;
-  struct Limit { QString reason, family; qint64 retryAfter, received, deadline, monotonic; };
+  struct Limit { QString reason, family, bootId; qint64 retryAfter, received, deadline, monotonic, baseWall, baseElapsed; };
   QHash<QString, Limit> m_limits;
   QString m_policyFile;
+  QString m_clientIdHash;
   QElapsedTimer m_policyClock;
   QList<qint64> m_starts;
   bool m_massInFlight = false;
   int m_foregroundInFlight = 0;
   struct CatalogPage { QUrl url; QJsonDocument doc; QDeadlineTimer expires; };
   QList<CatalogPage> m_catalogPages; // only public artist discography, 32 pages / 10 min
+  struct SessionPage { QUrl url; QJsonDocument doc; qint64 savedAt; qint64 ttlMs; qint64 bytes; };
+  QList<SessionPage> m_sessionCache;
+  qint64 m_sessionCacheBytes = 0;
+  QString m_sessionCacheFile;
+  bool m_sessionCacheDirty = false;
+  QHash<QString, QList<Pending>> m_inFlightGets;
   int m_catalogEpoch = 0;
 };

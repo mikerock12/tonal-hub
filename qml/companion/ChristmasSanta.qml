@@ -7,18 +7,116 @@ AnimatedImage {
     id: santa
     property bool musicPlaying: false
     property bool animationAllowed: true
+    property string poseOverride: ""
+    readonly property string clipBase: "qrc:/companion/resources/seasonal/"
     readonly property var living: typeof livingScene !== "undefined" ? livingScene : null
     readonly property var dir: living && living.director ? living.director : null
     readonly property bool pausedByLiving: !!(living && living.settings && (living.settings.decorativePaused || living.settings.reduceMotion))
     readonly property bool enabledByLiving: !(living && living.settings && living.settings.santaEnabled === false)
+    readonly property bool lowBudgetProfile: !!(living && (living.effectiveProfile === "eco" || living.effectiveProfile === "static"))
+    readonly property string requestedPose: poseOverride.length > 0 ? poseOverride : (dir && dir.santaPose ? String(dir.santaPose) : "dance-a")
+    readonly property string desiredClipFile: (lowBudgetProfile && poseOverride.length === 0) ? "santa.webp" : clipFileForPose(requestedPose)
+    property string activeClipFile: "santa.webp"
+    property double lastSwitchMs: 0
+    property real clipFade: 1.0
     readonly property bool animationRunning: visible && enabledByLiving && musicPlaying && animationAllowed && !pausedByLiving && (!Window.window || Window.window.active)
-    source: visible && enabledByLiving ? "qrc:/companion/resources/seasonal/santa.webp" : ""
+
+    function clipFileForPose(pose) {
+        switch (pose) {
+        case "idle":
+        case "paused":
+        case "buffering":
+            return "santa_idle.webp"
+        case "sway":
+            return "santa_sway.webp"
+        case "dance-b":
+            return "santa_dance_b.webp"
+        case "accent":
+            return "santa_accent.webp"
+        case "handoff":
+            return "santa_handoff.webp"
+        case "skip-turn":
+            return "santa_skip.webp"
+        case "farewell":
+            return "santa_farewell.webp"
+        case "dance-a":
+        default:
+            return "santa.webp"
+        }
+    }
+
+    function isUrgentPose(pose) {
+        return pose === "accent" || pose === "handoff" || pose === "skip-turn" || pose === "farewell"
+    }
+
+    function applyDesiredClip(animateFade) {
+        if (activeClipFile === desiredClipFile)
+            return
+        activeClipFile = desiredClipFile
+        lastSwitchMs = Date.now()
+        if (animateFade && enabledByLiving && !(living && living.settings && living.settings.reduceMotion)) {
+            clipFadeAnim.restart()
+        } else {
+            clipFadeAnim.stop()
+            clipFade = 1.0
+        }
+    }
+
+    function syncDesiredClip() {
+        if (poseOverride.length > 0) {
+            clipSwitchTimer.stop()
+            applyDesiredClip(false)
+            return
+        }
+        if (living === null) {
+            clipSwitchTimer.stop()
+            applyDesiredClip(false)
+            return
+        }
+        if (desiredClipFile === activeClipFile) {
+            clipSwitchTimer.stop()
+            return
+        }
+        const urgent = isUrgentPose(requestedPose)
+        const now = Date.now()
+        const elapsed = lastSwitchMs > 0 ? (now - lastSwitchMs) : 2500
+        if (urgent || lastSwitchMs === 0 || elapsed >= 2500) {
+            clipSwitchTimer.stop()
+            applyDesiredClip(true)
+        } else {
+            clipSwitchTimer.interval = Math.max(80, Math.round(2500 - elapsed))
+            if (!clipSwitchTimer.running)
+                clipSwitchTimer.start()
+        }
+    }
+
+    onDesiredClipFileChanged: syncDesiredClip()
+    Component.onCompleted: syncDesiredClip()
+
+    Timer {
+        id: clipSwitchTimer
+        repeat: false
+        interval: 2500
+        onTriggered: santa.applyDesiredClip(true)
+    }
+
+    NumberAnimation {
+        id: clipFadeAnim
+        target: santa
+        property: "clipFade"
+        from: 0.78
+        to: 1.0
+        duration: 180
+        easing.type: Easing.OutCubic
+    }
+
+    source: visible && enabledByLiving ? (clipBase + activeClipFile) : ""
     asynchronous: true
     cache: false
     smooth: true
     fillMode: Image.PreserveAspectFit
     paused: !animationRunning
-    opacity: enabledByLiving ? 1.0 : 0.0
+    opacity: enabledByLiving ? clipFade : 0.0
     transform: [
         Scale {
             origin.x: santa.width * 0.5; origin.y: santa.height * 0.85

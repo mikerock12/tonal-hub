@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.1 — 01/12/2026 (Quotas Spotify estabilizadas e Papai Noel 3D Multi-Clipes)
+
+- **Fim do bloqueio constante de 6 h → 11 h na Web API do Spotify:** eliminação do polling de `me/player` a cada 3 s em pausa no Android (substituído por eventos nativos + polling apenas quando tocando) e ajuste para 30 s/60 s/120 s no Windows; remoção das consultas `/artists/{id}` redundantes e chamadas duplicadas no catálogo; detecção real de reinicialização/suspensão no relógio monotônico do cooldown; limpeza automática do cooldown ao trocar de `Client ID`; cache de sessão com fallback `stale-while-429` para manter listas já carregadas e motor Spotify Connect utilizáveis durante bloqueios temporários; banner com horário previsto de liberação e atalho para troca de `Client ID`.
+- **7 novos clipes 3D animados dedicados do Papai Noel (`resources/seasonal/santa_*.webp` + `santa-clips.json`):** além do clipe original de 81 quadros (`dance-a`), o Tema Natal passa a alternar suavemente entre `idle` (caneca de chocolate quente), `sway` (balanço estalando dedos), `dance-b` (palmas e passo animado), `accent` (sino dourado), `handoff` (maestro entre faixas), `skip-turn` (giro rápido) e `farewell` (aceno de despedida) conforme `LivingSceneEngine::SantaPose`, com histerese de 2,5 s, trocas imediatas em eventos e economia automática no perfil eco/estático.
+- Detalhes, diagnóstico e limites: [docs/SPOTIFY_QUOTA_SANTA_0191.md](docs/SPOTIFY_QUOTA_SANTA_0191.md).
+
 ## 0.19.0 — 01/12/2026 (Living Sound 3D, Repertório V2 e 5+ fontes alternativas de letras)
 
 - **Living Sound 3D em todos os 8 temas e 18 cenários das letras:** fundos 3D cinematográficos dedicados em WebP (`resources/living/` espelhados no Android), motor C++20 de partículas em 3 planos de profundidade com vento passivo ao mover o cursor/toque, 6 perfis de qualidade (`Auto`, `Ultra`, `Alta`, `Equilibrada`, `Econômica`, `Estática`) com proteção adaptativa de áudio, reatividade musical fora da thread de áudio (com compensação Bluetooth ±500 ms e fallback ambiente honesto) e tema Natal refinado com escala ajustável do Papai Noel e botão "Restaurar preset Natal legível".

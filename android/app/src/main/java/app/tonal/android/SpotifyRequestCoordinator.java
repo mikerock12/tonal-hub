@@ -14,6 +14,7 @@ final class SpotifyRequestCoordinator {
     private static final long WINDOW_MS = 30_000;
     private static final int MASS_PER_WINDOW = 24;
     private final LongSupplier wall, monotonic;
+    private final int bootCount;
     private final Consumer<String> persist;
     private final LinkedHashMap<String, Block> blocks = new LinkedHashMap<>();
     private final ArrayDeque<Long> starts = new ArrayDeque<>();
@@ -33,10 +34,17 @@ final class SpotifyRequestCoordinator {
         final Reason reason;
         final String family;
         final long retryAfter, receivedAt, deadlineEpoch, receivedMonotonic;
-        final long start, waitMillis;
+        final long start, waitMillis, baseWall, baseElapsed;
+        final int bootCount;
 
         Block(Reason reason, String family, long retryAfter, long receivedAt,
               long deadlineEpoch, long receivedMonotonic, long start, long waitMillis) {
+            this(reason, family, retryAfter, receivedAt, deadlineEpoch, receivedMonotonic, start, waitMillis, -1, receivedAt, 0);
+        }
+
+        Block(Reason reason, String family, long retryAfter, long receivedAt,
+              long deadlineEpoch, long receivedMonotonic, long start, long waitMillis,
+              int bootCount, long baseWall, long baseElapsed) {
             this.reason = reason;
             this.family = family;
             this.retryAfter = retryAfter;
@@ -45,32 +53,64 @@ final class SpotifyRequestCoordinator {
             this.receivedMonotonic = receivedMonotonic;
             this.start = start;
             this.waitMillis = waitMillis;
+            this.bootCount = bootCount;
+            this.baseWall = baseWall;
+            this.baseElapsed = baseElapsed;
         }
     }
 
     SpotifyRequestCoordinator(LongSupplier wall, LongSupplier monotonic, String saved,
                               Consumer<String> persist) {
+        this(wall, monotonic, -1, saved, persist);
+    }
+
+    SpotifyRequestCoordinator(LongSupplier wall, LongSupplier monotonic, int bootCount, String saved,
+                              Consumer<String> persist) {
         this.wall = wall;
         this.monotonic = monotonic;
+        this.bootCount = bootCount;
         this.persist = persist;
+        if (saved == null || saved.isEmpty()) return;
+        boolean resavedAfterReboot = false;
         for (String line : saved.split("\n", 66)) {
             String[] fields = line.split("\\|", -1);
-            if (fields.length != 7 || !fields[0].equals("1") || !fields[2].matches("[A-Z]+ /v1/[A-Za-z_/:]+")) continue;
+            boolean v1 = fields.length == 7 && fields[0].equals("1");
+            boolean v2 = fields.length == 10 && fields[0].equals("2");
+            if ((!v1 && !v2) || !fields[2].matches("[A-Z]+ /v1/[A-Za-z_/:]+")) continue;
             try {
                 Reason reason = Reason.valueOf(fields[1]);
                 long retry = Long.parseLong(fields[3]), received = Long.parseLong(fields[4]);
                 long until = Long.parseLong(fields[5]), reference = Long.parseLong(fields[6]);
-                if (received <= 0 || until < received || retry < -1 || reference < 0) continue;
+                int savedBoot = v2 ? Integer.parseInt(fields[7]) : -1;
+                long baseWall = v2 ? Long.parseLong(fields[8]) : received;
+                long baseElapsed = v2 ? Long.parseLong(fields[9]) : 0;
+                if (received <= 0 || until < received || retry < -1 || reference < 0 || baseWall < received || baseElapsed < 0) continue;
                 long now = wall.getAsLong(), steady = monotonic.getAsLong();
                 long amount = retry < 0 ? UNKNOWN_PROBE_MS : multiplySeconds(retry);
-                long elapsed = Math.max(0, now - received);
-                if (steady >= reference) elapsed = Math.min(elapsed, steady - reference);
+                boolean rebooted = savedBoot >= 0 && this.bootCount >= 0 && savedBoot != this.bootCount;
+                long elapsed;
+                int nextBoot = savedBoot;
+                long nextBaseWall = baseWall, nextBaseElapsed = baseElapsed, nextRef = reference;
+                if (rebooted) {
+                    elapsed = Math.max(baseElapsed, now - received);
+                    nextBoot = this.bootCount;
+                    nextBaseWall = Math.max(received, now);
+                    nextBaseElapsed = elapsed;
+                    nextRef = steady;
+                    resavedAfterReboot = true;
+                } else {
+                    long deltaWall = Math.max(0, now - baseWall);
+                    long clampedDelta = steady >= reference ? Math.min(deltaWall, steady - reference) : deltaWall;
+                    elapsed = baseElapsed + clampedDelta;
+                }
                 long remaining = amount == Long.MAX_VALUE ? amount : Math.max(0, amount - elapsed);
                 if (remaining == 0 && retry >= 0) continue;
-                Block block = new Block(reason, fields[2], retry, received, until, reference, steady, remaining);
+                Block block = new Block(reason, fields[2], retry, received, until, nextRef, steady, remaining,
+                    nextBoot, nextBaseWall, nextBaseElapsed);
                 blocks.put(key(block), block);
             } catch (IllegalArgumentException ignored) { }
         }
+        if (resavedAfterReboot) save();
     }
 
     static long retryAfter(String raw, String serverDate, long receivedAt) {
@@ -108,7 +148,8 @@ final class SpotifyRequestCoordinator {
         blocks.values().removeIf(block -> block.retryAfter >= 0 && remainingMillis(block) == 0);
         if (blocks.size() >= 64) reason = reason == Reason.ENDPOINT_LIMIT ? Reason.UNKNOWN_429 : reason;
         long now = monotonic.getAsLong();
-        Block next = new Block(reason, family, retryAfter, receivedAt, deadline(receivedAt, duration), now, now, duration);
+        Block next = new Block(reason, family, retryAfter, receivedAt, deadline(receivedAt, duration), now, now, duration,
+            bootCount, receivedAt, 0);
         Block previous = blocks.get(key(next));
         if (previous == null || duration >= remainingMillis(previous)
             || previous.retryAfter >= 0 && retryAfter < 0 && remainingMillis(previous) == 0)
@@ -122,6 +163,37 @@ final class SpotifyRequestCoordinator {
         if (global == null) return scoped;
         if (scoped == null || remainingMillis(global) >= remainingMillis(scoped)) return global;
         return scoped;
+    }
+
+    synchronized Block activeBlock() {
+        Block global = active("*");
+        if (global != null) return global;
+        Block longest = null;
+        for (Block block : blocks.values()) {
+            if (block.retryAfter >= 0 && remainingMillis(block) == 0) continue;
+            if (longest == null || remainingMillis(block) > remainingMillis(longest)) longest = block;
+        }
+        return longest;
+    }
+
+    synchronized void clearForClientChange() {
+        if (blocks.isEmpty()) return;
+        blocks.clear();
+        save();
+    }
+
+    String unlockClock(long remainingSeconds) {
+        if (remainingSeconds <= 0) return "";
+        long addMs = remainingSeconds > Long.MAX_VALUE / 1_000 ? 86_400_000L * 30L : remainingSeconds * 1_000L;
+        long now = wall.getAsLong();
+        long target = addMs > Long.MAX_VALUE - now ? now : now + addMs;
+        var zone = java.time.ZoneId.systemDefault();
+        var nowTime = java.time.Instant.ofEpochMilli(now).atZone(zone);
+        var unlockTime = java.time.Instant.ofEpochMilli(target).atZone(zone);
+        if (unlockTime.toLocalDate().equals(nowTime.toLocalDate())) {
+            return unlockTime.format(DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT));
+        }
+        return unlockTime.format(DateTimeFormatter.ofPattern("dd/MM HH:mm", Locale.ROOT));
     }
     synchronized Block importBlock() {
         Block longest = null;
@@ -172,9 +244,11 @@ final class SpotifyRequestCoordinator {
 
     private void save() {
         StringBuilder out = new StringBuilder();
-        for (Block block : blocks.values()) out.append("1|").append(block.reason).append('|')
+        for (Block block : blocks.values()) out.append("2|").append(block.reason).append('|')
             .append(block.family).append('|').append(block.retryAfter).append('|')
-            .append(block.receivedAt).append('|').append(block.deadlineEpoch).append('|').append(block.receivedMonotonic).append('\n');
+            .append(block.receivedAt).append('|').append(block.deadlineEpoch).append('|')
+            .append(block.receivedMonotonic).append('|').append(block.bootCount).append('|')
+            .append(block.baseWall).append('|').append(block.baseElapsed).append('\n');
         persist.accept(out.toString());
     }
 

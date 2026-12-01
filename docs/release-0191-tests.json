@@ -1,0 +1,87 @@
+{
+  "version": "0.19.1",
+  "androidVersionCode": 57,
+  "recordedAtUtc": "2026-12-01T22:30:00Z",
+  "sample": "Dados sintéticos e testes determinísticos locais em Windows x64; sem aparelho físico Android, AVD ou sessão Spotify autenticada ao vivo.",
+  "windows": {
+    "releaseCtestPassed": 16,
+    "releaseCtestTotal": 16,
+    "releaseCtestSeconds": 177.30,
+    "releaseCtest": [
+      ["listening_mix_core", "Passed", "0.06"],
+      ["transition_mixer", "Passed", "12.29"],
+      ["seasonal_resources", "Passed", "0.33"],
+      ["text_playlist_import", "Passed", "28.23"],
+      ["companion_unit", "Passed", "0.34"],
+      ["library_v4", "Passed", "70.85"],
+      ["living_data", "Passed", "0.03"],
+      ["living_scene", "Passed", "0.04"],
+      ["lyrics_providers", "Passed", "0.06"],
+      ["companion_ui_smoke", "Passed", "1.66"],
+      ["indie_catalog_unit", "Passed", "11.35"],
+      ["indie_ui_smoke", "Passed", "1.42"],
+      ["hub_ui_smoke", "Passed", "1.26"],
+      ["spotify_recovery", "Passed", "20.49"],
+      ["audio_integration", "Passed", "27.37"],
+      ["audio_ui_smoke", "Passed", "1.48"]
+    ],
+    "companionCtestPassed": 12,
+    "companionCtestTotal": 12,
+    "companionCtestSeconds": 132.62,
+    "qmlUiPassed": 63,
+    "qmlUiSuites": {
+      "lyrics": "9/9",
+      "playlist": "6/6",
+      "mix": "37/37",
+      "halloween": "3/3",
+      "christmas": "8/8"
+    },
+    "portableChecks": {
+      "zipCrcOk": true,
+      "zipFiles": 1439,
+      "privateRuntimeFiles": 0,
+      "TonalHub": "Passed",
+      "IndieTonal": "Passed",
+      "Tonalify": "Passed"
+    }
+  },
+  "staticChecks": {
+    "themes": "8 themes, 358 checks",
+    "lyricStyleLists": "12 fonts, 12 effects, 16 rail stops",
+    "museReproducible": true,
+    "santaClipsAdded": 7,
+    "santaClipsTotal": 8,
+    "santaAddedBytesTotal": 2004946
+  },
+  "rust": {
+    "jamTransportPassed": 3,
+    "jamTransportFailed": 0
+  },
+  "android": {
+    "hostJvmChecks": {
+      "PlaybackSafetyChecks": 20084,
+      "SpotifyCatalogPolicyChecks": 87,
+      "CatalogFormatChecks": 21,
+      "LyricColorChecks": 17,
+      "LivingCoreJavaChecks": "PASS"
+    },
+    "gradleVariantsCompiled": [
+      "compileReleaseJavaWithJavac",
+      "compileBenchmarkJavaWithJavac",
+      "compileComparisonJavaWithJavac",
+      ":automation:compileDebugJavaWithJavac"
+    ],
+    "jniAlignment16KiB": true,
+    "apkZipalign16KiB": true,
+    "legacyQwenLibs": 0,
+    "seasonalAssetsBundled": 25,
+    "livingAssetsBundled": 17,
+    "certificateSha256": "464ae7cf34f4f145541569db215f8fcdef5deda1be31921d8e366eed20aa22c2"
+  },
+  "limits": [
+    "Sem aparelho físico Android conectado ou medição de FPS/bateria em hardware real.",
+    "Sem execução em emulador AVD nesta entrega.",
+    "Sem sessão Spotify autenticada ao vivo; tratamento de HTTP 429, reboot e cache stale-while-429 validado por mocks sintéticos.",
+    "Nenhuma ferramenta ou aplicativo adicional foi instalado no PC durante esta tarefa."
+  ]
+}
