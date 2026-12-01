@@ -44,7 +44,14 @@ final class TransitionNative {
     /** {arm 0/1, upcomingMs, outroMs, introMs}; mesmas regras do Windows. */
     static native long[] plan(int outroSeconds,int introSeconds,long durationMs,long audibleRemainingMs,long upcomingMs);
     static final int PREROLL_MS=2500,LOAD_MARGIN_MS=6000;
+    static final String[] CURVE_IDS={"equal-power","linear","adaptive"};
+    static final String[] CURVE_NAMES={"Potência constante (suave)","Linear","Adaptativa (compensa correlação)"};
+    static int curveIndex(String id){for(int i=0;i<CURVE_IDS.length;i++)if(CURVE_IDS[i].equals(id))return i;return 0;}
     static native long[] planSilenceTrim(long durationMs,long audibleRemainingMs,long upcomingMs);
     static native int pickRandom(int previous,int random);
+    static native void setCurve(long handle,int curve);
+    static native void setEffectIntensity(long handle,float intensity);
+    static native void setDeclickMs(long handle,int ms);
+    static native float progress(long handle);
     private TransitionNative(){}
 }

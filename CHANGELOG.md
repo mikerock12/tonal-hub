@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.19.0 — 01/12/2026 (Living Sound 3D, Repertório V2 e 5+ fontes alternativas de letras)
+
+- **Living Sound 3D em todos os 8 temas e 18 cenários das letras:** fundos 3D cinematográficos dedicados em WebP (`resources/living/` espelhados no Android), motor C++20 de partículas em 3 planos de profundidade com vento passivo ao mover o cursor/toque, 6 perfis de qualidade (`Auto`, `Ultra`, `Alta`, `Equilibrada`, `Econômica`, `Estática`) com proteção adaptativa de áudio, reatividade musical fora da thread de áudio (com compensação Bluetooth ±500 ms e fallback ambiente honesto) e tema Natal refinado com escala ajustável do Papai Noel e botão "Restaurar preset Natal legível".
+- **Fontes alternativas de letras (além do LRCLIB):** busca em cascata com arquivo local `.lrc`/`.txt` + tag embutida e 5 fontes HTTPS alternativas (`NetEase`, `KuGou`, `QQ Music`, `Migu` sincronizadas e `lyrics.ovh` em texto simples), configuráveis individualmente com aviso explícito de privacidade.
+- **Normalização de gêneros, Repertório V2 e Bastidores do artista:** rejeição de IDs numéricos (`5646873`) e tags não musicais preservando gêneros com dígitos (`2 tone`, `8-bit`, `R&B`); agregação integral do período sem teto de 8 faixas, divisão fracionária `ms / k` sem dupla contagem pai+filho, separação entre clima sonoro (DSP local autorizado) e temas das letras; bandas encerradas e integrantes falecidos nunca marcados como "atual".
+- **Linha do tempo e transições:** máquina de estados do seek com desligamento imediato dos LEDs Natal ao voltar, curvas de crossfade (`equal-power`, `linear`, `adaptive` por correlação), intensidade ajustável e micro-rampa de de-click.
+- Detalhes, evidências e limites: [docs/REDESIGN_REPERTOIRE_VALIDATION.md](docs/REDESIGN_REPERTOIRE_VALIDATION.md).
+
 ## 0.18.4 — 28/11/2026
 
 - Biblioteca pessoal SQLite com escrita incremental, leitura paginada e busca local no Tonalify e IndieTonal. Removidos os tetos de 3.000 músicas e 7 MiB na importação.

@@ -117,6 +117,47 @@ Dialog {
                 onMoved: dialog.player.transitionIntroSeconds = Math.round(value)
             }
             Label {
+                visible: typeof dialog.player.transitionCurve !== "undefined"
+                text: qsTr("Curva de crossfade (TH-AUDIO-011)")
+                font.bold: true
+                color: dialog.ink
+            }
+            ComboBox {
+                id: curveBox
+                objectName: "transitionCurve"
+                visible: typeof dialog.player.transitionCurve !== "undefined"
+                Layout.fillWidth: true
+                enabled: dialog.player.transitionsEnabled
+                model: [
+                    { id: "equal-power", label: qsTr("Equal-power (padrão · suave)") },
+                    { id: "linear", label: qsTr("Linear (direto)") },
+                    { id: "adaptive", label: qsTr("Adaptativa por correlação (evita pico em faixas parecidas)") }
+                ]
+                textRole: "label"
+                currentIndex: {
+                    const cur = dialog.player.transitionCurve || "equal-power"
+                    for (let i = 0; i < model.length; ++i) if (model[i].id === cur) return i
+                    return 0
+                }
+                onActivated: (idx) => { dialog.player.transitionCurve = model[idx].id }
+            }
+            Label {
+                visible: typeof dialog.player.transitionIntensity !== "undefined"
+                text: qsTr("Intensidade do efeito: %1%").arg(Math.round(intensitySlider.value))
+                font.bold: true
+                color: dialog.ink
+            }
+            Slider {
+                id: intensitySlider
+                objectName: "transitionIntensity"
+                visible: typeof dialog.player.transitionIntensity !== "undefined"
+                Layout.fillWidth: true
+                from: 0; to: 100; stepSize: 5; snapMode: Slider.SnapAlways
+                enabled: dialog.player.transitionsEnabled
+                value: Math.round((dialog.player.transitionIntensity !== undefined ? dialog.player.transitionIntensity : 1.0) * 100)
+                onMoved: dialog.player.transitionIntensity = value / 100.0
+            }
+            Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 color: dialog.muted

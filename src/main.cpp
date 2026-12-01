@@ -22,6 +22,11 @@
 #include "DesktopUpdate.h"
 #include "MediaControls.h"
 #include "NetworkFactory.h"
+#include "visual/LivingSceneController.h"
+#include "visual/LivingSceneItem.h"
+#ifdef TONAL_ADVANCED_AUDIO
+#include "audio/AudioEngine.hpp"
+#endif
 
 int main(int argc, char *argv[])
 {
@@ -76,7 +81,17 @@ int main(int argc, char *argv[])
         App::setInstance(&backend);
 
         DesktopUpdate desktopUpdate;
+        LivingSceneController livingScene;
+        qmlRegisterType<LivingSceneItem>("TonalLiving", 1, 0, "LivingSceneCanvas");
+#ifdef TONAL_ADVANCED_AUDIO
+        if (auto *ae = backend.audio()) {
+            ae->setVisualTap([](void *ctx, const float *pcm, size_t count) noexcept {
+                static_cast<LivingSceneController *>(ctx)->pushAudioSamples(pcm, count);
+            }, &livingScene);
+        }
+#endif
         QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty(QStringLiteral("livingScene"), &livingScene);
         engine.rootContext()->setContextProperty(QStringLiteral("desktopUpdate"), &desktopUpdate);
         engine.rootContext()->setContextProperty(QStringLiteral("graphicsSafety"), &graphics);
         engine.setNetworkAccessManagerFactory(&networkFactory);
@@ -134,6 +149,10 @@ int main(int argc, char *argv[])
         }
 
         code = app.exec();
+#ifdef TONAL_ADVANCED_AUDIO
+        if (auto *ae = backend.audio())
+            ae->setVisualTap(nullptr, nullptr);
+#endif
     } // o App sai daqui: o librespot já parou quando a instância nova abrir
 
     if (App::restartRequested())

@@ -91,14 +91,18 @@ final class SeasonalDrawables {
         float fraction(){return getLevel()/10000f;}
         boolean active(){return host.isEnabled()&&playing.getAsBoolean()&&visible(host,area)&&ChristmasLights.allowed(host.getContext());}
         /** How many bulbs the star has passed; the position alone decides, never the clock. */
-        int litBulbs(int count){int lit=0;float edge=fraction();for(int i=0;i<count;i++)if((i+.5f)/count<=edge)lit++;return lit;}
+        int litBulbs(int count){int lit=0;float edge=fraction();for(int i=0;i<count;i++)if(PlaybackTimeline.bulbReached(i,count,edge))lit++;return lit;}
         private boolean settle(int count){
-            if(level.length!=count){level=new float[count];flare=new float[count];float edge=fraction();for(int i=0;i<count;i++)level[i]=(i+.5f)/count<=edge?1:0;}
+            if(level.length!=count){level=new float[count];flare=new float[count];float edge=fraction();for(int i=0;i<count;i++)level[i]=PlaybackTimeline.bulbReached(i,count,edge)?1:0;}
             boolean moving=false;float edge=fraction();
             for(int i=0;i<count;i++){
-                float wanted=(i+.5f)/count<=edge?1:0;
-                if(wanted==1&&level[i]==0)flare[i]=1;
-                if(level[i]!=wanted){level[i]=wanted>level[i]?Math.min(1,level[i]+.27f):Math.max(0,level[i]-.27f);moving=true;}
+                boolean reached=PlaybackTimeline.bulbReached(i,count,edge);
+                if(!reached){
+                    // TH-AUDIO-010: ao retroceder, apaga imediatamente os LEDs ultrapassados sem atraso decorativo.
+                    level[i]=0;flare[i]=0;continue;
+                }
+                if(level[i]==0)flare[i]=1;
+                if(level[i]<1){level[i]=Math.min(1,level[i]+.35f);moving=true;}
                 if(flare[i]>0){flare[i]=Math.max(0,flare[i]-.09f);moving=true;}
             }
             return moving;

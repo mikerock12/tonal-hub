@@ -100,7 +100,11 @@ public:
         require(band["facts"].toList().contains("Início: 1987 · encerrada em 1994"),"band period lost");
         const QDate today(2026,11,26);
         auto singer=members[0].toMap();singer["born"]="1967-02-20";
-        require(MusicCompanion::memberLine(singer,today)=="Vocalista — vocal, guitarra · desde 1987 · 59 anos","current member line");
+        require(!singer["current"].toBool()&&singer["memberStatus"]=="last_known","ended band member is never current");
+        require(MusicCompanion::memberLine(singer,today)=="Vocalista — vocal, guitarra · 1987–fim (última formação) · 59 anos","ended band last-known member line");
+        auto activeBand=MusicCompanion::artistFacts(QJsonObject{{"type","Group"},{"relations",rels},{"life-span",QJsonObject{{"begin","1987"},{"ended",false}}}});
+        auto activeSinger=activeBand["members"].toList()[0].toMap();activeSinger["born"]="1967-02-20";
+        require(MusicCompanion::memberLine(activeSinger,today)=="Vocalista — vocal, guitarra · desde 1987 · 59 anos","active band current member line");
         auto drummer=members[1].toMap();drummer["born"]="1967";drummer["died"]="1994-04-05";
         require(MusicCompanion::memberLine(drummer,today)=="Ex Baterista — bateria · 1988–1990 · 1967–1994 (aos cerca de 27 anos)","former member line");
         require(MusicCompanion::memberAge("","",today).isEmpty()&&MusicCompanion::memberAge("2030-01-01","",today).isEmpty(),"unknown age invented");

@@ -37,6 +37,7 @@ class FfmpegDecoder final : public IAudioDecoder
     {
         return m_network ? QString() : m_path;
     }
+    QString embeddedLyrics() const { return m_embeddedLyrics; }
 
   private:
     bool m_network = false;
@@ -51,7 +52,7 @@ class FfmpegDecoder final : public IAudioDecoder
     bool m_eof = false, m_hasGain = false;
     AudioFormat m_format;
     double m_duration = 0, m_gain = 0;
-    QString m_path;
+    QString m_path, m_embeddedLyrics;
     int64_t m_pts = 0, m_seekTarget = -1;
 };
 } // namespace tonal::audio
