@@ -36,6 +36,8 @@ QtObject {
   property int collectionStatus:200
   property int catalogStatus:200
   property int catalogReads:0
+  property bool rateLimited:false
+  property string rateLimitMessage:""
   property string catalogNext:""
   property var catalogPending:[]
   property bool catalogDeferred:false

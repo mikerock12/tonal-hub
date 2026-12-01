@@ -27,12 +27,23 @@ final class SpotifyClient {
     private final Activity activity;
     private volatile boolean closed;
     private final SpotifyCatalogPolicy catalogPolicy=new SpotifyCatalogPolicy();
+    private final SpotifySessionCache sessionCache=new SpotifySessionCache();
+    private final java.util.HashMap<String,java.util.ArrayList<GetWaiter>> inFlightGets=new java.util.HashMap<>();
     private final SpotifyRequestCoordinator coordinator;
     private static final ScheduledExecutorService deadlines=Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"spotify-deadlines");t.setDaemon(true);return t;});
     private final Secrets secrets;
     private final boolean engine;
+    private final File sessionCacheFile;
+    private volatile boolean sessionCacheLoaded;
+    private volatile boolean staleFallbackActive;
     private volatile JSONObject tokens;
     private volatile ServerSocket callback;
+    private static final class GetWaiter {
+        final Consumer<JSONObject> result;
+        final BiConsumer<Integer,String> failure;
+        final BooleanSupplier valid;
+        GetWaiter(Consumer<JSONObject> result,BiConsumer<Integer,String> failure,BooleanSupplier valid){this.result=result;this.failure=failure;this.valid=valid;}
+    }
     private static final class WebTask implements Runnable,Comparable<WebTask> {
         final int priority;final long order;final Runnable task;
         WebTask(int priority,long order,Runnable task){this.priority=priority;this.order=order;this.task=task;}
@@ -51,24 +62,98 @@ final class SpotifyClient {
     SpotifyClient(Activity activity){this(activity,false);}
     SpotifyClient(Activity activity,boolean engine){
         this.activity=activity;this.engine=engine;secrets=new Secrets(activity,engine);tokens=secrets.load();
+        this.sessionCacheFile=engine?null:new File(activity.getCacheDir(),"spotify-session-cache.dat");
+        int bootCount=-1;
+        if(!engine){
+            try{bootCount=android.provider.Settings.Global.getInt(activity.getContentResolver(),android.provider.Settings.Global.BOOT_COUNT,-1);}
+            catch(Exception ignored){}
+        }
         var preferences=activity.getSharedPreferences("spotify_request_policy",0);
+        String savedHash=preferences.getString("clientHash","");
+        String currentHash=clientHash(clientId());
         coordinator=new SpotifyRequestCoordinator(System::currentTimeMillis,android.os.SystemClock::elapsedRealtime,
-            preferences.getString("state",""),state->preferences.edit().putString("state",state).commit());
+            bootCount,preferences.getString("state",""),state->preferences.edit().putString("state",state).commit());
+        if(!currentHash.isEmpty()&&!currentHash.equals(savedHash)){
+            if(!savedHash.isEmpty()){
+                coordinator.clearForClientChange();
+                if(sessionCacheFile!=null)sessionCacheFile.delete();
+            }
+            preferences.edit().putString("clientHash",currentHash).apply();
+        }
+    }
+    private static String clientHash(String id){
+        if(id==null||id.trim().isEmpty())return "";
+        try{
+            byte[] digest=MessageDigest.getInstance("SHA-256").digest(id.trim().toLowerCase(java.util.Locale.ROOT).getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex=new StringBuilder(16);
+            for(int i=0;i<8;i++)hex.append(String.format(java.util.Locale.ROOT,"%02x",digest[i]&0xff));
+            return hex.toString();
+        }catch(Exception ignored){return "";}
+    }
+    private synchronized void ensureCacheLoaded(){
+        if(sessionCacheLoaded){return;}
+        sessionCacheLoaded=true;
+        if(sessionCacheFile==null||!sessionCacheFile.isFile())return;
+        try{
+            byte[] raw=java.nio.file.Files.readAllBytes(sessionCacheFile.toPath());
+            if(raw.length<=3*1024*1024)sessionCache.restore(new String(raw,StandardCharsets.UTF_8));
+        }catch(Exception ignored){}
+    }
+    private void scheduleCacheSave(){
+        if(sessionCacheFile==null||closed||!sessionCache.takeDirty())return;
+        final String data=sessionCache.serialize();
+        try{
+            worker.execute(()->{
+                if(closed)return;
+                try{java.nio.file.Files.write(sessionCacheFile.toPath(),data.getBytes(StandardCharsets.UTF_8));}
+                catch(IOException ignored){}
+            });
+        }catch(RejectedExecutionException ignored){}
     }
     int catalogEpoch(){return catalogPolicy.epoch();}
     SpotifyRequestCoordinator.Block importBlock(){return coordinator.importBlock();}
+    SpotifyRequestCoordinator.Block activeBlock(){return coordinator.activeBlock();}
+    String unlockClock(long remainingSeconds){return coordinator.unlockClock(remainingSeconds);}
+    boolean staleFallbackActive(){return staleFallbackActive;}
+    boolean isBlocked(String method,String path){
+        try{return coordinator.blocked(SpotifyCatalogPolicy.scope(method,apiUrl(path)))!=null;}
+        catch(IOException ignored){return false;}
+    }
+    boolean hasCached(String path){
+        try{
+            ensureCacheLoaded();
+            String url=apiUrl(path);
+            return catalogPolicy.cached(url)!=null||sessionCache.cachedStale(url)!=null;
+        }catch(IOException ignored){return false;}
+    }
     boolean canProbe(SpotifyRequestCoordinator.Block block){return coordinator.mayProbe(block);}
     long remaining(SpotifyRequestCoordinator.Block block){return coordinator.remaining(block);}
     boolean loggedIn(){return tokens!=null;}
     static String encode(String s){try{return java.net.URLEncoder.encode(s,"UTF-8");}catch(java.io.UnsupportedEncodingException impossible){throw new AssertionError(impossible);}}
     private static String random(){byte[] bytes=new byte[32];new SecureRandom().nextBytes(bytes);return Base64.encodeToString(bytes,Base64.URL_SAFE|Base64.NO_WRAP|Base64.NO_PADDING);}
     private String clientId(){return engine?ENGINE_CLIENT_ID:activity.getSharedPreferences("settings",0).getString("clientId","");}
-    void logout(){tokens=null;secrets.clear();catalogPolicy.clear();}
+    void logout(){
+        tokens=null;secrets.clear();catalogPolicy.clear();sessionCache.clear();staleFallbackActive=false;
+        if(sessionCacheFile!=null)sessionCacheFile.delete();
+    } // keep server cooldown even on logout (same clientId)
     private void deliver(Consumer<String> listener,String value){activity.runOnUiThread(()->{if(!closed)listener.accept(value);});}
     void login(String id,Consumer<String> result){
         if(!id.matches("[0-9a-fA-F]{32}")){deliver(result,"Client ID inválido (32 caracteres hexadecimais).");return;}
         if(engine&&!ENGINE_CLIENT_ID.equals(id)){deliver(result,"Identificação do motor inválida.");return;}
-        if(!engine)activity.getSharedPreferences("settings",0).edit().putString("clientId",id).apply();
+        if(!engine){
+            var policyPrefs=activity.getSharedPreferences("spotify_request_policy",0);
+            String previousHash=policyPrefs.getString("clientHash","");
+            String nextHash=clientHash(id);
+            if(!previousHash.isEmpty()&&!nextHash.isEmpty()&&!previousHash.equals(nextHash)){
+                coordinator.clearForClientChange();
+                catalogPolicy.clear();
+                sessionCache.clear();
+                staleFallbackActive=false;
+                if(sessionCacheFile!=null)sessionCacheFile.delete();
+            }
+            policyPrefs.edit().putString("clientHash",nextHash).apply();
+            activity.getSharedPreferences("settings",0).edit().putString("clientId",id).apply();
+        }
         final String redirect=engine?ENGINE_REDIRECT:REDIRECT;
         final String scopes=engine?ENGINE_SCOPES:SCOPES;
         worker.execute(()->{
@@ -126,25 +211,108 @@ final class SpotifyClient {
         get(path,result,(status,error)->failure.accept(error),valid,0);
     }
     void get(String path,Consumer<JSONObject> result,BiConsumer<Integer,String> failure,BooleanSupplier valid){
-        get(path,result,failure,valid,0);
+        get(path,result,failure,valid,0,false);
+    }
+    void getManual(String path,Consumer<JSONObject> result,Consumer<String> failure,BooleanSupplier valid){
+        get(path,result,(status,error)->failure.accept(error),valid,0,true);
     }
     private void get(String path,Consumer<JSONObject> result,BiConsumer<Integer,String> failure,BooleanSupplier valid,int attempt){
+        get(path,result,failure,valid,attempt,false);
+    }
+    private void get(String path,Consumer<JSONObject> result,BiConsumer<Integer,String> failure,BooleanSupplier valid,int attempt,boolean manual){
         if(closed||!valid.getAsBoolean())return;
-        webExecute("GET",path,false,()->{if(closed||!valid.getAsBoolean())return;try{
-            int epoch=catalogPolicy.epoch();String url=apiUrl(path);
-            String cached=catalogPolicy.cached(url);
-            JSONObject json=cached!=null?new JSONObject(cached):catalogRequest(url,"GET",null,"application/json",false,false,()->{});
-            if(cached==null&&json.optJSONArray("items")!=null)catalogPolicy.remember(url,json.toString(),epoch);
-            activity.runOnUiThread(()->{if(!closed&&valid.getAsBoolean())result.accept(json);});
-        }catch(Exception error){
-            if(error instanceof ApiFailure){ApiFailure api=(ApiFailure)error;
-                if(api.status==401&&attempt<1){synchronized(this){if(tokens!=null)MusicStore.put(tokens,"expires_at",0);}get(path,result,failure,valid,attempt+1);return;}
-                if(api.status==429&&api.block!=null&&api.retryAfter>=0&&api.retryAfter<=30
-                    &&api.block.reason!=SpotifyRequestCoordinator.Reason.QUOTA_EXCEEDED&&attempt<2){
-                    deadlines.schedule(()->get(path,result,failure,valid,attempt+1),Math.max(1,api.retryAfter)*1000+ThreadLocalRandom.current().nextInt(100,350),TimeUnit.MILLISECONDS);return;}
+        webExecute("GET",path,false,()->{if(closed||!valid.getAsBoolean())return;
+            String url=null;
+            boolean leader=false;
+            try{
+                ensureCacheLoaded();
+                int epoch=catalogPolicy.epoch();
+                int sessionEpoch=sessionCache.epoch();
+                url=apiUrl(path);
+                String cached=catalogPolicy.cached(url);
+                if(cached==null)cached=sessionCache.cachedFresh(url);
+                if(cached!=null&&!manual){
+                    JSONObject json=new JSONObject(cached);
+                    activity.runOnUiThread(()->{if(!closed&&valid.getAsBoolean())result.accept(json);});
+                    return;
+                }
+                boolean cacheable=SpotifySessionCache.freshTtlMs(url)>0||SpotifyCatalogPolicy.discography(url);
+                if(attempt==0&&cacheable){
+                    synchronized(inFlightGets){
+                        var waiters=inFlightGets.get(url);
+                        if(waiters!=null){waiters.add(new GetWaiter(result,failure,valid));return;}
+                        waiters=new java.util.ArrayList<>();
+                        waiters.add(new GetWaiter(result,failure,valid));
+                        inFlightGets.put(url,waiters);
+                        leader=true;
+                    }
+                }
+                String staleOnBlock=null;
+                if(!manual&&isBlocked("GET",url)){
+                    staleOnBlock=sessionCache.cachedStale(url);
+                }
+                if(staleOnBlock!=null){
+                    staleFallbackActive=true;
+                    JSONObject json=new JSONObject(staleOnBlock);
+                    dispatchGetSuccess(url,leader,result,valid,json);
+                    return;
+                }
+                JSONObject json=catalogRequest(url,"GET",null,"application/json",false,manual,()->{});
+                String raw=json.toString();
+                if(json.optJSONArray("items")!=null)catalogPolicy.remember(url,raw,epoch);
+                if(sessionCache.remember(url,raw,sessionEpoch))scheduleCacheSave();
+                if(!url.contains("/v1/me/player"))staleFallbackActive=false;
+                dispatchGetSuccess(url,leader,result,valid,json);
+            }catch(Exception error){
+                if(error instanceof ApiFailure api){
+                    if(api.status==429&&url!=null){
+                        String stale=sessionCache.cachedStale(url);
+                        if(stale!=null){
+                            try{
+                                staleFallbackActive=true;
+                                JSONObject json=new JSONObject(stale);
+                                dispatchGetSuccess(url,leader,result,valid,json);
+                                return;
+                            }catch(Exception ignored){}
+                        }
+                    }
+                    java.util.ArrayList<GetWaiter> waiters=takeWaiters(url,leader,result,failure,valid);
+                    if(api.status==401&&attempt<1){
+                        synchronized(this){if(tokens!=null)MusicStore.put(tokens,"expires_at",0);}
+                        for(GetWaiter w:waiters)if(w.valid.getAsBoolean())get(path,w.result,w.failure,w.valid,attempt+1);
+                        return;
+                    }
+                    if(api.status==429&&api.block!=null&&api.retryAfter>=0&&api.retryAfter<=30
+                        &&api.block.reason!=SpotifyRequestCoordinator.Reason.QUOTA_EXCEEDED&&attempt<2){
+                        long delayMs=Math.max(1,api.retryAfter)*1000+ThreadLocalRandom.current().nextInt(100,350);
+                        for(GetWaiter w:waiters)if(w.valid.getAsBoolean())deadlines.schedule(()->get(path,w.result,w.failure,w.valid,attempt+1),delayMs,TimeUnit.MILLISECONDS);
+                        return;
+                    }
+                    dispatchGetFailure(waiters,api.status,api.getMessage());
+                    return;
+                }
+                java.util.ArrayList<GetWaiter> waiters=takeWaiters(url,leader,result,failure,valid);
+                dispatchGetFailure(waiters,0,error.getMessage());
             }
-            activity.runOnUiThread(()->{if(!closed&&valid.getAsBoolean())failure.accept(error instanceof ApiFailure api?api.status:0,error.getMessage());});
-        }});
+        });
+    }
+    private java.util.ArrayList<GetWaiter> takeWaiters(String url,boolean leader,Consumer<JSONObject> result,BiConsumer<Integer,String> failure,BooleanSupplier valid){
+        if(leader&&url!=null){
+            synchronized(inFlightGets){
+                var list=inFlightGets.remove(url);
+                if(list!=null)return list;
+            }
+        }
+        var single=new java.util.ArrayList<GetWaiter>(1);
+        single.add(new GetWaiter(result,failure,valid));
+        return single;
+    }
+    private void dispatchGetSuccess(String url,boolean leader,Consumer<JSONObject> result,BooleanSupplier valid,JSONObject json){
+        var waiters=takeWaiters(url,leader,result,null,valid);
+        activity.runOnUiThread(()->{if(closed)return;for(GetWaiter w:waiters)if(w.valid.getAsBoolean())w.result.accept(json);});
+    }
+    private void dispatchGetFailure(java.util.ArrayList<GetWaiter> waiters,int status,String message){
+        activity.runOnUiThread(()->{if(closed)return;for(GetWaiter w:waiters)if(w.valid.getAsBoolean())w.failure.accept(status,message);});
     }
     private JSONObject catalogRequest(String url,String method,String body,String mime,boolean mass,boolean manual,Runnable sent) throws Exception {
         String family=SpotifyCatalogPolicy.scope(method,url);
@@ -200,7 +368,7 @@ final class SpotifyClient {
         return uri.toString();
     }
     void mutate(String method,String path,JSONObject body,Consumer<JSONObject> result,Consumer<String> failure){
-        webExecute(method,path,false,()->{if(closed)return;try{JSONObject json=catalogRequest(apiUrl(path),method,body==null?null:body.toString(),"application/json",false,false,()->{});activity.runOnUiThread(()->{if(!closed)result.accept(json);});}catch(Exception error){deliver(failure,error.getMessage());}});
+        webExecute(method,path,false,()->{if(closed)return;try{String url=apiUrl(path);JSONObject json=catalogRequest(url,method,body==null?null:body.toString(),"application/json",false,false,()->{});if(sessionCache.invalidateForMutation(method,url))scheduleCacheSave();activity.runOnUiThread(()->{if(!closed)result.accept(json);});}catch(Exception error){deliver(failure,error.getMessage());}});
     }
     static final class ApiFailure extends IOException {
         final int status;
@@ -224,7 +392,9 @@ final class SpotifyClient {
     private void importRequest(String method,String path,String payload,String mime,Consumer<JSONObject> result,Consumer<Exception> failure,BooleanSupplier valid,Runnable sent,boolean mass,boolean manual,int attempt){
         if(closed||!valid.getAsBoolean())return;
         webExecute(method,path,mass,()->{if(closed||!valid.getAsBoolean())return;try{
-            JSONObject value=catalogRequest(apiUrl(path),method,payload,mime,mass,manual,sent);
+            String url=apiUrl(path);
+            JSONObject value=catalogRequest(url,method,payload,mime,mass,manual,sent);
+            if(!"GET".equalsIgnoreCase(method)&&sessionCache.invalidateForMutation(method,url))scheduleCacheSave();
             activity.runOnUiThread(()->{if(!closed&&valid.getAsBoolean())result.accept(value);});
         }catch(Exception error){
             if(error instanceof AdmissionDelay){
@@ -262,5 +432,5 @@ final class SpotifyClient {
             if(body.trim().isEmpty())return new JSONObject();Object parsed=new JSONTokener(body).nextValue();return parsed instanceof JSONArray?new JSONObject().put("items",parsed):(JSONObject)parsed;
         }finally{deadline.cancel(false);connection.disconnect();}
     }
-    void close(){closed=true;try{if(callback!=null)callback.close();}catch(IOException ignored){}web.shutdownNow();worker.shutdownNow();}
+    void close(){closed=true;synchronized(inFlightGets){inFlightGets.clear();}try{if(callback!=null)callback.close();}catch(IOException ignored){}web.shutdownNow();worker.shutdownNow();}
 }

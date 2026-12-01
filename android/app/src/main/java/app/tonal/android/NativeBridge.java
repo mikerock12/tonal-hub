@@ -16,6 +16,7 @@ public final class NativeBridge {
     public static void onJamResult(long epoch,String json){if(epoch!=generation||json.length()>600*1024)return;main.post(()->{Consumer<String> listener=jamListener,stats=artistStatsListener;if(epoch==generation&&listener!=null)listener.accept(json);if(epoch==generation&&stats!=null)stats.accept(json);});}
     /** Engine position events (Seeked/PositionChanged), delivered on the main thread. */
     static volatile java.util.function.BiConsumer<String,Integer> progressObserver;
+    static volatile java.util.function.BiConsumer<String,Integer> trackInfoObserver;
     static volatile java.util.function.BiConsumer<Integer,Boolean> queueEditObserver;
     static final CopyOnWriteArrayList<Consumer<String>> commandListeners=new CopyOnWriteArrayList<>();
     static final PlaybackIntent intent=new PlaybackIntent();
@@ -54,7 +55,12 @@ public final class NativeBridge {
     /** Faixa carregada pelo motor, com a duração do catálogo (TrackChanged). */
     public static void onTrackInfo(long epoch,String uri,int duration){
         if(epoch!=generation)return;
-        main.post(()->{if(epoch==generation)Transitions.onTrack(uri,duration);});
+        main.post(()->{
+            if(epoch!=generation)return;
+            Transitions.onTrack(uri,duration);
+            var observer=trackInfoObserver;
+            if(observer!=null)observer.accept(uri,duration);
+        });
     }
     public static native void playFile(String path);
     static final AudioOutput audio = new AudioOutput();

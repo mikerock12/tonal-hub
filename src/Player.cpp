@@ -6,6 +6,8 @@
 #include "LibrespotProcess.h"
 #include "SpotifyApi.h"
 
+#include <QCoreApplication>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSettings>
@@ -133,6 +135,10 @@ Player::Player(SpotifyApi *api, LibrespotProcess *librespot, AuthManager *auth,
   connect(m_librespot, &LibrespotProcess::playbackEvent, this,
           [this] { refreshSoon(250); });
   connect(m_librespot, &LibrespotProcess::queueEditFinished, this, &Player::finishQueueEdit);
+  connect(m_api, &SpotifyApi::rateLimitedChanged, this, [this] {
+    if (!m_api->isRateLimited() && !localPlayback() && m_auth->isAuthenticated())
+      refreshSoon(1000);
+  });
   connect(m_librespot, &LibrespotProcess::stateChanged, this, &Player::queueChanged);
   connect(m_librespot, &LibrespotProcess::sessionLost, this,
           &Player::rememberForResume);
@@ -452,6 +458,10 @@ void Player::refresh() {
     return;
   if (!m_auth->isAuthenticated() || m_requestInFlight)
     return;
+  if (m_api->isRateLimited()) {
+    scheduleNextPoll();
+    return;
+  }
   m_requestInFlight = true;
   const auto transportGeneration = m_transportGeneration;
   const auto seekGeneration = m_seekGeneration;
@@ -476,11 +486,20 @@ void Player::refresh() {
 }
 
 void Player::scheduleNextPoll() {
-  int interval = m_isPlaying ? 5000 : 15000;
-  if (m_isPlaying && m_durationMs > 0) {
-    const int remaining = m_durationMs - positionMs();
-    if (remaining > 0 && remaining < interval)
-      interval = remaining + 600; // pega a troca de faixa na hora
+  int interval = 60000;
+  if (m_api->isRateLimited()) {
+    interval = 60000;
+  } else if (m_isPlaying) {
+    interval = playingHere() ? 30000 : 15000;
+    if (m_durationMs > 0) {
+      const int remaining = m_durationMs - positionMs();
+      if (remaining > 0 && remaining < interval)
+        interval = remaining + 600; // pega a troca de faixa na hora
+    }
+  } else {
+    auto *gui = qobject_cast<QGuiApplication *>(QCoreApplication::instance());
+    const bool inactive = gui && gui->applicationState() != Qt::ApplicationActive;
+    interval = inactive ? 120000 : 60000;
   }
   m_pollTimer.start(interval);
 }

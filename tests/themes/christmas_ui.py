@@ -92,6 +92,19 @@ Pane {
    art.visible=false;wait(80);grabImage(box).save("without-cover.png");art.visible=true
    front.visible=false;santa.visible=false;wait(80);grabImage(box).save("back-only.png");front.visible=true;santa.visible=true
   }
+  function test_santa_multi_clip_poses(){
+   Theme.setTheme("natal");wait(80)
+   const poses=["idle","sway","dance-b","accent","handoff","skip-turn","farewell"]
+   for(const pose of poses){
+    santa.poseOverride=pose
+    tryVerify(()=>santa.status===AnimatedImage.Ready&&santa.frameCount>=16&&santa.frameCount<81,6000)
+    if(pose==="idle"){wait(60);grabImage(santa).save("santa-idle.png")}
+    if(pose==="accent"){wait(60);grabImage(santa).save("santa-accent.png")}
+   }
+   santa.poseOverride=""
+   tryVerify(()=>santa.status===AnimatedImage.Ready&&santa.frameCount===81,6000)
+   compare(santa.frameCount,81)
+  }
  }
 }
 ''', encoding='utf-8')
@@ -114,4 +127,7 @@ assert ImageChops.difference(early, late).getbbox(), 'Moving the star must chang
 back = Image.open(OUT / 'back-only.png').convert('RGB')
 layers = Image.open(OUT / 'layers.png').convert('RGB')
 assert ImageChops.difference(back, layers).getbbox(), 'The front garland must cross the cover'
-print('CHRISTMAS_VISUAL_PASS: lights follow the star, Santa follows playback, layers on both sides of the cover')
+santa_idle = Image.open(OUT / 'santa-idle.png').convert('RGB')
+santa_accent = Image.open(OUT / 'santa-accent.png').convert('RGB')
+assert ImageChops.difference(santa_idle, santa_accent).getbbox(), 'Distinct Santa pose clips must render differently'
+print('CHRISTMAS_VISUAL_PASS: lights follow the star, Santa follows playback, multi-pose clips switch, layers on both sides of the cover')

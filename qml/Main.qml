@@ -139,9 +139,67 @@ ApplicationWindow {
             color: Theme.panel
             clip: true
 
+            Rectangle {
+                id: rateLimitBanner
+                property string liveMessage: App.api.rateLimited ? App.api.rateLimitMessage : ""
+                visible: App.auth.authenticated && App.api.rateLimited && liveMessage !== ""
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                height: visible ? rateRow.implicitHeight + 16 : 0
+                color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14)
+                Timer {
+                    interval: 1000
+                    repeat: true
+                    running: App.auth.authenticated && App.api.rateLimited
+                    onTriggered: rateLimitBanner.liveMessage = App.api.refreshRateLimitMessage()
+                }
+                Connections {
+                    target: App.api
+                    function onRateLimitedChanged() { rateLimitBanner.liveMessage = App.api.rateLimitMessage }
+                }
+                Row {
+                    id: rateRow
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.margins: 14
+                    spacing: 12
+                    Column {
+                        width: Math.max(120, parent.width - switchClientBtn.width - 12)
+                        spacing: 2
+                        Label {
+                            width: parent.width
+                            text: rateLimitBanner.liveMessage
+                            color: Theme.textPrimary
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            wrapMode: Text.Wrap
+                        }
+                        Label {
+                            width: parent.width
+                            text: qsTr("O motor de áudio e os itens já carregados nesta sessão continuam disponíveis.")
+                            color: Theme.textSecondary
+                            font.pixelSize: 12
+                            wrapMode: Text.Wrap
+                        }
+                    }
+                    PillButton {
+                        id: switchClientBtn
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: qsTr("Trocar Client ID")
+                        primary: false
+                        onClicked: App.auth.logout()
+                    }
+                }
+            }
+
             Loader {
                 id: pageLoader
-                anchors.fill: parent
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: rateLimitBanner.visible ? rateLimitBanner.bottom : parent.top
+                anchors.bottom: parent.bottom
                 sourceComponent: {
                     if(!App.auth.authenticated && App.audio.localActive) return localAudioPage
                     switch (Nav.current.page) {

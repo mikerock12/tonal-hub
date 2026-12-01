@@ -95,10 +95,21 @@ Flickable {
             }
             root.serviceRecent = pending
             root.buildShortcuts()
-            // Playlists e artistas do histórico vêm sem nome: busca os metadados (poucas chamadas).
-            for (let j = 0; j < pending.length; ++j) {
+            // Playlists e artistas do histórico vêm sem nome: busca os metadados (no máximo 4 chamadas).
+            let lookups = 0
+            for (let j = 0; j < pending.length && lookups < 4; ++j) {
                 const p = pending[j]
                 if (p.title !== "") continue
+                if (p.kind === "playlist") {
+                    const known = root.myPlaylists.find(c => c.id === p.id)
+                    if (known) {
+                        const copy = root.serviceRecent.slice()
+                        const idx = copy.findIndex(c => c.uri === p.uri)
+                        if (idx >= 0) { copy[idx] = known; root.serviceRecent = copy; root.buildShortcuts() }
+                        continue
+                    }
+                }
+                lookups++
                 const path = p.kind === "playlist" ? "/playlists/" + p.id : "/artists/" + p.id
                 const q = p.kind === "playlist" ? { fields: "id,uri,name,description,images,owner(display_name,id)" } : {}
                 App.api.call("GET", path, q, null, function(s, obj) {
@@ -114,7 +125,7 @@ Flickable {
         })
 
         App.api.call("GET", "/me/top/artists", { limit: 10, time_range: "short_term" }, null, function(status, data) {
-            if(status===200){root.topArtists=data.items.map(a=>root.cardFor("artist",a));for(const artist of data.items.slice(0,3))App.api.call("GET","/artists/"+artist.id+"/albums",{include_groups:"album,single",limit:5},null,function(code,result){if(code===200){const heard={};for(const a of root.localAlbums)heard[a.uri]=true;root.suggestions=root.mergeAlbums(root.suggestions,result.items.map(a=>root.cardFor("album",a))).filter(a=>!heard[a.uri]).slice(0,12)}})}
+            if(status===200){root.topArtists=data.items.map(a=>root.cardFor("artist",a));if(!App.api.rateLimited)for(const artist of data.items.slice(0,2))App.api.call("GET","/artists/"+artist.id+"/albums",{include_groups:"album,single",limit:5},null,function(code,result){if(code===200){const heard={};for(const a of root.localAlbums)heard[a.uri]=true;root.suggestions=root.mergeAlbums(root.suggestions,result.items.map(a=>root.cardFor("album",a))).filter(a=>!heard[a.uri]).slice(0,12)}})}
         })
         App.api.call("GET", "/me/top/tracks", { limit: 10, time_range: "short_term" }, null, function(status, data) {
             if (status === 200) root.topTracks = data.items.map(t => root.cardFor("track", t))

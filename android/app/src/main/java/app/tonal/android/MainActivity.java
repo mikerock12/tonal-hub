@@ -48,6 +48,46 @@ public final class MainActivity extends Activity {
     // The engine seeks locally. Keep the shown clock on the requested position until
     // its Seeked event arrives; a late Web API poll must not pull the bar back.
     private final java.util.function.BiConsumer<String,Integer> progressObserver=(uri,position)->{if(this.local||!uri.equals(this.currentUri))return;long now=SystemClock.elapsedRealtime();if(now<this.seekGuardUntil&&Math.abs(position-this.seekTarget)>SEEK_TOLERANCE_MS)return;this.positionMs=PositionSync.reconcile(currentPosition(),position,this.clockPlaying);this.positionAt=now;this.lastEnginePositionAt=now;};
+    private final java.util.function.BiConsumer<String,Integer> trackInfoObserver=this::onEngineTrackInfo;
+    private void onEngineTrackInfo(String uri,int duration){
+        if(destroyed||this.local||uri==null||uri.isEmpty())return;
+        if(uri.equals(this.currentUri)){
+            if(duration>0&&this.durationMs<=0)this.durationMs=duration;
+            return;
+        }
+        JSONObject localRow=null;
+        for(int i=orderedCursor;i<orderedQueue.size();i++){
+            if(uri.equals(orderedQueue.get(i).optString("uri"))){localRow=orderedQueue.get(i);break;}
+        }
+        if(localRow==null){
+            JSONObject stored=MusicStore.get(this).storedTrack("Spotify|"+uri);
+            if(stored.length()>0&&!stored.optString("title").isEmpty()){
+                localRow=new JSONObject();
+                MusicStore.put(localRow,"uri",uri);
+                MusicStore.put(localRow,"name",stored.optString("title"));
+                MusicStore.put(localRow,"duration_ms",duration>0?duration:stored.optInt("durationMs"));
+                JSONObject artist=new JSONObject();
+                MusicStore.put(artist,"name",stored.optString("artist"));
+                MusicStore.put(artist,"id",stored.optString("artistId"));
+                MusicStore.put(localRow,"artists",new JSONArray().put(artist));
+                JSONObject album=new JSONObject();
+                MusicStore.put(album,"name",stored.optString("album"));
+                MusicStore.put(album,"id",stored.optString("albumId"));
+                if(!stored.optString("image").isEmpty()){
+                    JSONObject img=new JSONObject();
+                    MusicStore.put(img,"url",stored.optString("image"));
+                    MusicStore.put(album,"images",new JSONArray().put(img));
+                }
+                MusicStore.put(localRow,"album",album);
+            }
+        }
+        if(localRow!=null){
+            positionMs=0;positionAt=SystemClock.elapsedRealtime();
+            expectedUri="";setTrack(localRow);
+        }else if(foreground&&api!=null&&api.loggedIn()&&!polling&&!api.isBlocked("GET","me/player")){
+            pollPlayerState();
+        }
+    }
     private static final int SEEK_TOLERANCE_MS=1500;private long seekGuardUntil;private int seekTarget;
     private void anchorSeek(String value){try{seekTarget=Math.max(0,Math.min(durationMs>0?durationMs:Integer.MAX_VALUE,Integer.parseInt(value)));}catch(NumberFormatException ignored){return;}positionMs=seekTarget;positionAt=SystemClock.elapsedRealtime();seekGuardUntil=positionAt+3000;}
     private boolean connecting,diagnostics,shuffle,repeat,clockPlaying;
@@ -62,13 +102,22 @@ public final class MainActivity extends Activity {
     private long lastPoll;
     private String currentUri="",queriedLikeUri="";
     private final Consumer<String> statusListener=value->{if(clockPlaying)positionMs=currentPosition();positionAt=SystemClock.elapsedRealtime();clockPlaying=NativeBridge.playing;if(status!=null)status.setText(value);if(value.startsWith("Pronto •")){connecting=false;if(pendingPlayback!=null){Runnable run=pendingPlayback;pendingPlayback=null;run.run();}}if(value.startsWith("Falha")||value.startsWith("Tempo")||value.startsWith("Sessão")){connecting=false;}if(value.startsWith("Reconectando"))connecting=true;updateTransport();};
+    private void pollPlayerState(){
+        if(destroyed||local||!NativeBridge.ready||api==null||!api.loggedIn()||polling)return;
+        if(api.isBlocked("GET","me/player"))return;
+        polling=true;lastPoll=SystemClock.elapsedRealtime();
+        int revision=playbackRevision;
+        api.get("me/player",json->{polling=false;if(revision==playbackRevision)updatePlayer(json);},error->{polling=false;});
+    }
     private final Runnable ticker=new Runnable(){public void run(){
         if(destroyed)return;
         updateTransport();
         if(!local&&api.loggedIn())jamClient.check();
-        if(!local&&NativeBridge.ready&&api.loggedIn()&&!polling&&SystemClock.elapsedRealtime()-lastPoll>3000){
-            polling=true;lastPoll=SystemClock.elapsedRealtime();
-            int revision=playbackRevision;api.get("me/player",json->{polling=false;if(revision==playbackRevision)updatePlayer(json);},error->{polling=false;});
+        long now=SystemClock.elapsedRealtime();
+        boolean freshEngine=lastEnginePositionAt>0&&now-lastEnginePositionAt<15000;
+        long pollInterval=NativeBridge.playing?(freshEngine?60000:30000):0;
+        if(!local&&NativeBridge.ready&&api.loggedIn()&&!polling&&pollInterval>0&&now-lastPoll>=pollInterval){
+            pollPlayerState();
         }
         handler.postDelayed(this,diagnostics?2500:NativeBridge.playing||api.loggedIn()?1000:5000);
     }};
@@ -80,7 +129,7 @@ public final class MainActivity extends Activity {
         api=new SpotifyClient(this);engineApi=new SpotifyClient(this,true);ui=new Ui(this);artwork=new Artwork(this);jamClient=new JamClient(this,api);
         diagnostics=BuildConfig.DEBUG&&(getIntent().getBooleanExtra("benchmark",false)||getIntent().getBooleanExtra("selfTest",false)||getIntent().getBooleanExtra("streamingBenchmark",false)||getIntent().getBooleanExtra("catalogTest",false));
         buildShell();catalog=new CatalogScreen(this,api,artwork,body);
-        setContentView(root);updates.onOpen();if(BuildConfig.DEBUG&&getIntent().getBooleanExtra("songPageFixture",false))handler.post(()->DebugSongPage.show(this,api));if(BuildConfig.DEBUG&&getIntent().getBooleanExtra("openSetlists",false))handler.post(()->DebugSongPage.setlists(this,api));if(BuildConfig.DEBUG&&(getIntent().getBooleanExtra("mixUiFixture",false)||queueFixture()))handler.post(this::mixUiFixture);if(BuildConfig.DEBUG&&getIntent().getBooleanExtra("openTextPlaylist",false))handler.post(()->TextPlaylistWizard.show(this,api));if(BuildConfig.DEBUG&&getIntent().getBooleanExtra("openLyricStyle",false))handler.post(()->LyricAppearance.show(this,MusicStore.get(this),()->{}));NativeBridge.listeners.add(statusListener);NativeBridge.commandListeners.add(commandObserver);NativeBridge.progressObserver=progressObserver;NativeBridge.queueEditObserver=queueEditObserver;home();String literal=getIntent().getStringExtra("literalQuery");if(literal!=null)catalog.search(literal);
+        setContentView(root);updates.onOpen();if(BuildConfig.DEBUG&&getIntent().getBooleanExtra("songPageFixture",false))handler.post(()->DebugSongPage.show(this,api));if(BuildConfig.DEBUG&&getIntent().getBooleanExtra("openSetlists",false))handler.post(()->DebugSongPage.setlists(this,api));if(BuildConfig.DEBUG&&(getIntent().getBooleanExtra("mixUiFixture",false)||queueFixture()))handler.post(this::mixUiFixture);if(BuildConfig.DEBUG&&getIntent().getBooleanExtra("openTextPlaylist",false))handler.post(()->TextPlaylistWizard.show(this,api));if(BuildConfig.DEBUG&&getIntent().getBooleanExtra("openLyricStyle",false))handler.post(()->LyricAppearance.show(this,MusicStore.get(this),()->{}));NativeBridge.listeners.add(statusListener);NativeBridge.commandListeners.add(commandObserver);NativeBridge.progressObserver=progressObserver;NativeBridge.trackInfoObserver=trackInfoObserver;NativeBridge.queueEditObserver=queueEditObserver;home();String literal=getIntent().getStringExtra("literalQuery");if(literal!=null)catalog.search(literal);
         if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,()->{if(!catalog.back())leaveToHub();});
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},10);
         loadDsp();
@@ -115,7 +164,7 @@ public final class MainActivity extends Activity {
     }
     private void home(){catalog.home();}
     void showHome(){home();}
-    void songPageClosed(){catalog.refreshHome();}
+    void songPageClosed(){catalog.refreshLocalHome();}
     boolean isForeground(){return foreground&&!destroyed;}
     void showJam(){jamClient.show();}
     boolean isCurrentTrack(String uri){return !local&&uri.equals(currentUri);}
@@ -500,7 +549,7 @@ public final class MainActivity extends Activity {
     }
     void playPersonalMix(JSONArray values,boolean random,boolean discovery){ArrayList<JSONObject> tracks=new ArrayList<>();for(Object v:MusicStore.values(values)){JSONObject t=(JSONObject)v;if(t.optString("provider").equals("Local")){if(tracks.isEmpty()){playLocal(new File(t.optString("localFile")),t.optString("title"));return;}continue;}if(!t.optString("provider").equals("Spotify"))continue;JSONObject item=new JSONObject();MusicStore.put(item,"uri",t.optString("uri"));MusicStore.put(item,"name",t.optString("title"));MusicStore.put(item,"duration_ms",t.optInt("durationMs"));JSONObject artist=new JSONObject();MusicStore.put(artist,"name",t.optString("artist"));MusicStore.put(artist,"id",t.optString("artistId"));MusicStore.put(item,"artists",new JSONArray().put(artist));JSONObject album=new JSONObject();MusicStore.put(album,"name",t.optString("album"));MusicStore.put(album,"id",t.optString("albumId"));if(t.optInt("year")>0)MusicStore.put(album,"release_date",String.valueOf(t.optInt("year")));JSONObject img=new JSONObject();MusicStore.put(img,"url",t.optString("image"));MusicStore.put(album,"images",new JSONArray().put(img));MusicStore.put(item,"album",album);tracks.add(item);}if(!tracks.isEmpty()){if(random||discovery)playMix(tracks,0,random,discovery,false);else playTracks(tracks,0,"",tracks.get(0));}}
     void trackPersonalMenu(JSONObject track){MusicPanel.trackMenu(this,api,track);}
-    private void setTrack(JSONObject item){if(!item.optString("uri").equals(currentUri)){seekGuardUntil=0;lastEnginePositionAt=0;queueRevision++;}if(!item.optString("uri").equals(currentUri)&&!orderedQueue.isEmpty()){int found=-1;for(int i=orderedCursor;i<orderedQueue.size();i++)if(item.optString("uri").equals(orderedQueue.get(i).optString("uri"))){found=i;break;}if(found<0){if(jamClient==null||!jamClient.active()){orderedQueue.clear();orderedCursor=0;}}else orderedCursor=found;}MusicStore journal=MusicStore.get(this);journal.select(MusicStore.spotifyTrack(item));if(musicMetadata==null){if(journal.metadata!=null)journal.metadata.close();musicMetadata=new MusicMetadata(journal,api);journal.metadata=musicMetadata;}musicMetadata.enrich(journal.current);currentTrack=item;currentUri=item.optString("uri");if(!currentUri.isEmpty()&&!currentUri.equals(queriedLikeUri)){queriedLikeUri=currentUri;String requested=currentUri;api.get("me/library/contains?uris="+SpotifyClient.encode(requested),r->{JSONArray items=r.optJSONArray("items");if(requested.equals(currentUri)&&items!=null&&items.length()>0)MusicStore.get(this).favorite(MusicStore.spotifyTrack(item),items.optBoolean(0));},error->{});}now.setText(item.optString("name"));byline.setText(CatalogScreen.artists(item));durationMs=item.optInt("duration_ms");artwork.load(nowCover,journal.current.optString("image"));}
+    private void setTrack(JSONObject item){if(!item.optString("uri").equals(currentUri)){seekGuardUntil=0;lastEnginePositionAt=0;queueRevision++;}if(!item.optString("uri").equals(currentUri)&&!orderedQueue.isEmpty()){int found=-1;for(int i=orderedCursor;i<orderedQueue.size();i++)if(item.optString("uri").equals(orderedQueue.get(i).optString("uri"))){found=i;break;}if(found<0){if(jamClient==null||!jamClient.active()){orderedQueue.clear();orderedCursor=0;}}else orderedCursor=found;}MusicStore journal=MusicStore.get(this);journal.select(MusicStore.spotifyTrack(item));if(musicMetadata==null){if(journal.metadata!=null)journal.metadata.close();musicMetadata=new MusicMetadata(journal,api);journal.metadata=musicMetadata;}musicMetadata.enrich(journal.current);currentTrack=item;currentUri=item.optString("uri");if(!currentUri.isEmpty()&&!currentUri.equals(queriedLikeUri)){queriedLikeUri=currentUri;String requested=currentUri;String likePath="me/library/contains?uris="+SpotifyClient.encode(requested);if(!api.isBlocked("GET",likePath)||api.hasCached(likePath))api.get(likePath,r->{JSONArray items=r.optJSONArray("items");if(requested.equals(currentUri)&&items!=null&&items.length()>0)MusicStore.get(this).favorite(MusicStore.spotifyTrack(item),items.optBoolean(0));},error->{});}now.setText(item.optString("name"));byline.setText(CatalogScreen.artists(item));durationMs=item.optInt("duration_ms");artwork.load(nowCover,journal.current.optString("image"));}
     private void updatePlayer(JSONObject json){if(local||!NativeBridge.ready)return;JSONObject device=json.optJSONObject("device");if(engineDeviceId.isEmpty())try{engineDeviceId=new String(java.nio.file.Files.readAllBytes(new File(new File(getFilesDir(),SpotifyClient.ENGINE_CACHE),"device-id").toPath()),StandardCharsets.UTF_8).trim();}catch(IOException ignored){}if(device==null||engineDeviceId.isEmpty()||!engineDeviceId.equals(device.optString("id")))return;JSONObject item=json.optJSONObject("item");if(item!=null){if(!expectedUri.isEmpty()){if(!expectedUri.equals(item.optString("uri"))&&SystemClock.elapsedRealtime()<expectedUntil)return;expectedUri="";}String confirmedContext=ContextQueue.contextUri(json);boolean confirmedShuffle=json.optBoolean("shuffle_state");if(!confirmedContext.isEmpty()&&!confirmedContext.equals(queueContext)){queueContext=confirmedContext;if(orderedQueue.isEmpty())queueRevision++;}if(json.has("shuffle_state")&&confirmedShuffle!=queueShuffled){queueShuffled=confirmedShuffle;if(orderedQueue.isEmpty())queueRevision++;}if(!item.optString("uri").equals(currentUri)||currentTrack==null||Artwork.url(currentTrack).isEmpty())setTrack(item);int remote=json.optInt("progress_ms");long now=SystemClock.elapsedRealtime();if((lastEnginePositionAt==0||now-lastEnginePositionAt>10000)&&(now>=seekGuardUntil||Math.abs(remote-seekTarget)<=SEEK_TOLERANCE_MS)){positionMs=PositionSync.reconcile(currentPosition(),remote,clockPlaying);positionAt=now;}else{positionMs=currentPosition();positionAt=now;}clockPlaying=NativeBridge.playing&&json.optBoolean("is_playing");durationMs=item.optInt("duration_ms");}}
     private static void changedText(TextView view,String value){if(!value.contentEquals(view.getText()))view.setText(value);}
     /** Posição no som: desconta a pré-rolagem das transições (o motor está adiantado). */
@@ -545,7 +594,11 @@ public final class MainActivity extends Activity {
             if(intent.getBooleanExtra("audioSnapshot",false))java.nio.file.Files.write(new File(getFilesDir(),"audio-snapshot.json").toPath(),NativeBridge.audio.testSnapshot().put("engineStatus",NativeBridge.status).put("currentUri",currentUri).put("positionMs",currentPosition()).toString().getBytes(StandardCharsets.UTF_8));
         }catch(Exception error){android.util.Log.e("TonalTest","Audio test hook failed",error);}
     }
-    @Override protected void onStart(){super.onStart();foreground=true;if(jamClient!=null)jamClient.foreground(true);handler.removeCallbacks(ticker);handler.post(ticker);}
+    @Override protected void onStart(){
+        super.onStart();foreground=true;if(jamClient!=null)jamClient.foreground(true);
+        if(!local&&NativeBridge.ready&&api!=null&&api.loggedIn()&&(lastPoll==0||SystemClock.elapsedRealtime()-lastPoll>=120000))pollPlayerState();
+        handler.removeCallbacks(ticker);handler.post(ticker);
+    }
     @Override protected void onStop(){
         foreground=false;playlistLoadRevision++;if(jamClient!=null)jamClient.foreground(false);cancelMix();
         handler.removeCallbacks(ticker);
@@ -553,5 +606,5 @@ public final class MainActivity extends Activity {
         if(pendingPlayback!=null){pendingPlayback=null;expectedUri="";NativeBridge.command("pause");}
         super.onStop();
     }
-    @Override protected void onDestroy(){destroyed=true;if(jamClient!=null)jamClient.close();cancelMix();MusicStore journal=MusicStore.get(this);if(journal.metadata!=null&&journal.metadata.uses(api)){journal.metadata.close();journal.metadata=null;}musicMetadata=null;NativeBridge.listeners.remove(statusListener);NativeBridge.commandListeners.remove(commandObserver);if(NativeBridge.progressObserver==progressObserver)NativeBridge.progressObserver=null;if(NativeBridge.queueEditObserver==queueEditObserver)NativeBridge.queueEditObserver=null;handler.removeCallbacks(ticker);catalog.close();artwork.close();api.close();engineApi.close();super.onDestroy();}
+    @Override protected void onDestroy(){destroyed=true;if(jamClient!=null)jamClient.close();cancelMix();MusicStore journal=MusicStore.get(this);if(journal.metadata!=null&&journal.metadata.uses(api)){journal.metadata.close();journal.metadata=null;}musicMetadata=null;NativeBridge.listeners.remove(statusListener);NativeBridge.commandListeners.remove(commandObserver);if(NativeBridge.progressObserver==progressObserver)NativeBridge.progressObserver=null;if(NativeBridge.trackInfoObserver==trackInfoObserver)NativeBridge.trackInfoObserver=null;if(NativeBridge.queueEditObserver==queueEditObserver)NativeBridge.queueEditObserver=null;handler.removeCallbacks(ticker);catalog.close();artwork.close();api.close();engineApi.close();super.onDestroy();}
 }

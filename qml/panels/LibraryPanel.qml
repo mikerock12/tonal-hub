@@ -12,6 +12,7 @@ Rectangle {
     property string textFilter: ""
     property var playlists: []
     property var playlistInfo: []     // { id, uri, name, ownerId, collaborative }, para Playlists.editable
+    property string playlistsNext: ""
     property var albums: []
     property var artists: []
     property bool loading: false
@@ -23,7 +24,7 @@ Rectangle {
     function load() {
         if (!App.auth.authenticated) return
         loading = true
-        playlists = []; albums = []; artists = []
+        playlists = []; albums = []; artists = []; playlistsNext = ""
         fetchPlaylists("/me/playlists?limit=50", [], [])
         App.api.call("GET", "/me/albums", { limit: 50 }, null, function(status, data) {
             if (status !== 200) return
@@ -60,11 +61,9 @@ Rectangle {
                                                           collaborative: !!p.collaborative })))
             root.playlists = list
             root.playlistInfo = info
+            root.playlistsNext = data.next && list.length < 500 ? data.next : ""
+            root.loading = false
             root.rebuild()
-            if (data.next && list.length < 500)
-                root.fetchPlaylists(data.next, list, info)
-            else
-                root.loading = false
         })
     }
 
@@ -332,12 +331,25 @@ Rectangle {
 
         footer: Item {
             width: list.width
-            height: root.loading ? 48 : 16
+            height: root.loading ? 48 : (moreBtn.visible ? 44 : 16)
             BusyIndicator {
                 anchors.centerIn: parent
                 running: root.loading
                 visible: running
                 width: 28; height: 28
+            }
+            PillButton {
+                id: moreBtn
+                anchors.centerIn: parent
+                visible: !root.collapsed && !root.loading && root.playlistsNext !== "" && (root.filter === "" || root.filter === "playlist")
+                text: qsTr("Carregar mais playlists")
+                primary: false
+                onClicked: {
+                    root.loading = true
+                    const nextUrl = root.playlistsNext
+                    root.playlistsNext = ""
+                    root.fetchPlaylists(nextUrl, root.playlists, root.playlistInfo)
+                }
             }
         }
     }
