@@ -1097,6 +1097,90 @@ public:
     network.respond=[](const auto &,const auto &){return Response{200,R"({"tracks":{"items":[]}})"};};
     status=-1;unknown.importLookup("/search",{},done,{}, {},true);
     require(spin([&]{return status==200;})&&network.sent.size()==blockedRequests+1&&unknown.importBlock().isEmpty(),"explicit probe did not clear unknown wait");
+
+    // 0.19.1: session cache (hit, uncacheable player/queue, mutation invalidation, stale-while-429),
+    // reboot bootId elapsed math, and Client ID switch reset.
+    {
+      QTemporaryDir sessionDir;
+      FakeNetwork sNet;
+      AuthManager sAuth(&sNet);
+      fakeAuth(sAuth);
+      SpotifyApi sApi(&sNet, &sAuth);
+      const QString policyPath = sessionDir.filePath("policy.json");
+      const QString cachePath = sessionDir.filePath("session-cache.json");
+      sApi.setRequestPolicyFile(policyPath);
+      sApi.setSessionCacheFile(cachePath);
+      sNet.respond = [](const QNetworkRequest &req, const QByteArray &) {
+        if (req.url().path() == "/v1/me/playlists")
+          return Response{200, R"({"items":[{"id":"p1"}]})"};
+        if (req.url().path() == "/v1/albums/cached123")
+          return Response{200, R"({"id":"cached123","tracks":{"items":[]}})"};
+        if (req.url().path() == "/v1/me/player")
+          return Response{200, R"({"is_playing":false})"};
+        return Response{200, "{}"};
+      };
+      int st = -1; QJsonDocument out;
+      auto cb = [&](int s, const QJsonDocument &d) { st = s; out = d; };
+      sApi.get("/me/playlists", {{"limit", 20}}, cb);
+      require(spin([&]{ return st == 200; }), "playlists GET failed");
+      const int sentAfterFirst = sNet.sent.size();
+      st = -1; sApi.get("/me/playlists", {{"limit", 20}}, cb);
+      require(st == 200 && sNet.sent.size() == sentAfterFirst, "session cache did not serve repeated playlists GET");
+      st = -1; sApi.get("/me/player", {}, cb);
+      require(spin([&]{ return st == 200; }), "player GET failed");
+      st = -1; sApi.get("/me/player", {}, cb);
+      require(spin([&]{ return st == 200; }) && sNet.sent.size() == sentAfterFirst + 2, "real-time me/player must never be cached");
+      sApi.post("/me/playlists", {}, QJsonDocument::fromJson(R"({"name":"Nova"})"), cb);
+      require(spin([&]{ return st == 200; }), "playlist POST failed");
+      const int beforeReload = sNet.sent.size();
+      st = -1; sApi.get("/me/playlists", {{"limit", 20}}, cb);
+      require(spin([&]{ return st == 200; }) && sNet.sent.size() == beforeReload + 1, "POST did not invalidate playlists cache");
+      st = -1; sApi.get("/albums/cached123", {}, cb);
+      require(spin([&]{ return st == 200; }), "album seed failed");
+      sNet.respond = [](const auto &, const auto &) { return Response{429, R"({"error":{"reason":"QUOTA_EXCEEDED"}})", false, 0, "7200"}; };
+      st = -1; sApi.get("/me/player", {}, cb);
+      require(spin([&]{ return st == 429; }) && sApi.isRateLimited(), "429 quota did not activate");
+      const int duringBlockSent = sNet.sent.size();
+      sApi.m_sessionCache[0].savedAt -= 700000; // expire playlists? check album stale fallback specifically:
+      for (auto &entry : sApi.m_sessionCache)
+        if (entry.url.path() == "/v1/albums/cached123") entry.savedAt -= 700000;
+      st = -1; sApi.get("/albums/cached123", {}, cb);
+      require(st == 200 && sNet.sent.size() == duringBlockSent && out.object()["id"] == "cached123",
+              "stale-while-429 fallback did not return cached album");
+
+      // Reboot detection via changed bootId even when monotonic == 0 (new boot uptime >= old uptime):
+      QFile pf(policyPath);
+      require(pf.open(QIODevice::ReadOnly), "policy v2 missing");
+      auto pObj = QJsonDocument::fromJson(pf.readAll()).object();
+      pf.close();
+      auto pArr = pObj["limits"].toArray();
+      require(!pArr.isEmpty(), "saved limits missing");
+      for (qsizetype i = 0; i < pArr.size(); ++i) {
+        auto it = pArr[i].toObject();
+        it["bootId"] = QStringLiteral("00000000-0000-4000-8000-previousboot");
+        it["monotonic"] = 0;
+        it["received"] = it["received"].toInteger() - 3600000;
+        it["deadline"] = it["deadline"].toInteger() - 3600000;
+        pArr[i] = it;
+      }
+      pObj["limits"] = pArr;
+      require(pf.open(QIODevice::WriteOnly | QIODevice::Truncate), "policy rewrite failed");
+      pf.write(QJsonDocument(pObj).toJson());
+      pf.close();
+      SpotifyApi afterBoot(&sNet, &sAuth);
+      afterBoot.setRequestPolicyFile(policyPath);
+      const qint64 remAfterBoot = afterBoot.importBlock()["retry_after"].toLongLong();
+      require(remAfterBoot >= 3598 && remAfterBoot <= 3602, "changed bootId failed to subtract wall clock time");
+
+      // Switching Client ID must clear old client's cooldown, whereas logout with same Client ID preserves it.
+      SpotifyApi sameClient(&sNet, &sAuth);
+      sameClient.setRequestPolicyFile(policyPath);
+      sAuth.logout();
+      require(sameClient.isRateLimited(), "logout with same Client ID must preserve cooldown");
+      sAuth.setClientId(QStringLiteral("0123456789abcdef0123456789abcdef"));
+      require(!sameClient.isRateLimited() && sameClient.importBlock().isEmpty(),
+              "switching Client ID retained old app quota block");
+    }
     std::cout << "PASS catalog cache, full Retry-After, independent endpoint waits, short recovery and account clear\n";
   }
   static void networkAndResume() {

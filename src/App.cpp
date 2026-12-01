@@ -39,6 +39,7 @@ App::App(QObject *parent)
     , m_catalogStats(new CatalogStats(m_librespot,this))
 {
     m_api->setRequestPolicyFile(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/spotify-request-policy.json");
+    m_api->setSessionCacheFile(QStandardPaths::writableLocation(QStandardPaths::CacheLocation)+"/spotify-session-cache.json");
     m_textPlaylist->setLookupTransport(
         [this](const QString &path,const QVariantMap &query,TextPlaylistImport::Reply reply,std::function<bool()> current,
                std::function<void()> sent,bool manual){
@@ -67,9 +68,10 @@ App::App(QObject *parent)
     m_librespot->setAudioEngine(m_audio);
     m_player->setAudioEngine(m_audio);
     connect(m_music,&MusicCompanion::metadataRequested,this,[this](const QVariantMap &t){
-        if(t.value("provider")!="Spotify"||!m_auth->isAuthenticated())return;
+        if(t.value("provider")!="Spotify"||!m_auth->isAuthenticated()||m_api->isRateLimited())return;
+        if(!t.value("album").toString().isEmpty()&&!t.value("image").toString().isEmpty()&&!t.value("artistId").toString().isEmpty())return;
         QString id=t.value("uri").toString().section(':',-1);if(id.size()!=22)return;const auto key=MusicCompanion::key(t);
-        m_api->get("/tracks/"+id,{},[this,key](int status,const QJsonDocument &doc){if(status!=200)return;auto track=doc.object(),album=track["album"].toObject();auto artists=track["artists"].toArray();QVariantMap patch{{"album",album["name"].toString()},{"albumId",album["id"].toString()}};auto images=album["images"].toArray();if(!images.isEmpty())patch["image"]=images[0].toObject()["url"].toString();if(!artists.isEmpty()){auto id=artists[0].toObject()["id"].toString();patch["artistId"]=id;m_api->get("/artists/"+id,{},[this,key](int status,const QJsonDocument &doc){if(status!=200)return;QStringList genres;for(auto v:doc.object()["genres"].toArray())if(genres.size()<4)genres<<v.toString();if(!genres.isEmpty())m_music->mergeMetadata(key,{{"genre",genres.join(", ")},{"genreSource","Spotify • artista"}});});}m_music->mergeMetadata(key,patch);});
+        m_api->get("/tracks/"+id,{},[this,key](int status,const QJsonDocument &doc){if(status!=200)return;auto track=doc.object(),album=track["album"].toObject();auto artists=track["artists"].toArray();QVariantMap patch{{"album",album["name"].toString()},{"albumId",album["id"].toString()}};auto images=album["images"].toArray();if(!images.isEmpty())patch["image"]=images[0].toObject()["url"].toString();if(!artists.isEmpty())patch["artistId"]=artists[0].toObject()["id"].toString();m_music->mergeMetadata(key,patch);});
     });
     auto selected = [this] {
         if (!m_player->hasTrack()) return;

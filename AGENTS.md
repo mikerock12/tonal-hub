@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 01/12/2026, Windows 0.19.0 e Android 0.19.0, versionCode 56. Para Living Sound 3D, Repertório V2 e fontes alternativas de letras, consulte a seção ao final. As seções anteriores são históricas.
+Estado atual: 01/12/2026, Windows 0.19.1 e Android 0.19.1, versionCode 57. Para Living Sound 3D, Repertório V2 e fontes alternativas de letras, consulte a seção ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -768,3 +768,11 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
 - `GenreNormalizer` (C++20 + JNI + Java): fronteira única rejeitando IDs numéricos (`5646873`), UUIDs, URLs e tags não musicais, preservando `2 tone`, `2-step garage`, `8-bit`, `R&B`. `RepertoireReportV2` agrega todo o período (sem teto de 8 faixas), divide `ms / k` sem dupla contagem pai+filho, separa Clima Sonoro (DSP local) de Temas das Letras. `ArtistNotes` nunca marca banda encerrada ou integrante falecido como `"atual"`.
 - `TransitionMixer` suporta curvas `equal-power`, `linear` e `adaptive` (correlação estéreo), intensidade 0–1 e micro-rampa de de-click; `PlaybackTimeline`/`SeekController` garante LEDs de progresso sincronizados e handoff pós-crossfade sem reset para 0.
 - Validação 0.19.0: `docs/release-0190-tests.json` e `docs/artifacts-0190.json`. Sem teste em aparelho físico Android, AVD ou Spotify autenticado ao vivo nesta entrega; nenhum aplicativo/ferramenta adicional instalado no PC.
+
+## Correção de Quotas Spotify e Noel 3D Multi-Clipes — 0.19.1 (01/12/2026)
+
+- Ler [docs/SPOTIFY_QUOTA_SANTA_0191.md](docs/SPOTIFY_QUOTA_SANTA_0191.md). Nunca burlar `Retry-After` / HTTP 429 oficial do Spotify nem restaurar polling contínuo de `me/player` com reprodução pausada ou API bloqueada.
+- Cache de sessão (`SpotifySessionCache` Android, `m_sessionCache` Windows) guarda apenas GETs cacheados de catálogo/biblioteca para fallback `stale-while-429` até 7 dias; `/me/player`, `/me/player/queue`, `/me/player/devices`, `/search` e `/artists/:id/albums` permanecem fora do cache fresco; trocas de `clientId` limpam cooldown da credencial anterior e `logout()` no mesmo `clientId` preserva o bloqueio ativo; coordenadores persistem referência wall+monotônica/boot para detectar reinicializações do sistema.
+- Os 7 novos clipes 3D do Papai Noel (`resources/seasonal/santa_*.webp` + `santa-clips.json`) devem permanecer idênticos byte a byte em `android/app/src/main/assets/seasonal/`, mantendo `santa.webp` intacto com 81 quadros (`dance-a` e fallback `eco`/`static`), validados por `tests/themes/check_themes.py` (358 checagens), `seasonal_resources` e `tests/themes/christmas_ui.py` (8/8).
+- Validação 0.19.1: `docs/release-0191-tests.json` e `docs/artifacts-0191.json`. Sem teste em aparelho físico Android, AVD ou Spotify autenticado ao vivo; nenhuma ferramenta adicional instalada no PC.
+

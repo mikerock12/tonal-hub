@@ -15,7 +15,7 @@ target_link_libraries(TonalCompanionChecks PRIVATE Qt6::Core Qt6::Network Qt6::S
 add_library(TonalPlayerCompileCheck OBJECT "${ROOT}/src/Player.cpp")
 set_target_properties(TonalPlayerCompileCheck PROPERTIES AUTOMOC OFF)
 target_include_directories(TonalPlayerCompileCheck PRIVATE "${ROOT}/src")
-target_link_libraries(TonalPlayerCompileCheck PRIVATE Qt6::Core Qt6::Network Qt6::Qml)
+target_link_libraries(TonalPlayerCompileCheck PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml)
 add_library(TonalJamCompileCheck OBJECT "${ROOT}/src/jam/JamController.cpp")
 set_target_properties(TonalJamCompileCheck PROPERTIES AUTOMOC OFF)
 target_include_directories(TonalJamCompileCheck PRIVATE "${ROOT}/src")
@@ -138,3 +138,20 @@ if(MSVC)
 endif()
 qt_add_resources(TonalLyricsProvidersChecks "lyrics_rules" PREFIX "/companion" BASE "${ROOT}" FILES "${ROOT}/resources/music-rules.json")
 add_test(NAME lyrics_providers COMMAND TonalLyricsProvidersChecks)
+if(WIN32 AND CMAKE_VERSION VERSION_GREATER_EQUAL "3.22")
+    get_target_property(TONAL_CI_QT_CORE Qt6::Core IMPORTED_LOCATION_RELEASE)
+    if(NOT TONAL_CI_QT_CORE)
+        get_target_property(TONAL_CI_QT_CORE Qt6::Core IMPORTED_LOCATION_DEBUG)
+    endif()
+    if(TONAL_CI_QT_CORE)
+        get_filename_component(TONAL_CI_QT_BIN "${TONAL_CI_QT_CORE}" DIRECTORY)
+        get_filename_component(TONAL_CI_QT_ROOT "${TONAL_CI_QT_BIN}/.." ABSOLUTE)
+        set_tests_properties(
+            personal_library text_playlist_import discovery_lyrics_enrichment
+            theme_catalog history_stories library_v4 lyrics_providers
+            PROPERTIES
+            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${TONAL_CI_QT_BIN}"
+            ENVIRONMENT "QT_PLUGIN_PATH=${TONAL_CI_QT_ROOT}/plugins;QT_QPA_PLATFORM=offscreen"
+        )
+    endif()
+endif()

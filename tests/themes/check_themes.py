@@ -1,4 +1,5 @@
 """Checks resources/themes.json: complete tokens, readable contrast and the Android copy."""
+import hashlib
 import json
 import re
 import sys
@@ -85,6 +86,29 @@ def main():
     check(names == sorted(p.name for p in copies.iterdir()), 'Android seasonal assets differ from resources/seasonal')
     for name in names:
         check((seasonal / name).read_bytes() == (copies / name).read_bytes(), f'{name}: Android copy differs')
+    clips_manifest = json.loads((seasonal / 'santa-clips.json').read_text(encoding='utf-8'))
+    check(clips_manifest.get('version') == 1, 'santa-clips.json version must be 1')
+    check(clips_manifest.get('defaultClip') == 'dance-a', 'santa-clips.json defaultClip must be dance-a')
+    clips_list = clips_manifest.get('clips', [])
+    check(len(clips_list) == 8, f'Expected 8 Santa clips in santa-clips.json, got {len(clips_list)}')
+    by_id = {c.get('id'): c for c in clips_list if isinstance(c, dict)}
+    for required_pose in ['idle', 'sway', 'dance-a', 'dance-b', 'accent', 'handoff', 'skip-turn', 'farewell', 'paused', 'buffering']:
+        target_id = clips_manifest.get('poses', {}).get(required_pose)
+        check(target_id in by_id, f'Santa pose {required_pose} missing clip mapping')
+    added_bytes = 0
+    for clip in clips_list:
+        clip_path = seasonal / clip['file']
+        check(clip_path.is_file(), f"Missing Santa clip {clip['file']}")
+        raw = clip_path.read_bytes()
+        check(len(raw) == clip.get('bytes'), f"{clip['file']} byte size mismatch")
+        check(hashlib.sha256(raw).hexdigest() == clip.get('sha256'), f"{clip['file']} sha256 mismatch")
+        check(clip.get('width') == 384 and clip.get('height') == 384, f"{clip['file']} must be 384x384")
+        if clip.get('id') == 'dance-a':
+            check(clip.get('frames') == 81, 'dance-a clip must keep 81 frames')
+        else:
+            check(int(clip.get('frames', 0)) >= 16, f"{clip['file']} must have >= 16 frames")
+            added_bytes += len(raw)
+    check(added_bytes <= 4_718_592, f'Added Santa clips exceed 4.5 MiB budget: {added_bytes}')
     # Living Sound 3D layered backdrops & sprites shared byte-for-byte across all themes.
     living = ROOT / 'resources/living'
     living_android = ROOT / 'android/app/src/main/assets/living'

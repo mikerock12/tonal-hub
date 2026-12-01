@@ -1,0 +1,153 @@
+{
+  "version": 1,
+  "defaultClip": "dance-a",
+  "poses": {
+    "dance-a": "dance-a",
+    "idle": "idle",
+    "paused": "idle",
+    "buffering": "idle",
+    "sway": "sway",
+    "dance-b": "dance-b",
+    "accent": "accent",
+    "handoff": "handoff",
+    "skip-turn": "skip-turn",
+    "farewell": "farewell"
+  },
+  "clips": [
+    {
+      "id": "dance-a",
+      "file": "santa.webp",
+      "asset": "seasonal/santa.webp",
+      "qrc": "qrc:/companion/resources/seasonal/santa.webp",
+      "poses": [
+        "dance-a"
+      ],
+      "frames": 81,
+      "durationMs": 40,
+      "width": 384,
+      "height": 384,
+      "bytes": 1886476,
+      "sha256": "1e1e5dfe86964f20871884e73a30ca37178cb2dd9648369f22177cbbba0d0e0d",
+      "title": "Papai Noel celebracao principal (clipe original)"
+    },
+    {
+      "id": "idle",
+      "file": "santa_idle.webp",
+      "asset": "seasonal/santa_idle.webp",
+      "qrc": "qrc:/companion/resources/seasonal/santa_idle.webp",
+      "poses": [
+        "idle",
+        "paused",
+        "buffering"
+      ],
+      "frames": 18,
+      "durationMs": 100,
+      "width": 384,
+      "height": 384,
+      "bytes": 265386,
+      "sha256": "335474c2848cc7e7d0bbf49abe8dea9d93e720f42b95c3530de6da9609c60450",
+      "title": "Papai Noel com caneca de chocolate quente"
+    },
+    {
+      "id": "sway",
+      "file": "santa_sway.webp",
+      "asset": "seasonal/santa_sway.webp",
+      "qrc": "qrc:/companion/resources/seasonal/santa_sway.webp",
+      "poses": [
+        "sway"
+      ],
+      "frames": 18,
+      "durationMs": 90,
+      "width": 384,
+      "height": 384,
+      "bytes": 279220,
+      "sha256": "b3809e38e6a4d6a7554702a1b4c22aea2cbb0b803968ae6456ba59acf588ab12",
+      "title": "Papai Noel no balanco suave estalando os dedos"
+    },
+    {
+      "id": "dance-b",
+      "file": "santa_dance_b.webp",
+      "asset": "seasonal/santa_dance_b.webp",
+      "qrc": "qrc:/companion/resources/seasonal/santa_dance_b.webp",
+      "poses": [
+        "dance-b"
+      ],
+      "frames": 20,
+      "durationMs": 80,
+      "width": 384,
+      "height": 384,
+      "bytes": 314454,
+      "sha256": "5ea7e2fd4fdbe11b9aabaa7a27c0bfa58773506cbb1bc6bff5c3164444958bc1",
+      "title": "Papai Noel dancando com palmas e passo animado"
+    },
+    {
+      "id": "accent",
+      "file": "santa_accent.webp",
+      "asset": "seasonal/santa_accent.webp",
+      "qrc": "qrc:/companion/resources/seasonal/santa_accent.webp",
+      "poses": [
+        "accent"
+      ],
+      "frames": 18,
+      "durationMs": 80,
+      "width": 384,
+      "height": 384,
+      "bytes": 308258,
+      "sha256": "d63ceb55ce7f959222e310cc996acbde73f0524303c4f66980b8198a2ca9a4f8",
+      "title": "Papai Noel tocando sino dourado"
+    },
+    {
+      "id": "handoff",
+      "file": "santa_handoff.webp",
+      "asset": "seasonal/santa_handoff.webp",
+      "qrc": "qrc:/companion/resources/seasonal/santa_handoff.webp",
+      "poses": [
+        "handoff"
+      ],
+      "frames": 18,
+      "durationMs": 90,
+      "width": 384,
+      "height": 384,
+      "bytes": 273232,
+      "sha256": "b67f4d7aef529c1d41d6920713859e2568b312033100da588dbf0d8bd0073c75",
+      "title": "Papai Noel regendo a transicao entre faixas"
+    },
+    {
+      "id": "skip-turn",
+      "file": "santa_skip.webp",
+      "asset": "seasonal/santa_skip.webp",
+      "qrc": "qrc:/companion/resources/seasonal/santa_skip.webp",
+      "poses": [
+        "skip-turn"
+      ],
+      "frames": 16,
+      "durationMs": 75,
+      "width": 384,
+      "height": 384,
+      "bytes": 267538,
+      "sha256": "07dc7f9c1a861d5142b59013e05afab40ba0b71e1a89daa3126cbdaaaeea90ef",
+      "title": "Papai Noel em giro rapido ao trocar de faixa"
+    },
+    {
+      "id": "farewell",
+      "file": "santa_farewell.webp",
+      "asset": "seasonal/santa_farewell.webp",
+      "qrc": "qrc:/companion/resources/seasonal/santa_farewell.webp",
+      "poses": [
+        "farewell"
+      ],
+      "frames": 18,
+      "durationMs": 95,
+      "width": 384,
+      "height": 384,
+      "bytes": 296858,
+      "sha256": "45de3066a711ac7b47ec902b8d22d34afd9aa3be23c37a8d9856af34bbe06d7d",
+      "title": "Papai Noel acenando em despedida"
+    }
+  ],
+  "provenance": {
+    "baseStage": "resources/seasonal/santa.webp",
+    "generator": "packaging/generate-santa-clips.py",
+    "license": "MIT"
+  }
+}
