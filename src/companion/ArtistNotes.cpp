@@ -1,4 +1,5 @@
 #include "MusicCompanion.h"
+#include "GenreNormalizer.hpp"
 #include <QDateTime>
 #include <QJsonArray>
 #include <QRegularExpression>
@@ -46,13 +47,18 @@ QString MusicCompanion::memberLine(const QVariantMap &m,const QDate &today){
     QString line=m.value("name").toString();const auto roles=m.value("roles").toStringList();
     if(!roles.isEmpty())line+=" — "+roles.join(", ");
     const auto from=m.value("from").toString().left(4),to=m.value("to").toString().left(4);
-    if(m.value("current").toBool())line+=from.isEmpty()?QStringLiteral(" · atual"):" · desde "+from;
-    else if(!from.isEmpty()||!to.isEmpty())line+=" · "+(from.isEmpty()?QStringLiteral("?"):from)+"–"+(to.isEmpty()?QStringLiteral("?"):to);
     const auto born=m.value("born").toString(),died=m.value("died").toString();
+    const bool deceased=m.value("deceased").toBool()||!died.isEmpty();
+    const QString status=m.value("memberStatus").toString();
+    const bool current=m.value("current").toBool()&&!deceased&&status!="last_known"&&status!="former"&&status!="unknown_period";
+    if(current)line+=from.isEmpty()?QStringLiteral(" · atual"):" · desde "+from;
+    else if(status=="last_known")line+=from.isEmpty()?QStringLiteral(" · última formação conhecida"):" · "+from+"–fim (última formação)";
+    else if(!from.isEmpty()||!to.isEmpty())line+=" · "+(from.isEmpty()?QStringLiteral("?"):from)+"–"+(to.isEmpty()?QStringLiteral("?"):to);
+    else line+=" · período não informado";
     if(!born.isEmpty()){
         if(!died.isEmpty())line+=" · "+born.left(4)+"–"+died.left(4)+memberAge(born,died,today);
-        else if(!m.value("deceased").toBool()){auto age=memberAge(born,{},today);age.remove(" (").remove(")");if(!age.isEmpty())line+=" · "+age;}
-    }
+        else if(!deceased){auto age=memberAge(born,{},today);age.remove(" (").remove(")");if(!age.isEmpty())line+=" · "+age;}
+    } else if(deceased)line+=" · falecido(a)";
     return line;
 }
 
@@ -61,11 +67,26 @@ QVariantMap MusicCompanion::artistFacts(const QJsonObject &artist){
     const auto country=artist["country"].toString(),place=artist["begin-area"].toObject()["name"].toString(),area=artist["area"].toObject()["name"].toString();
     if(!place.isEmpty())facts<<"Origem: "+place+(country.isEmpty()?QString():", "+country);else if(!area.isEmpty())facts<<"Origem: "+area;else if(!country.isEmpty())facts<<"País: "+country;
     const auto life=artist["life-span"].toObject();const auto begin=nonNull(life["begin"]),end=nonNull(life["end"]);
-    if(group){if(!begin.isEmpty())facts<<"Início: "+begin.left(4)+(end.isEmpty()?(life["ended"].toBool()?QString():QStringLiteral(" · em atividade")):" · encerrada em "+end.left(4));}
-    else if(!begin.isEmpty())facts<<"Nascimento: "+begin+memberAge(begin,end,QDate::currentDate());
-    QList<QJsonObject> tags;for(auto field:{"genres","tags"})for(auto v:artist[field].toArray())if(v.toObject()["count"].toInt()>0)tags<<v.toObject();
-    std::stable_sort(tags.begin(),tags.end(),[](auto a,auto b){return a["count"].toInt()>b["count"].toInt();});
-    QStringList genres;for(auto tag:tags)if(genres.size()<4&&!genres.contains(tag["name"].toString()))genres<<tag["name"].toString();
+    const bool bandEnded=group&&(life["ended"].toBool()||!end.isEmpty());
+    QString statusText;
+    if(group){
+        if(bandEnded)statusText=end.isEmpty()?QStringLiteral("Encerrada"):QStringLiteral("Encerrada em ")+end.left(4);
+        else statusText=QStringLiteral("Em atividade");
+        if(!begin.isEmpty())facts<<"Início: "+begin.left(4)+(end.isEmpty()?(bandEnded?QStringLiteral(" · encerrada"):QStringLiteral(" · em atividade")):" · encerrada em "+end.left(4));
+    }else{
+        statusText=life["ended"].toBool()||!end.isEmpty()?QStringLiteral("Falecido(a)"):QStringLiteral("Em atividade");
+        if(!begin.isEmpty())facts<<"Nascimento: "+begin+memberAge(begin,end,QDate::currentDate());
+    }
+    std::vector<tonal::data::MusicBrainzTag> mbGenres,mbTags;
+    for(auto v:artist["genres"].toArray()){auto o=v.toObject();mbGenres.push_back({o["name"].toString().toStdString(),o["count"].toInt()});}
+    for(auto v:artist["tags"].toArray()){auto o=v.toObject();mbTags.push_back({o["name"].toString().toStdString(),o["count"].toInt()});}
+    const auto parsedGenres=tonal::data::extractMusicBrainzGenres(mbGenres,mbTags,4);
+    QStringList genres;QVariantList genresList;
+    for(const auto &g:parsedGenres.genres){
+        const QString lbl=QString::fromUtf8(g.label.c_str());
+        genres<<lbl;
+        genresList<<QVariantMap{{"id",QString::fromUtf8(g.id.c_str())},{"label",lbl},{"source","MusicBrainz"}};
+    }
     if(!genres.isEmpty())facts<<"Estilos: "+genres.join(", ");
     if(!artist["disambiguation"].toString().isEmpty())facts<<artist["disambiguation"].toString();
     // Group members point to the band with direction "backward"; merge their relations by MBID.
@@ -75,22 +96,57 @@ QVariantMap MusicCompanion::artistFacts(const QJsonObject &artist){
         const auto person=rel["artist"].toObject();const auto name=person["name"].toString(),id=person["id"].toString();if(name.isEmpty())continue;
         if(group&&rel["direction"].toString()!="backward")continue;
         const auto key=id.isEmpty()?name:id;
-        if(!members.contains(key)){if(order.size()>=24)continue;order<<key;members[key]={{"id",id},{"name",name},{"roles",QStringList{}},{"current",false},{"original",false},{"from",QString()},{"to",QString()}};}
+        if(!members.contains(key)){if(order.size()>=24)continue;order<<key;members[key]={{"id",id},{"name",name},{"roles",QStringList{}},{"current",false},{"relationOpen",false},{"original",false},{"from",QString()},{"to",QString()},{"deceased",false},{"memberStatus",QStringLiteral("unknown_period")}};}
         auto &m=members[key];auto roles=m["roles"].toStringList();
         for(auto a:rel["attributes"].toArray()){const auto r=a.toString();if(r=="original"){m["original"]=true;continue;}const auto pt=role(r);if(!roles.contains(pt)&&roles.size()<4)roles<<pt;}
-        m["roles"]=roles;if(!rel["ended"].toBool())m["current"]=true;
+        m["roles"]=roles;
+        const bool relEnded=rel["ended"].toBool();
         const auto from=nonNull(rel["begin"]),to=nonNull(rel["end"]);
+        if(!relEnded&&to.isEmpty())m["relationOpen"]=true;
         if(!from.isEmpty()&&(m["from"].toString().isEmpty()||from<m["from"].toString()))m["from"]=from;
         if(!to.isEmpty()&&to>m["to"].toString())m["to"]=to;
+        const auto personLife=person["life-span"].toObject();
+        const auto pDied=nonNull(personLife["end"]);
+        if(personLife["ended"].toBool()||!pDied.isEmpty()){
+            m["deceased"]=true;
+            if(!pDied.isEmpty())m["died"]=pDied;
+            const auto pBorn=nonNull(personLife["begin"]);if(!pBorn.isEmpty())m["born"]=pBorn;
+        }
+    }
+    // Regra TH-UX-004: banda encerrada ou pessoa falecida NUNCA pode ser marcada como "atual".
+    for(const auto &k:order){
+        auto &m=members[k];
+        const bool open=m["relationOpen"].toBool();
+        const bool deceased=m["deceased"].toBool()||!m["died"].toString().isEmpty();
+        const bool hasDates=!m["from"].toString().isEmpty()||!m["to"].toString().isEmpty();
+        if(deceased){
+            m["current"]=false;
+            m["memberStatus"]=(bandEnded&&open)?QStringLiteral("last_known"):(hasDates?QStringLiteral("former"):QStringLiteral("unknown_period"));
+        }else if(bandEnded){
+            m["current"]=false;
+            m["memberStatus"]=open?QStringLiteral("last_known"):(hasDates?QStringLiteral("former"):QStringLiteral("unknown_period"));
+        }else if(open){
+            m["current"]=true;
+            m["memberStatus"]=QStringLiteral("active");
+        }else{
+            m["current"]=false;
+            m["memberStatus"]=hasDates?QStringLiteral("former"):QStringLiteral("unknown_period");
+        }
+        m.remove("relationOpen");
     }
     QList<QVariantMap> sorted;for(const auto &k:order)sorted<<members[k];
     std::stable_sort(sorted.begin(),sorted.end(),[](const QVariantMap &a,const QVariantMap &b){
-        if(a["current"].toBool()!=b["current"].toBool())return a["current"].toBool();
+        auto rank=[](const QVariantMap &x){const auto st=x["memberStatus"].toString();return st=="active"?0:st=="last_known"?1:st=="former"?2:3;};
+        if(rank(a)!=rank(b))return rank(a)<rank(b);
         if(a["original"].toBool()!=b["original"].toBool())return a["original"].toBool();
         const auto af=a["from"].toString().isEmpty()?QStringLiteral("9999"):a["from"].toString(),bf=b["from"].toString().isEmpty()?QStringLiteral("9999"):b["from"].toString();return af<bf;});
     QVariantList list;for(const auto &m:sorted)if(list.size()<8)list<<m;
     QString source;auto id=artist["id"].toString();if(QRegularExpression("^[a-fA-F0-9-]{36}$").match(id).hasMatch())source="https://musicbrainz.org/artist/"+id;
-    return {{"facts",facts},{"genre",genres.join(", ")},{"url",source},{"members",list},{"memberTotal",int(sorted.size())},{"group",group}};
+    QVariantList activePeriods;if(!begin.isEmpty()||!end.isEmpty())activePeriods<<QVariantMap{{"begin",begin},{"end",end},{"ended",bandEnded}};
+    return {{"facts",facts},{"genre",genres.join(", ")},{"genresList",genresList},{"url",source},{"mbid",id},
+            {"name",artist["name"].toString()},{"type",artist["type"].toString()},{"status",statusText},{"bandEnded",bandEnded},
+            {"origin",QVariantMap{{"city",place.isEmpty()?area:place},{"country",country}}},{"activePeriods",activePeriods},
+            {"members",list},{"memberTotal",int(sorted.size())},{"group",group}};
 }
 
 QString MusicCompanion::linkedArtist(const QJsonObject &url){
@@ -135,7 +191,13 @@ void MusicCompanion::loadArtistNotes(){
             if(generation!=m_artistGeneration)return;
             if(status!=200){finish(result);return;}
             auto list=result["members"].toList();auto m=list[index].toMap();const auto life=doc.object()["life-span"].toObject();
-            m["born"]=nonNull(life["begin"]);m["died"]=nonNull(life["end"]);m["deceased"]=life["ended"].toBool();list[index]=m;result["members"]=list;
+            m["born"]=nonNull(life["begin"]);m["died"]=nonNull(life["end"]);m["deceased"]=life["ended"].toBool()||!m["died"].toString().isEmpty();
+            if(m["deceased"].toBool()){
+                m["current"]=false;
+                const bool ended=result["bandEnded"].toBool();
+                if(m["memberStatus"].toString()=="active")m["memberStatus"]=ended?QStringLiteral("last_known"):QStringLiteral("former");
+            }
+            list[index]=m;result["members"]=list;
             (*members)(result,index+1,lookups+1);
         });
     };

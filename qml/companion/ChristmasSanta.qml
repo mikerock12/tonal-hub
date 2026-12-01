@@ -7,11 +7,41 @@ AnimatedImage {
     id: santa
     property bool musicPlaying: false
     property bool animationAllowed: true
-    readonly property bool animationRunning: visible && musicPlaying && animationAllowed && (!Window.window || Window.window.active)
-    source: visible ? "qrc:/companion/resources/seasonal/santa.webp" : ""
+    readonly property var living: typeof livingScene !== "undefined" ? livingScene : null
+    readonly property var dir: living && living.director ? living.director : null
+    readonly property bool pausedByLiving: !!(living && living.settings && (living.settings.decorativePaused || living.settings.reduceMotion))
+    readonly property bool enabledByLiving: !(living && living.settings && living.settings.santaEnabled === false)
+    readonly property bool animationRunning: visible && enabledByLiving && musicPlaying && animationAllowed && !pausedByLiving && (!Window.window || Window.window.active)
+    source: visible && enabledByLiving ? "qrc:/companion/resources/seasonal/santa.webp" : ""
     asynchronous: true
     cache: false
     smooth: true
     fillMode: Image.PreserveAspectFit
     paused: !animationRunning
+    opacity: enabledByLiving ? 1.0 : 0.0
+    transform: [
+        Scale {
+            origin.x: santa.width * 0.5; origin.y: santa.height * 0.85
+            xScale: santa.dir && santa.animationRunning ? (santa.dir.santaBounceScale || 1.0) : 1.0
+            yScale: santa.dir && santa.animationRunning ? (santa.dir.santaBounceScale || 1.0) : 1.0
+        },
+        Rotation {
+            origin.x: santa.width * 0.5; origin.y: santa.height * 0.85
+            angle: santa.dir && santa.animationRunning ? (santa.dir.santaTiltDeg || 0.0) : 0.0
+        },
+        Translate {
+            x: santa.dir && santa.animationRunning ? (santa.dir.santaOffsetX || 0.0) * santa.width : 0.0
+            y: santa.dir && santa.animationRunning ? (santa.dir.santaOffsetY || 0.0) * santa.height : 0.0
+        }
+    ]
+    Rectangle {
+        z: -1
+        visible: santa.visible && santa.enabledByLiving
+        width: santa.width * 0.68
+        height: Math.max(6, santa.height * 0.11)
+        radius: height / 2
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        color: "#55040b14"
+    }
 }

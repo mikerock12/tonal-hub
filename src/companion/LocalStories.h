@@ -2,8 +2,9 @@
 #include <QObject>
 #include <QVariantList>
 #include <QVariantMap>
+#include "RepertoireReport.hpp"
 
-// Deterministic genre/mood summary. No model, network, inference or playback dependency.
+// Deterministic genre/mood summary over the full period. No model, network, inference or playback dependency.
 class LocalStories : public QObject {
  Q_OBJECT
  Q_PROPERTY(QVariantMap state READ state NOTIFY changed)
@@ -12,6 +13,7 @@ public:
  QVariantMap state()const{return m_state;}
  void capture(const QVariantMap &,const QString &){}
  void analyze(const QVariantList &,int);
+ void analyzeReport(const tonal::data::RepertoireReportV2 &report);
  void begin(int days);
  void fail(const QString &message);
  void selectPeriod(int);

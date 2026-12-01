@@ -9,6 +9,8 @@ sintéticos. Algumas telas históricas ainda usam botões de texto; as capturas
 [Voltar ao README](../README.md) · [Descoberta 2+1](DESCOBERTA_2_MAIS_1.md) ·
 [Benchmarks](BENCHMARKS.md) · [Origem, dimensões e hashes dos PNGs](screenshots/manifest.json).
 
+**Atualização 0.19.0 (Living Sound 3D):** todos os 8 temas (`tonal`, `aurora`, `solar`, `neon`, `oceano`, `grafite`, `halloween`, `natal`) e os 17 cenários animados das letras recebem camadas atmosféricas 3D em WebP (`resources/living/`, espelhadas em `android/app/src/main/assets/living/`) e partículas interativas em 3 planos de profundidade, com 6 perfis de qualidade, modo Estático e controle de escala do Papai Noel no tema Natal. As capturas históricas abaixo preservam a versão indicada em cada legenda. [Validação e limites 0.19.0](REDESIGN_REPERTOIRE_VALIDATION.md).
+
 **Atualização 0.15.0:** Estatísticas e Backup ficam no cabeçalho global ao lado
 de busca, favoritas, áudio e conta. A faixa interna da música contém Agora,
 Biblioteca e Letras. As capturas abaixo preservam a versão indicada em cada

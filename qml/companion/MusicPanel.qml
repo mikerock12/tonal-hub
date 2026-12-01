@@ -39,6 +39,8 @@ Dialog {
     }
     readonly property bool quickModes:!!mixController&&!!transportPlayer&&controller.current.provider==="Spotify"
     function formatClock(ms){const s=Math.max(0,Math.floor((ms||0)/1000));return Math.floor(s/60)+":"+(s%60<10?"0":"")+(s%60)}
+    function formatDurationPt(ms){const mins=Math.max(0,Math.round((ms||0)/60000));if(mins>=60){const h=Math.floor(mins/60),m=mins%60;return m>0?(h+"h "+m+"min"):(h+"h");}return mins+" min";}
+    function membersByStatus(target){const list=(panel.controller.artistNotes||{}).members||[];return list.filter(m=>(m.memberStatus||(m.current?"active":"former"))===target)}
     // Botões ao lado da barra: aplicam o modo direto na fila atual, a partir da
     // música que toca. A fila vem do mix aplicado ou do Spotify.
     property var pendingQuick:null
@@ -307,33 +309,45 @@ Dialog {
                     CheckBox { text: "Registrar escutas locais"; checked: panel.controller.historyEnabled; onToggled: panel.controller.historyEnabled=checked }
                     Button { text: "Apagar histórico"; onClicked: clearDialog.open() }
                 }
-                Rectangle { Layout.fillWidth:true; implicitHeight:82; color:"#263a45"; radius:14
+                Rectangle { Layout.fillWidth:true; implicitHeight:88; color:"#20313d"; radius:14; border.color:"#2c4454"
                     Column { anchors.fill:parent; anchors.margins:14; spacing:5
-                        Label { text:((panel.stats.ms || 0)/60000).toFixed(0)+" minutos de música"; font.pixelSize:24; font.bold:true }
-                        Label { text:(panel.stats.plays || 0)+" escutas qualificadas • "+(panel.stats.vibe || "Seu histórico começa aqui"); color:"#b8c6ce" }
+                        Label { text:panel.formatDurationPt(panel.stats.ms || 0)+" de música"; font.pixelSize:24; font.bold:true }
+                        Label { text:(panel.stats.plays || 0)+" escutas qualificadas • "+((panel.stats.repertoire&&panel.stats.repertoire.headline)||panel.stats.vibe||"Seu histórico começa aqui"); color:"#b8c6ce"; width:parent.width; elide:Text.ElideRight }
                     }
                 }
-                Rectangle {Layout.fillWidth:true;implicitHeight:100;radius:14;color:"#303044"
-                    Column {anchors.fill:parent;anchors.margins:14;spacing:5
-                        Label{text:"CLIMA DO REPERTÓRIO • abrir análise";font.pixelSize:11;color:"#b5c9d6"}
-                        Label{text:panel.stats.vibe || "Dados insuficientes";font.pixelSize:21;font.bold:true}
-                        Label{text:panel.stats.explanation || "";width:parent.width;wrapMode:Text.Wrap;font.pixelSize:12}
+                Rectangle {Layout.fillWidth:true;implicitHeight:116;radius:14;color:"#24283d";border.color:"#353c59"
+                    Column {anchors.fill:parent;anchors.margins:14;spacing:4
+                        Label{text:"CLIMA DO REPERTÓRIO (PERÍODO COMPLETO) • abrir análise";font.pixelSize:11;color:"#b5c9d6"}
+                        Label{text:(panel.stats.repertoire&&panel.stats.repertoire.headline)||panel.stats.vibe||"Dados insuficientes";font.pixelSize:19;font.bold:true;width:parent.width;elide:Text.ElideRight}
+                        Label{text:(panel.stats.repertoire&&panel.stats.repertoire.summary)||panel.stats.explanation||"";width:parent.width;wrapMode:Text.Wrap;maximumLineCount:2;elide:Text.ElideRight;font.pixelSize:12;color:"#d4dde6"}
+                        Label{text:"Clima sonoro (DSP local) e temas das letras são exibidos separadamente; sem diagnóstico pessoal.";width:parent.width;elide:Text.ElideRight;font.pixelSize:10;color:"#9cb2c2"}
                     }
                     MouseArea{anchors.fill:parent;cursorShape:Qt.PointingHandCursor;onClicked:climate.open()}
                 }
                 ListView {
-                    id: chart; Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 5; model: panel.stats.rows || []; ScrollBar.vertical: ScrollBar {}
+                    id: chart; Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 6; model: panel.stats.rows || []; ScrollBar.vertical: ScrollBar {}
                     delegate: Rectangle {
                         required property var modelData
-                        width: chart.width; height: 54; color: "#1b2935"; radius: 5
-                        Rectangle { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: parent.width*modelData.ms/Math.max(1,...panel.stats.rows.map(r=>r.ms)); color: "#176078"; radius: 5 }
-                        Label { anchors.fill: parent; anchors.margins: 12; text: modelData.label+" • "+(modelData.ms/60000).toFixed(1)+" min • "+modelData.plays+" escutas"; textFormat: Text.PlainText; elide: Text.ElideRight }
+                        readonly property real ratio: Math.max(0.02, Math.min(1.0, (modelData.ms||0) / Math.max(1, ...(panel.stats.rows||[]).map(r=>r.ms||0))))
+                        width: chart.width; height: 60; color: "#18242e"; radius: 8; border.color: "#253847"
+                        ColumnLayout {
+                            anchors.fill: parent; anchors.margins: 10; spacing: 6
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label { text: modelData.label; textFormat: Text.PlainText; font.bold: true; font.pixelSize: 13; elide: Text.ElideRight; Layout.fillWidth: true }
+                                Label { text: (dimension.currentValue==="genres"&&modelData.share>0?(modelData.share.toFixed(1)+"% · "):"")+panel.formatDurationPt(modelData.ms)+" · "+modelData.plays+" escutas"; textFormat: Text.PlainText; font.pixelSize: 12; color: "#b5c9d6" }
+                            }
+                            Rectangle {
+                                Layout.fillWidth: true; height: 8; radius: 4; color: "#0f1922"
+                                Rectangle { width: Math.max(6, parent.width * ratio); height: parent.height; radius: 4; color: panel.tone.accent }
+                            }
+                        }
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { drill.report=modelData;drill.open() } }
                     }
                     Label { anchors.centerIn: parent; visible: chart.count===0; text: "Seu histórico começa aqui\nOuça músicas para descobrir seus artistas e estilos mais ouvidos."; wrapMode: Text.WordWrap; width: parent.width-30; horizontalAlignment: Text.AlignHCenter; color:"#a5a8ad" }
                 }
                 Label { text: "Sugestões editoriais por estilo informado • toque para buscar"; color: "#b5c9d6" }
-                Flow { Layout.fillWidth: true; spacing: 5; Repeater { model: panel.stats.recommendations || []; Button { required property string modelData; text: modelData; onClicked: {panel.discover(modelData);panel.close()} } } }
+                Flow { Layout.fillWidth: true; spacing: 6; Repeater { model: (panel.stats.recommendationCards&&panel.stats.recommendationCards.length)?panel.stats.recommendationCards:(panel.stats.recommendations||[]).map(a=>({artist:a,reason:""})); Button { required property var modelData; text: modelData.reason?(modelData.artist+" · "+modelData.reason):modelData.artist; onClicked: {panel.discover(modelData.artist);panel.close()} } } }
             }
             ColumnLayout {
                 ListView {
@@ -343,7 +357,16 @@ Dialog {
                     onCurrentIndexChanged:{if(currentIndex===2&&typeof panel.controller.loadArtistNotes==="function")panel.controller.loadArtistNotes();if(panel.audioEngine)panel.audioEngine.visualizerActive=panel.visible&&currentIndex===1&&(panel.controller.background==="Ondas"||panel.controller.background==="Espectro")}
                     model:ObjectModel{
                         ColumnLayout {width:songPages.width;height:songPages.height;spacing:8
-                Item { Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:60
+                Item { Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:60;clip:true
+                    LivingSceneOverlay {
+                        anchors.fill:parent
+                        themeId:panel.tone.id||"tonal"
+                        lyricMode:""
+                        playing:panel.playing
+                        active:panel.visible&&songPages.currentIndex===0
+                        backdropOpacity:0.78
+                        scrimOpacity:0.34
+                    }
                     Rectangle{anchors.centerIn:parent;width:Math.min(parent.width,parent.height);height:width;radius:16;color:panel.tone.card
                         Rectangle{anchors.centerIn:parent;width:parent.width*.56;height:width;radius:width/2;color:panel.tone.accentDeep;border.color:panel.tone.accent
                             Rectangle{anchors.centerIn:parent;width:parent.width*.18;height:width;radius:width/2;color:panel.tone.panel}}
@@ -368,7 +391,7 @@ Dialog {
                     }
                     ChristmasSanta {
                         objectName:"christmasSanta";visible:parent.christmasCover
-                        width:songArt.paintedWidth*.46;height:width
+                        width:songArt.paintedWidth*(typeof livingScene!=="undefined"&&livingScene&&livingScene.settings&&livingScene.settings.santaScale?livingScene.settings.santaScale:0.28);height:width
                         x:(parent.width+songArt.paintedWidth)/2-width+songArt.paintedWidth*.008
                         y:(parent.height+songArt.paintedHeight)/2-height+songArt.paintedWidth*.006
                         musicPlaying:panel.playing;animationAllowed:parent.coverAnimated
@@ -397,6 +420,7 @@ Dialog {
                     ActionIcon{accentInk:panel.tone.accent;objectName:"songQueueButton";visible:panel.quickModes;symbol:"queue";description:"Fila: ver, preparar com prévia e aplicar";onClicked:panel.openQueue()}
                     ActionIcon{accentInk:panel.tone.accent;objectName:"songTransitionsButton";visible:panel.quickModes&&!!panel.transportPlayer&&typeof panel.transportPlayer.transitionsEnabled!=="undefined";symbol:"transition";filled:!!panel.transportPlayer&&!!panel.transportPlayer.transitionsEnabled;description:"Transições entre músicas: efeitos de DJ e tempo de mesclagem";onClicked:songTransitions.open()}
                     ActionIcon{accentInk:panel.tone.accent;objectName:"songJamButton";visible:panel.quickModes;symbol:"jam";description:"Jam com amigos";onClicked:panel.jamRequested()}
+                    ActionIcon{accentInk:panel.tone.accent;objectName:"songHeroLivingButton";symbol:"palette";description:"Living Sound 3D e fontes alternativas de letras";onClicked:livingDialog.open()}
                 }
                 RowLayout {
                     Label { text:panel.formatClock(songSeek.pressed?songSeek.value:panel.position); color:panel.tone.textSecondary; font.pixelSize:12; font.features:({"tnum":1}) }
@@ -428,13 +452,14 @@ Dialog {
                     ActionIcon { accentInk:panel.tone.accent;symbol:"refresh";description:"Atualizar letra"; enabled: !panel.controller.busy; onClicked:{panel.translatedTrack="";if(typeof panel.controller.reloadLyrics==="function")panel.controller.reloadLyrics();else panel.controller.fetchLyrics()} }
                     ActionIcon { objectName:"songTranslateToggle";accentInk:"#35a7ff";filled:panel.autoTranslation;symbol:"translate";description:panel.autoTranslation?"Tradução automática ligada: desligar":"Tradução automática pt-BR: ligar"; onClicked:{panel.autoTranslation=!panel.autoTranslation;if(panel.autoTranslation)panel.ensureLyrics()} }
                     ActionIcon { accentInk:panel.tone.accent;symbol:"font";description:"Fontes e cores";onClicked:appearance.open() }
+                    ActionIcon { objectName:"songLivingSettings";accentInk:panel.tone.accent;symbol:"palette";description:"Living Sound 3D e fontes alternativas de letras";onClicked:livingDialog.open() }
                     ActionIcon { accentInk:panel.tone.accent;symbol:"expand";description:"Expandir letras em tela cheia";onClicked:fullscreen.present() }
                     ActionIcon { objectName:"songSyncToggle";accentInk:"#35a7ff";filled:panel.controller.syncEnabled;symbol:"sync";description:panel.controller.syncEnabled?"Sincronia ligada: desligar":"Sincronia da letra: ligar";onClicked:panel.controller.syncEnabled=!panel.controller.syncEnabled }
                     ActionIcon { objectName:"songExportSync";symbol:"save";description:"Baixar o ajuste de sincronia";onClicked:syncExport.open() }
                     ActionIcon {symbol:"plus";description:"Importar / editar letra";onClicked:editDialog.open()}
                 }
                 Label { text: panel.controller.lyricStatus; textFormat: Text.PlainText; wrapMode: Text.WordWrap; Layout.fillWidth: true; color: "#b5c9d6" }
-                Label { text: "Buscar envia título/artista ao LRCLIB; traduzir envia a letra ao Google Tradutor. Letra/versão e tradução podem não estar disponíveis."; wrapMode: Text.WordWrap; Layout.fillWidth: true; font.pixelSize: 11; color: "#a3b8c8" }
+                Label { text: "Buscar envia título/artista ao LRCLIB e fontes alternativas ativadas (NetEase, KuGou, QQ Music, Migu, lyrics.ovh); traduzir envia a letra ao Google Tradutor."; wrapMode: Text.WordWrap; Layout.fillWidth: true; font.pixelSize: 11; color: "#a3b8c8" }
                 RowLayout {
                     ComboBox { model:stage.modes; Component.onCompleted: currentIndex=Math.max(0,model.indexOf(panel.controller.background)); onActivated: {panel.controller.background=currentText;panel.audioEngine.visualizerActive=panel.visible && tabs.currentIndex===2 && songPages.currentIndex===1 && (currentText==="Ondas"||currentText==="Espectro");stage.requestPaint()} }
                     Button { text: "Escolher foto da banda"; onClicked: photoPicker.open() }
@@ -442,9 +467,16 @@ Dialog {
                 }
                 Rectangle {
                     Layout.fillWidth: true; Layout.fillHeight: true; color: "#070f18"; radius: 10; clip: true
+                    LivingSceneOverlay {
+                        anchors.fill: parent
+                        themeId: panel.tone.id || "tonal"
+                        lyricMode: panel.controller.background
+                        playing: panel.playing
+                        active: panel.visible && tabs.currentIndex===2 && songPages.currentIndex===1 && !fullscreen.visible
+                    }
                     Image { anchors.fill: parent; source: panel.controller.background==="Foto"?panel.controller.photo:panel.controller.background==="Capa"?(panel.controller.current.image || ""):""; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize.width: 1400; sourceSize.height: 1000 }
                     LyricBackdrop {id:stage;anchors.fill:parent;mode:panel.controller.background;playing:panel.playing;active:panel.visible&&tabs.currentIndex===2&&songPages.currentIndex===1&&!fullscreen.visible;metrics:panel.audioEngine ? panel.audioEngine.metrics : ({})}
-                    Rectangle { anchors.fill: parent; color: "#99040a12" }
+                    Rectangle { anchors.fill: parent; color: "#55040a12" }
                     ListView {
                         id: lyrics; anchors.fill: parent; anchors.margins: 18; model: panel.controller.lines; clip: true; spacing: 20; ScrollBar.vertical: ScrollBar {}
                         header: Item { height: 24 }
@@ -464,17 +496,43 @@ Dialog {
                         }
                         ScrollView {width:songPages.width;height:songPages.height;clip:true;contentWidth:availableWidth
                             ColumnLayout {width:songPages.width-24;spacing:20
-                                Label {text:panel.controller.current.artist||"Sobre o artista";textFormat:Text.PlainText;font.pixelSize:32;font.bold:true;wrapMode:Text.Wrap;Layout.fillWidth:true}
-                                Label {text:"Bastidores do artista";font.pixelSize:22}
+                                RowLayout {
+                                    Layout.fillWidth: true; spacing: 10
+                                    Label {text:panel.controller.current.artist||"Sobre o artista";textFormat:Text.PlainText;font.pixelSize:30;font.bold:true;wrapMode:Text.Wrap;Layout.fillWidth:true}
+                                    Rectangle {
+                                        visible: !!((panel.controller.artistNotes||{}).status)
+                                        radius: 12; color: (panel.controller.artistNotes||{}).bandEnded ? "#4b242c" : "#1d3d4a"
+                                        implicitWidth: statusLbl.implicitWidth + 18; implicitHeight: statusLbl.implicitHeight + 8
+                                        Label { id: statusLbl; anchors.centerIn: parent; text: (panel.controller.artistNotes||{}).status || ""; font.pixelSize: 12; font.bold: true; color: "#fff4e2" }
+                                    }
+                                }
+                                Label {text:"Bastidores do artista";font.pixelSize:20;color:panel.tone.textSecondary}
                                 Label {text:(panel.controller.artistNotes||{}).message||"Curiosidades e trajetória · MusicBrainz";Layout.fillWidth:true;wrapMode:Text.Wrap;color:panel.tone.textSecondary}
                                 Button{visible:!!(panel.controller.artistNotes||{}).retry;text:"Tentar novamente";onClicked:panel.controller.retryArtistNotes()}
-                                Repeater{model:(panel.controller.artistNotes||{}).facts||[];Label{required property string modelData;text:modelData;textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:18}}
-                                Label{visible:((panel.controller.artistNotes||{}).members||[]).length>0;text:(panel.controller.artistNotes||{}).group?"Integrantes":"Grupos";font.pixelSize:18;font.bold:true}
-                                Repeater{model:(panel.controller.artistNotes||{}).members||[];Label{required property var modelData;text:modelData.line||modelData.name;textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:15}}
+                                Repeater{model:(panel.controller.artistNotes||{}).facts||[];Label{required property string modelData;text:modelData;textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:16}}
+                                Repeater {
+                                    model: [
+                                        { key: "active", title: (panel.controller.artistNotes||{}).group ? "Formação atual" : "Grupos atuais" },
+                                        { key: "last_known", title: "Última formação conhecida" },
+                                        { key: "former", title: (panel.controller.artistNotes||{}).group ? "Ex-integrantes" : "Grupos anteriores" },
+                                        { key: "unknown_period", title: "Período não informado" }
+                                    ]
+                                    delegate: ColumnLayout {
+                                        required property var modelData
+                                        readonly property var rows: panel.membersByStatus(modelData.key)
+                                        visible: rows.length > 0
+                                        Layout.fillWidth: true; spacing: 6
+                                        Label { text: modelData.title; font.pixelSize: 16; font.bold: true; color: panel.tone.accentText }
+                                        Repeater {
+                                            model: rows
+                                            Label { required property var modelData; text: modelData.line || modelData.name; textFormat: Text.PlainText; Layout.fillWidth: true; wrapMode: Text.Wrap; font.pixelSize: 14 }
+                                        }
+                                    }
+                                }
                                 Label{readonly property int more:((panel.controller.artistNotes||{}).memberTotal||0)-((panel.controller.artistNotes||{}).members||[]).length;visible:more>0;text:"+ "+more+" outros registros";color:panel.tone.textSecondary}
                                 Button{visible:!!(panel.controller.artistNotes||{}).url;text:"Fonte: MusicBrainz · dados colaborativos; idades pelas datas registradas";onClicked:Qt.openUrlExternally(panel.controller.artistNotes.url)}
                                 // Público no Spotify: ouvintes mensais, posição (só top 500) e cidades com mais ouvintes.
-                                ColumnLayout{id:audience;Layout.fillWidth:true;spacing:4;visible:!!audience.stats&&(audience.stats.monthlyListeners>=0||(audience.stats.cities||[]).length>0)
+                                ColumnLayout{id:audience;Layout.fillWidth:true;spacing:6;visible:!!audience.stats&&(audience.stats.monthlyListeners>=0||(audience.stats.cities||[]).length>0)
                                     property var stats:null
                                     readonly property string artistId:panel.controller.current.artistId||""
                                     readonly property var catalog:typeof App!=="undefined"&&App.catalogStats?App.catalogStats:null
@@ -484,8 +542,17 @@ Dialog {
                                     Connections{target:audience.catalog;ignoreUnknownSignals:true;function onArtistStatsReady(id,stats){if(id===audience.artistId)audience.stats=stats}}
                                     Label{text:"Público no Spotify";font.pixelSize:18;font.bold:true}
                                     Label{Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:15;text:{const s=audience.stats||{};const parts=[];if(s.monthlyListeners>=0)parts.push(Number(s.monthlyListeners).toLocaleString(Qt.locale("pt_BR"),"f",0)+" ouvintes mensais");if(s.followers>=0)parts.push(Number(s.followers).toLocaleString(Qt.locale("pt_BR"),"f",0)+" seguidores");if(s.worldRank>0)parts.push("#"+s.worldRank+" no mundo em ouvintes mensais");return parts.join(" · ")}}
-                                    Label{visible:((audience.stats||{}).cities||[]).length>0;text:"Cidades com mais ouvintes";color:panel.tone.textSecondary}
-                                    Repeater{model:(audience.stats||{}).cities||[];Label{required property var modelData;text:modelData.city+", "+modelData.country+" · "+Number(modelData.listeners).toLocaleString(Qt.locale("pt_BR"),"f",0)+" ouvintes";font.pixelSize:15}}
+                                    Label{visible:((audience.stats||{}).cities||[]).length>0;text:"Principais cidades ouvintes";color:panel.tone.textSecondary}
+                                    Repeater{
+                                        model:((audience.stats||{}).cities||[]).slice(0,5)
+                                        ColumnLayout {
+                                            required property var modelData
+                                            readonly property real maxCity: Math.max(1, ...(((audience.stats||{}).cities||[]).slice(0,5).map(c=>Number(c.listeners)||0)))
+                                            Layout.fillWidth: true; spacing: 2
+                                            Label{text:modelData.city+", "+modelData.country+" · "+Number(modelData.listeners).toLocaleString(Qt.locale("pt_BR"),"f",0)+" ouvintes";font.pixelSize:14}
+                                            Rectangle { Layout.fillWidth: true; height: 6; radius: 3; color: "#15212c"; Rectangle { width: Math.max(8, parent.width * (Number(modelData.listeners)||0) / maxCity); height: parent.height; radius: 3; color: panel.tone.accent } }
+                                        }
+                                    }
                                     Label{text:"Fonte: Spotify · página pública do artista";color:panel.tone.textSecondary;font.pixelSize:11}
                                 }
                                 Label{text:"Continue a descoberta";font.pixelSize:22;font.bold:true}
@@ -543,6 +610,7 @@ Dialog {
     footer:Label {padding:8;font.pixelSize:11;color:panel.tone.textSecondary;wrapMode:Text.WordWrap;text:{panel.revision;const info=panel.controller.storageInfo || ({});const kb=n=>n>=1048576?(n/1048576).toFixed(2)+" MiB":(n/1024).toFixed(1)+" KiB";return "Biblioteca no aparelho: "+kb(info.databaseBytes || 0)+(info.lastBackupBytes?" • Último backup exportado: "+kb(info.lastBackupBytes):" • Nenhum backup exportado neste aparelho")}}
     ClimateDetail{id:climate;controller:panel.controller;days:period.currentIndex<0?7:period.currentValue}
     LyricStyleDialog{id:appearance;controller:panel.controller}
+    LivingGraphicsDialog{id:livingDialog;companionController:panel.controller}
     LyricsFullscreen{id:fullscreen;onRefreshRequested:panel.translatedTrack="";controller:panel.controller;playing:panel.playing;position:panel.position;metrics:panel.audioEngine ? panel.audioEngine.metrics : ({})}
     SongShareDialog{id:shareSong;objectName:"songShareDialog"}
     Dialog { id: createDialog; anchors.centerIn: parent; title:"Criar playlist pessoal"; standardButtons: Dialog.Ok|Dialog.Cancel; TextField { id: newName; placeholderText:"Nome da playlist"; maximumLength:100 } onAccepted: {let id=panel.controller.createPlaylist(newName.text);if(id&&panel.controller.current.title)panel.controller.addToPlaylist(id,panel.controller.current);newName.clear()} }

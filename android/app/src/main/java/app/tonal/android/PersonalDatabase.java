@@ -223,12 +223,12 @@ final class PersonalDatabase extends SQLiteOpenHelper {
     JSONArray storyTracks(long cutoff)throws JSONException{
         JSONArray result=new JSONArray();
         if(!path.exists())return result;
-        String query="SELECT t.json FROM (SELECT l.track_id,SUM(l.listened_ms) AS duration FROM listens l "
+        String query="SELECT t.json,ranked.duration FROM (SELECT l.track_id,SUM(l.listened_ms) AS duration FROM listens l "
                 +"JOIN tracks m ON m.id=l.track_id WHERE l.started_at>=? AND l.started_at<=? "
-                +"AND l.listened_ms>0 AND m.title<>'' GROUP BY l.track_id ORDER BY duration DESC,l.track_id LIMIT 8) ranked "
+                +"AND l.listened_ms>0 AND m.title<>'' GROUP BY l.track_id ORDER BY duration DESC,l.track_id LIMIT 50000) ranked "
                 +"JOIN tracks t ON t.id=ranked.track_id ORDER BY ranked.duration DESC,ranked.track_id";
         try(Cursor cursor=getReadableDatabase().rawQuery(query,new String[]{String.valueOf(cutoff),String.valueOf(System.currentTimeMillis())})){
-            while(cursor.moveToNext())result.put(new JSONObject(cursor.getString(0)));
+            while(cursor.moveToNext()){JSONObject row=new JSONObject(cursor.getString(0));row.put("listenedMs",cursor.getLong(1));result.put(row);}
         }
         return result;
     }

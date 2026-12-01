@@ -93,6 +93,10 @@ Player::Player(SpotifyApi *api, LibrespotProcess *librespot, AuthManager *auth,
         settings.value(QStringLiteral("transitions/seconds"), 6).toInt());
     m_transitionIntroSeconds = tonal::playback::clampTransitionSeconds(
         settings.value(QStringLiteral("transitions/introSeconds"), 6).toInt());
+    const auto curve = settings.value(QStringLiteral("transitions/curve"), QStringLiteral("equal-power")).toString();
+    if (curve == QLatin1String("equal-power") || curve == QLatin1String("linear") || curve == QLatin1String("adaptive"))
+      m_transitionCurve = curve;
+    m_transitionIntensity = qBound(0.0, settings.value(QStringLiteral("transitions/intensity"), 1.0).toDouble(), 1.0);
   }
 
   m_pollTimer.setSingleShot(true);
@@ -169,6 +173,10 @@ Player::Player(SpotifyApi *api, LibrespotProcess *librespot, AuthManager *auth,
 
 void Player::setAudioEngine(tonal::audio::AudioEngine *engine) {
   m_audio = engine;
+  if (m_audio) {
+    m_audio->setTransitionCurve(int(tonal::playback::transitionCurveFromId(m_transitionCurve.toStdString())));
+    m_audio->setTransitionIntensity(float(m_transitionIntensity));
+  }
   connect(engine, &tonal::audio::AudioEngine::localChanged, this, [this] {
     if (localPlayback()) {
       cancelResume();
@@ -263,6 +271,29 @@ void Player::setTransitionIntroSeconds(int seconds) {
     return;
   m_transitionIntroSeconds = seconds;
   QSettings().setValue(QStringLiteral("transitions/introSeconds"), seconds);
+  emit transitionsChanged();
+}
+
+void Player::setTransitionCurve(const QString &curve) {
+  if (curve != QLatin1String("equal-power") && curve != QLatin1String("linear") && curve != QLatin1String("adaptive"))
+    return;
+  if (curve == m_transitionCurve)
+    return;
+  m_transitionCurve = curve;
+  QSettings().setValue(QStringLiteral("transitions/curve"), curve);
+  if (m_audio)
+    m_audio->setTransitionCurve(int(tonal::playback::transitionCurveFromId(curve.toStdString())));
+  emit transitionsChanged();
+}
+
+void Player::setTransitionIntensity(double intensity) {
+  intensity = qBound(0.0, intensity, 1.0);
+  if (qAbs(intensity - m_transitionIntensity) < 0.005)
+    return;
+  m_transitionIntensity = intensity;
+  QSettings().setValue(QStringLiteral("transitions/intensity"), intensity);
+  if (m_audio)
+    m_audio->setTransitionIntensity(float(intensity));
   emit transitionsChanged();
 }
 

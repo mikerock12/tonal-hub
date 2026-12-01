@@ -35,7 +35,7 @@
 namespace tonal::playback {
 
 enum class TransitionEffect : int {
-  Fade = 0,     // Fade cruzado com potência constante
+  Fade = 0,     // Fade cruzado com potência constante / adaptativa
   Echo,         // Eco pingue-pongue que se despede de A
   FilterSweep,  // Troca de graves: A fecha o filtro, B abre os graves
   VinylBrake,   // Freio do toca-discos: A desacelera até parar
@@ -43,6 +43,16 @@ enum class TransitionEffect : int {
   BeatRoll,     // Loop acelerado: A repete trechos cada vez menores
   Count
 };
+
+// TH-AUDIO-011: curvas de crossfade (EqualPower preservada como padrão).
+enum class TransitionCurve : int {
+  EqualPower = 0,
+  Linear,
+  Adaptive, // compensa soma de sinais correlacionados sem amplificar cancelamento
+  Count
+};
+std::string_view transitionCurveId(TransitionCurve curve);
+TransitionCurve transitionCurveFromId(std::string_view id);
 
 constexpr int kTransitionEffectCount = int(TransitionEffect::Count);
 constexpr int kTransitionMinSeconds = 3;
@@ -88,6 +98,13 @@ struct TransitionTrace {
   int64_t missingBFrames = 0;  // quadros em que B deveria soar e faltou
   int64_t trimmedA = 0, trimmedB = 0;  // silêncio digital removido no fim de A / começo de B
   double energyA = 0, energyB = 0;  // soma dos quadrados de A (com efeito) e B (com ganho)
+  // Instrumentação TH-AUDIO-011 (aditiva; não guarda PCM protegido).
+  int curve = 0;
+  float effectIntensity = 1.f;
+  float peakPreLimiter = 0.f;
+  float peakPostLimiter = 0.f;
+  float maxLimiterReductionDb = 0.f;
+  float adaptiveMinScale = 1.f;
   // A e B soaram juntas na mescla.
   bool overlapVerified() const { return bFrames > 0 && energyB > 0 && energyA > 0; }
 };
@@ -120,6 +137,14 @@ public:
   explicit TransitionMixer(int sampleRate = 44100);
   void setSampleRate(int sampleRate);
   int sampleRate() const { return m_rate; }
+  void setCurve(TransitionCurve curve) { m_curve = curve; }
+  TransitionCurve curve() const { return m_curve; }
+  void setEffectIntensity(float intensity);
+  float effectIntensity() const { return m_effectIntensity; }
+  // Micro-rampa de de-click após reset/seek descontínuo (5..20 ms; 0 desativa).
+  void setDeclickMs(int ms);
+  int declickMs() const { return m_declickMs; }
+  void triggerDeclick();
 
   // `upcomingFrames`: estimativa de quanto de A o motor ainda vai entregar. O
   // que já está no FIFO (atraso de uma transição anterior) também é de A.
@@ -215,6 +240,11 @@ private:
   std::vector<float> m_render;
   std::vector<float> m_blockNeed;
   float m_gain = 1, m_limiterSlope = 0;
+  TransitionCurve m_curve = TransitionCurve::EqualPower;
+  float m_effectIntensity = 1.f;
+  int m_declickMs = 10;
+  int64_t m_declickTotal = 0, m_declickPos = 0;
+  double m_powA = 0, m_powB = 0, m_covAB = 0, m_adaptScale = 1.0;
 
   // Efeitos
   std::vector<float> m_delayL, m_delayR;

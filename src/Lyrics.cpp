@@ -1,4 +1,5 @@
 #include "Lyrics.h"
+#include "LyricsProviders.h"
 
 #include <QCoreApplication>
 #include <QJsonDocument>
@@ -132,18 +133,58 @@ void Lyrics::load()
     }
 
     entry.status = Loading;
+    entry.providerLabel = QStringLiteral("LRCLIB");
     show(entry);
     const QVariantList artists = m_player->artists();
     m_queryArtist = artists.isEmpty() ? QString() : artists.first().toMap().value(QStringLiteral("name")).toString();
     m_queryTrack = m_player->trackName();
     m_queryDurationMs = m_player->durationMs();
-    // Busca exata primeiro (nome, artista, álbum e duração com ±2 s). Se não achar, handleReply tenta a busca.
+    const auto cfg = tonal::lyrics::ProviderConfig::load();
+    if (!cfg.lrclib) {
+        tryAlternatives(m_serial, false);
+        return;
+    }
+    // Busca exata primeiro (nome, artista, álbum e duração com ±2 s). Se não achar, handleReply tenta a busca e depois as 5 fontes alternativas.
     request(QStringLiteral("/api/get"),
             { { QStringLiteral("artist_name"), m_queryArtist },
               { QStringLiteral("track_name"), m_queryTrack },
               { QStringLiteral("album_name"), m_player->albumName() },
               { QStringLiteral("duration"), QString::number(qRound(m_queryDurationMs / 1000.0)) } },
             false);
+}
+
+void Lyrics::tryAlternatives(int serial, bool lrclibHadError)
+{
+    const auto cfg = tonal::lyrics::ProviderConfig::load();
+    tonal::lyrics::Query q;
+    q.title = m_queryTrack;
+    q.artist = m_queryArtist;
+    q.album = m_player->albumName();
+    q.durationMs = m_queryDurationMs;
+    tonal::lyrics::fetchAlternativeLyrics(
+        m_nam, q, cfg,
+        [this, serial] { return serial == m_serial; },
+        [this, serial](const QString &status) {
+            if (serial != m_serial)
+                return;
+            m_providerLabel = status;
+            emit changed();
+        },
+        [this, serial, lrclibHadError](const tonal::lyrics::LyricMatch &match, bool altNetError) {
+            if (serial != m_serial)
+                return;
+            if (match.found) {
+                cacheAndShow(entryFromMatch(match.providerLabel, match.instrumental, match.syncedLyrics, match.plainLyrics));
+                return;
+            }
+            Entry entry;
+            entry.status = (lrclibHadError && altNetError) ? Error : NotFound;
+            entry.providerLabel = QStringLiteral("LRCLIB + alternativas");
+            if (entry.status == NotFound)
+                cacheAndShow(entry);
+            else
+                show(entry);
+        });
 }
 
 void Lyrics::request(const QString &path, const QList<std::pair<QString, QString>> &query, bool isSearch)
@@ -190,8 +231,7 @@ void Lyrics::handleReply(QNetworkReply *reply, bool isSearch, int serial)
             return;
         }
         qCWarning(lcLyrics).noquote() << "LRCLIB:" << status << reply->errorString();
-        entry.status = Error; // fora do cache: "Tentar de novo" busca outra vez
-        show(entry);
+        tryAlternatives(serial, true);
         return;
     }
 
@@ -203,6 +243,15 @@ void Lyrics::handleReply(QNetworkReply *reply, bool isSearch, int serial)
     } else {
         entry = entryFrom(doc.object());
     }
+    if (entry.status == NotFound) {
+        tryAlternatives(serial, false);
+        return;
+    }
+    cacheAndShow(entry);
+}
+
+void Lyrics::cacheAndShow(const Entry &entry)
+{
     if (!m_cache.contains(m_trackUri)) {
         m_cacheOrder << m_trackUri;
         if (m_cacheOrder.size() > kCacheSize)
@@ -212,18 +261,19 @@ void Lyrics::handleReply(QNetworkReply *reply, bool isSearch, int serial)
     show(entry);
 }
 
-Lyrics::Entry Lyrics::entryFrom(const QJsonObject &obj) const
+Lyrics::Entry Lyrics::entryFromMatch(const QString &providerLabel, bool instrumental,
+                                     const QString &syncedText, const QString &plainText) const
 {
     Entry entry;
-    if (obj.value(QStringLiteral("instrumental")).toBool()) {
+    entry.providerLabel = providerLabel;
+    if (instrumental) {
         entry.status = Instrumental;
         return entry;
     }
-    const auto synced = parseLrc(obj.value(QStringLiteral("syncedLyrics")).toString());
+    const auto synced = parseLrc(syncedText);
     if (!synced.isEmpty()) {
         entry.status = Synced;
         for (const auto &[time, text] : synced) {
-            // Um ♪ só por trecho instrumental.
             if (text.isEmpty() && !entry.texts.isEmpty() && entry.texts.constLast().isEmpty())
                 continue;
             entry.times << time;
@@ -231,7 +281,7 @@ Lyrics::Entry Lyrics::entryFrom(const QJsonObject &obj) const
         }
         return entry;
     }
-    const QString plain = obj.value(QStringLiteral("plainLyrics")).toString().trimmed();
+    const QString plain = plainText.trimmed();
     if (!plain.isEmpty()) {
         entry.status = Plain;
         const QStringList rows = plain.split(QLatin1Char('\n'));
@@ -241,6 +291,14 @@ Lyrics::Entry Lyrics::entryFrom(const QJsonObject &obj) const
         }
     }
     return entry;
+}
+
+Lyrics::Entry Lyrics::entryFrom(const QJsonObject &obj, const QString &providerLabel) const
+{
+    return entryFromMatch(providerLabel,
+                          obj.value(QStringLiteral("instrumental")).toBool(),
+                          obj.value(QStringLiteral("syncedLyrics")).toString(),
+                          obj.value(QStringLiteral("plainLyrics")).toString());
 }
 
 QJsonObject Lyrics::bestMatch(const QJsonArray &results) const
@@ -266,6 +324,7 @@ QJsonObject Lyrics::bestMatch(const QJsonArray &results) const
 void Lyrics::show(const Entry &entry)
 {
     m_status = entry.status;
+    m_providerLabel = entry.providerLabel;
     m_times = entry.times;
     m_lines.clear();
     m_lines.reserve(entry.texts.size());

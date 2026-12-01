@@ -78,7 +78,11 @@ App::App(QObject *parent)
           {"uri",m_player->trackUri()},{"title",m_player->trackName()},{"artist",m_player->artistsText()},
           {"album",m_player->albumName()},{"image",m_player->coverUrlLarge()},
           {"durationMs",m_player->durationMs()},{"playable",true}};
-        if (m_player->localPlayback()) t["localFile"]=m_audio->localFileUrl().toString();
+        if (m_player->localPlayback()) {
+          t["localFile"]=m_audio->localFileUrl().toString();
+          const QString emb=m_audio->localEmbeddedLyrics();
+          if(!emb.isEmpty())t["embeddedLyrics"]=emb;
+        }
         if(!m_player->artists().isEmpty())t["artistId"]=m_player->artists().first().toMap()["id"];
         t["albumId"]=m_player->albumUri().section(':',-1);
         m_music->selectTrack(t);

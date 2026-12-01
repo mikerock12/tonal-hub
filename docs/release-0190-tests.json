@@ -1,0 +1,90 @@
+{
+  "version": "0.19.0",
+  "androidVersionCode": 56,
+  "recordedAtUtc": "2026-12-01T08:35:00Z",
+  "sample": "Dados sintéticos e testes determinísticos locais em Windows x64; sem aparelho físico Android, AVD ou sessão Spotify autenticada ao vivo.",
+  "windows": {
+    "releaseCtestPassed": 16,
+    "releaseCtestTotal": 16,
+    "releaseCtestSeconds": 190.52,
+    "releaseCtest": [
+      ["listening_mix_core", "Passed", "0.89"],
+      ["transition_mixer", "Passed", "14.20"],
+      ["seasonal_resources", "Passed", "0.93"],
+      ["text_playlist_import", "Passed", "29.61"],
+      ["companion_unit", "Passed", "0.54"],
+      ["library_v4", "Passed", "72.75"],
+      ["living_data", "Passed", "0.67"],
+      ["living_scene", "Passed", "0.21"],
+      ["lyrics_providers", "Passed", "0.26"],
+      ["companion_ui_smoke", "Passed", "3.74"],
+      ["indie_catalog_unit", "Passed", "11.54"],
+      ["indie_ui_smoke", "Passed", "1.40"],
+      ["hub_ui_smoke", "Passed", "1.41"],
+      ["spotify_recovery", "Passed", "21.79"],
+      ["audio_integration", "Passed", "28.78"],
+      ["audio_ui_smoke", "Passed", "1.73"]
+    ],
+    "companionCtestPassed": 12,
+    "companionCtestTotal": 12,
+    "qmlUiPassed": 62,
+    "qmlUiSuites": {
+      "lyrics": "9/9",
+      "playlist": "6/6",
+      "mix": "37/37",
+      "halloween": "3/3",
+      "christmas": "7/7"
+    },
+    "portableChecks": {
+      "zipCrcOk": true,
+      "zipFiles": 1439,
+      "privateRuntimeFiles": 0,
+      "TonalHub": "Passed",
+      "IndieTonal": "Passed",
+      "Tonalify": "Passed"
+    }
+  },
+  "staticChecks": {
+    "themes": "8 themes, 296 checks",
+    "lyricStyleLists": "12 fonts, 12 effects, 16 rail stops",
+    "museReproducible": true,
+    "livingAssetsCount": 16,
+    "livingAssetsBytesTotal": 412467
+  },
+  "rust": {
+    "jamTransportPassed": 3,
+    "jamTransportFailed": 0
+  },
+  "android": {
+    "hostJvmChecks": {
+      "PlaybackSafetyChecks": 20084,
+      "SpotifyCatalogPolicyChecks": 70,
+      "CatalogFormatChecks": 21,
+      "LyricColorChecks": 17,
+      "LivingCoreJavaChecks": "PASS"
+    },
+    "gradleVariantsCompiled": [
+      "compileReleaseJavaWithJavac",
+      "compileBenchmarkJavaWithJavac",
+      "compileComparisonJavaWithJavac",
+      ":automation:compileDebugJavaWithJavac"
+    ],
+    "jniAlignment16KiB": true,
+    "apkZipalign16KiB": true,
+    "legacyQwenLibs": 0,
+    "livingAssetsBundled": 17,
+    "certificateSha256": "464ae7cf34f4f145541569db215f8fcdef5deda1be31921d8e366eed20aa22c2"
+  },
+  "lyricsFallbackLiveProbes": {
+    "date": "2026-12-01",
+    "workingHttpsWithoutKey": ["lrclib.net", "music.163.com (NetEase)", "lyrics.kugou.com (KuGou)", "c.y.qq.com (QQ Music)", "pd.musicapp.migu.cn (Migu)", "api.lyrics.ovh (lyrics.ovh)"],
+    "droppedDuringProbe": ["ChartLyrics (SSL/404)", "Textyl (SSL)", "SimpMusic (403)", "Vagalume (503)", "Kuwo (301/empty)"]
+  },
+  "limits": [
+    "Sem aparelho físico Android (ex.: POCO X7 Pro) conectado ou medição de FPS/bateria/térmica em dispositivo real.",
+    "Sem sessão Spotify autenticada ao vivo, medição acústica real ou teste físico Bluetooth.",
+    "Sem execução na AVD nesta entrega (alvo dedicado ausente no host).",
+    "Clipes 3D multi-animação adicionais do Papai Noel além do santa.webp de 81 quadros permanecem pendentes de arte dedicada.",
+    "Nenhuma ferramenta ou aplicativo adicional foi instalado no PC durante esta tarefa."
+  ]
+}

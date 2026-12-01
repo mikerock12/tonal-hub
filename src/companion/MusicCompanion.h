@@ -40,6 +40,7 @@ class MusicCompanion : public QObject {
   Q_PROPERTY(bool syncEnabled READ syncEnabled WRITE setSyncEnabled NOTIFY lyricsChanged)
   Q_PROPERTY(int syncOffset READ syncOffset NOTIFY lyricsChanged)
   Q_PROPERTY(QVariantMap lyricStyle READ lyricStyle NOTIFY changed)
+  Q_PROPERTY(QVariantMap lyricProviders READ lyricProviders NOTIFY changed)
 public:
   explicit MusicCompanion(QObject *parent=nullptr,const QString &root={});
   ~MusicCompanion() override;
@@ -76,6 +77,9 @@ public:
   Q_INVOKABLE void rememberSearch(const QString &);
   Q_INVOKABLE void forgetSearch(const QString &query={});
   Q_INVOKABLE void setLyricStyle(const QString &,const QVariant &);
+  Q_INVOKABLE void resetChristmasLyricPreset();
+  QVariantMap lyricProviders() const;
+  Q_INVOKABLE void setLyricProvider(const QString &id,bool enabled);
   bool syncEnabled() const;int syncOffset() const;void setSyncEnabled(bool);
   Q_INVOKABLE void alignLyrics(int row,int position);
   Q_INVOKABLE int lineAt(int position) const;
@@ -190,7 +194,8 @@ private:
   quint64 m_libraryQueueRequest=0;
   void get(const QUrl &,std::function<void(int,const QJsonDocument &)>,std::function<bool()> active={});
   void getArtistNote(const QUrl &,std::function<void(int,const QJsonDocument &)>);
-  void acceptLyrics(const QJsonObject &);
+  void acceptLyrics(const QJsonObject &,const QString &providerLabel=QStringLiteral("LRCLIB"));
+  void tryAlternativeLyrics(int generation,bool lrclibHadError);
   bool retryLyrics(int status,int generation);
   void fetchLyricsAttempt();
   void nextTranslation(int);
@@ -210,6 +215,7 @@ private:
   QElapsedTimer m_clock;
   QNetworkAccessManager m_net;
   QHash<QString,QVariantList> m_lyricCache;
+  QHash<QString,QString> m_lyricProviderCache;
   QHash<QString,QString> m_translationCache;
   QString m_language;int m_translationRetries=0,m_translationFailures=0;
   QStringList m_metadataQueue;QSet<QString> m_metadataPending;bool m_metadataBusy=false;
