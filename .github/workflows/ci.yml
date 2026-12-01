@@ -102,7 +102,7 @@ jobs:
       - name: Test Spotify catalog cooldown and cache without credentials
         # Public catalog cooldown/cache can be exercised without Android or credentials.
         run: |
-          javac -d out/ci-playback android/app/src/main/java/app/tonal/android/SpotifyCatalogPolicy.java android/app/src/main/java/app/tonal/android/SpotifyRequestCoordinator.java tests/android/SpotifyCatalogPolicyChecks.java
+          javac -d out/ci-playback android/app/src/main/java/app/tonal/android/SpotifyCatalogPolicy.java android/app/src/main/java/app/tonal/android/SpotifySessionCache.java android/app/src/main/java/app/tonal/android/SpotifyRequestCoordinator.java tests/android/SpotifyCatalogPolicyChecks.java
           java -cp out/ci-playback app.tonal.android.SpotifyCatalogPolicyChecks
       - name: Test compact play counts and member ages
         run: |

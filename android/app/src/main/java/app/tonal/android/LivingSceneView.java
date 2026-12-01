@@ -126,7 +126,9 @@ final class LivingSceneView extends View {
     float santaOffsetY() { return stateBuf[LivingNative.ST_SANTA_Y]; }
     float santaTiltDeg() { return stateBuf[LivingNative.ST_SANTA_TILT]; }
     float santaBounce() { float b = stateBuf[LivingNative.ST_SANTA_BOUNCE]; return b > 0.5f ? b : 1f; }
+    int santaPose() { return Math.round(stateBuf[LivingNative.ST_SANTA_POSE]); }
     int effectiveProfile() { return Math.round(stateBuf[LivingNative.ST_EFF_PROFILE]); }
+    boolean isLowBudgetProfile() { int p = effectiveProfile(); return p == LivingNative.PROFILE_ECO || p == LivingNative.PROFILE_STATIC; }
     String degradeReason() { return nativeHandle != 0 && LivingNative.READY ? LivingNative.degradeReason(nativeHandle) : ""; }
 
     @Override protected void onAttachedToWindow() {

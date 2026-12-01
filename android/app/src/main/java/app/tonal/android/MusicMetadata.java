@@ -21,13 +21,14 @@ final class MusicMetadata implements AutoCloseable {
     void enrich(JSONObject t){if(closed)return;String key=MusicStore.key(t);JSONObject cached=MusicStore.object(MusicStore.object(store.data,"metadataChecks"),key);if(System.currentTimeMillis()-cached.optLong("at")<cached.optLong("ttl",3600000))return;if(queue.size()>=32||!pending.add(key))return;queue.add(key);next();}
     private void next(){if(closed||busy||queue.isEmpty())return;busy=true;String key=queue.remove();JSONObject t=store.storedTrack(key);if(t.length()==0){done(key,false);return;}
         if(api!=null&&api.loggedIn()&&t.optString("provider").equals("Spotify")&&(t.optString("album").isEmpty()||t.optString("image").isEmpty()||t.optString("artistId").isEmpty())){
-            String id=t.optString("uri").replace("spotify:track:","");if(id.matches("[A-Za-z0-9]{22}")){api.get("tracks/"+id,j->{store.mergeMetadata(key,MusicStore.spotifyTrack(j));artist(key);},e->artist(key));return;}
+            String id=t.optString("uri").replace("spotify:track:","");if(id.matches("[A-Za-z0-9]{22}")&&!api.isBlocked("GET","tracks/"+id)){api.get("tracks/"+id,j->{store.mergeMetadata(key,MusicStore.spotifyTrack(j));artist(key);},e->artist(key));return;}
         }artist(key);
     }
     private void artist(String key){if(closed)return;JSONObject t=store.storedTrack(key);if(!t.optString("genre").isEmpty()){done(key,true);return;}
         String artistId=t.optString("artistId");JSONObject cached=MusicStore.object(MusicStore.object(store.data,"artistMetadata"),artistId);
         if(!artistId.isEmpty()&&System.currentTimeMillis()-cached.optLong("at")<30L*86400000&&!cached.optString("genre").isEmpty()){applyArtist(artistId,cached);done(key,true);return;}
-        if(api!=null&&api.loggedIn()&&artistId.matches("[A-Za-z0-9]{22}")){api.get("artists/"+artistId,j->{String genre=join(MusicStore.array(j,"genres"));if(!genre.isEmpty()){JSONObject patch=new JSONObject();MusicStore.put(patch,"genre",genre);MusicStore.put(patch,"genreSource","Spotify • artista");MusicStore.put(patch,"at",System.currentTimeMillis());JSONObject all=MusicStore.object(store.data,"artistMetadata");MusicStore.put(all,artistId,patch);MusicStore.put(store.data,"artistMetadata",all);applyArtist(artistId,patch);done(key,true);}else fallback(key);},e->fallback(key));}else fallback(key);
+        // Spotify Development Mode no longer returns genres on /artists/{id}; avoid burning quota and resolve via MusicBrainz.
+        fallback(key);
     }
     private void applyArtist(String id,JSONObject patch){if(closed)return;store.mergeArtistMetadata(id,patch);}
     private static String join(JSONArray a){StringJoiner out=new StringJoiner(", ");for(int i=0;i<Math.min(6,a.length());i++)out.add(a.optString(i));return GenreFilter.normalize(out.toString());}
