@@ -49,27 +49,34 @@ final class LocalStories {
     void analyze(JSONArray tracks,int days){
         period=days;clear();busy=false;
         if(tracks.length()==0){status="Não há músicas ouvidas neste período.";notifyChanged();return;}
-        LinkedHashMap<String,Integer> genres=new LinkedHashMap<>(),moods=new LinkedHashMap<>();
+        LinkedHashMap<String,Double> genres=new LinkedHashMap<>();LinkedHashMap<String,Integer> moods=new LinkedHashMap<>();
         String[] moodNames={"intenso","contemplativo","afetivo","festivo"};
-        ArrayList<String> labels=new ArrayList<>();int counted=0;
+        ArrayList<String> labels=new ArrayList<>();int counted=0,analyzed=0;long totalMs=0;
         for(Object value:MusicStore.values(tracks)){
-            if(!(value instanceof JSONObject)||counted>=8)continue;JSONObject track=(JSONObject)value;counted++;
-            String genre=track.optString("genre").trim();if(genre.isEmpty())genre="Gênero não identificado";
+            if(!(value instanceof JSONObject))continue;JSONObject track=(JSONObject)value;counted++;
+            long ms=Math.max(1L,track.optLong("listenedMs",1L));totalMs+=ms;
+            List<GenreFilter.Item> parsed=GenreFilter.parseList(track.optString("genre"),6);
+            String genre=parsed.isEmpty()?"Não identificado":GenreFilter.normalize(track.optString("genre"));
+            if(!parsed.isEmpty()){double share=(double)ms/parsed.size();for(GenreFilter.Item g:parsed)genres.put(g.label,genres.getOrDefault(g.label,0.)+share);}
             String mood="clima não identificado",bestMood="";double best=0;
             JSONObject tone=MusicStore.object(track,"tone");for(String name:moodNames){double score=tone.optDouble(name);if(score>best){best=score;bestMood=name;}}
-            if(!bestMood.isEmpty())mood=bestMood;
-            genres.put(genre,genres.getOrDefault(genre,0)+1);if(!bestMood.isEmpty())moods.put(bestMood,moods.getOrDefault(bestMood,0)+1);
-            JSONObject item=new JSONObject();MusicStore.put(item,"title",track.optString("title"));MusicStore.put(item,"artist",track.optString("artist"));MusicStore.put(item,"accepted",true);MusicStore.put(item,"pending",false);MusicStore.put(item,"theme",genre+" • "+mood);MusicStore.put(item,"meaning","Contribui para o resumo com o gênero e a pista de clima já registrados nesta biblioteca.");items.put(item);
-            labels.add(track.optString("title")+" — "+track.optString("artist"));
+            if(!bestMood.isEmpty()){mood=bestMood;moods.put(bestMood,moods.getOrDefault(bestMood,0)+1);}
+            if(track.optBoolean("lyricsAnalyzed"))analyzed++;
+            if(items.length()<8){
+                JSONObject item=new JSONObject();MusicStore.put(item,"title",track.optString("title"));MusicStore.put(item,"artist",track.optString("artist"));MusicStore.put(item,"accepted",true);MusicStore.put(item,"pending",false);MusicStore.put(item,"theme",genre+" • "+mood);MusicStore.put(item,"meaning","Exemplo que mais contribuiu na agregação integral do período.");items.put(item);
+                labels.add(track.optString("title")+" — "+track.optString("artist"));
+            }
         }
         sources=String.join(" • ",labels);
         if(counted==0){status="Não há músicas ouvidas neste período.";notifyChanged();return;}
-        String topGenres=top(genres,2),topMoods=top(moods,2);
-        StringBuilder text=new StringBuilder("Neste período, os gêneros mais presentes são ");text.append(topGenres.isEmpty()?"ainda não identificados":topGenres).append(".");
-        if(!topMoods.isEmpty())text.append(" As pistas de clima mais frequentes são ").append(topMoods).append(".");
-        else text.append(" Ainda não há pistas de clima suficientes nestas faixas.");
-        text.append(" Resumo por regras de ").append(counted).append(counted==1?" faixa, sem modelo de IA.":" faixas, sem modelo de IA.");
-        summary=text.toString();status="Resumo local por regras • "+counted+(counted==1?" faixa":" faixas")+" • sem download ou inferência.";notifyChanged();
+        String topGenres=topDouble(genres,2),topMoods=top(moods,2);
+        StringBuilder text=new StringBuilder("Agregação integral de ").append(counted).append(counted==1?" música":" músicas").append(" no período: estilos mais ouvidos ");
+        text.append(topGenres.isEmpty()?"ainda não identificados":topGenres).append(".");
+        if(!topMoods.isEmpty())text.append(" Pistas de clima mais presentes nas letras: ").append(topMoods).append(".");
+        else text.append(" Ainda não há pistas de letras suficientes.");
+        text.append(" Letras analisadas: ").append(analyzed).append("/").append(counted).append(". Sem IA externa.");
+        summary=text.toString();status="Repertório integral • "+counted+(counted==1?" música":" músicas")+" • "+analyzed+"/"+counted+" letras • sem modelo.";notifyChanged();
     }
+    private static String topDouble(LinkedHashMap<String,Double> counts,int limit){ArrayList<Map.Entry<String,Double>> rows=new ArrayList<>(counts.entrySet());rows.sort((a,b)->Double.compare(b.getValue(),a.getValue()));ArrayList<String> names=new ArrayList<>();for(int i=0;i<Math.min(limit,rows.size());i++)names.add(rows.get(i).getKey());return String.join(" e ",names);}
     private static String top(LinkedHashMap<String,Integer> counts,int limit){ArrayList<Map.Entry<String,Integer>> rows=new ArrayList<>(counts.entrySet());rows.sort((a,b)->Integer.compare(b.getValue(),a.getValue()));ArrayList<String> names=new ArrayList<>();for(int i=0;i<Math.min(limit,rows.size());i++)names.add(rows.get(i).getKey());return String.join(" e ",names);}
 }

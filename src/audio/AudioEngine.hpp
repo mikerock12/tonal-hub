@@ -42,6 +42,7 @@ public:
   bool sourceFailed() const { return m_sourceFailed; }
   QString localName() const { return m_localName; }
   QUrl localFileUrl() const { std::lock_guard l(m_mutex); return m_network ? QUrl() : QUrl::fromLocalFile(m_file); }
+  QString localEmbeddedLyrics() const { std::lock_guard l(m_mutex); return m_localEmbeddedLyrics; }
   int durationMs() const { return m_durationMs; }
   int positionMs() const { return m_positionMs; }
   bool hrtfAvailable() const { return m_hrtfAvailable; }
@@ -50,6 +51,16 @@ public:
   bool sourceIamf() const { return m_iamf; }
   bool visualizerActive() const { return m_visualizer.load(); }
   void setVisualizerActive(bool active) { m_visualizer.store(active); }
+  // TH-FX-003: tap lock-free pós-mix (chamado apenas se configurado; nunca bloqueia áudio).
+  using VisualTapFn = void (*)(void *, const float *, size_t) noexcept;
+  void setVisualTap(VisualTapFn fn, void *ctx) noexcept {
+    m_visualTapCtx.store(ctx, std::memory_order_release);
+    m_visualTapFn.store(fn, std::memory_order_release);
+  }
+  Q_INVOKABLE void setTransitionCurve(int curve) { m_transitionCurve.store(std::clamp(curve, 0, 2)); }
+  Q_INVOKABLE void setTransitionIntensity(float intensity) { m_transitionIntensity.store(std::clamp(intensity, 0.f, 1.f)); }
+  int transitionCurve() const { return m_transitionCurve.load(); }
+  float transitionIntensity() const { return m_transitionIntensity.load(); }
   uintptr_t prepareSpotifyPipe();
   void spotifyStarted();
   void stopSpotify();
@@ -128,6 +139,10 @@ private:
   std::atomic<uint64_t> m_generation{0};
   std::atomic<bool> m_quit{false};
   std::atomic<bool> m_visualizer{false};
+  std::atomic<VisualTapFn> m_visualTapFn{nullptr};
+  std::atomic<void *> m_visualTapCtx{nullptr};
+  std::atomic<int> m_transitionCurve{0};
+  std::atomic<float> m_transitionIntensity{1.f};
   std::atomic<uint64_t> m_spotifyFrames{0};
   int m_transitionEffect = -1, m_transitionUpcomingMs = 0, m_transitionOutroMs = 0, m_transitionIntroMs = 0;
   bool m_transitionTrimSilence = false;
@@ -149,6 +164,7 @@ private:
   std::thread m_thread;
   QString m_diagnostics = QStringLiteral("Aguardando áudio local");
   QString m_localName;
+  QString m_localEmbeddedLyrics;
   QVariantMap m_metrics;
   bool m_local = false, m_localPlaying = false, m_hrtfAvailable = false,
        m_iamf = false;

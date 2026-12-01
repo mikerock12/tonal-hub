@@ -141,6 +141,19 @@ final class LyricAppearance {
             Spinner effect=preview(a,ui,EFFECTS,EFFECTS,style.optString(prefix+"Effect","Normal"),false,store,prefix,value->{store.setLyricStyle(prefix+"Effect",value);changed.run();});effect.setTag(prefix+"-effect");effect.setContentDescription("Efeito da "+who);body.addView(effect);
             LinearLayout flags=ui.row();for(String flag:new String[]{"Bold","Italic","Underline"}){CheckBox check=new CheckBox(a);check.setText(flag.equals("Bold")?"Negrito":flag.equals("Italic")?"Itálico":"Sublinhar");check.setTextColor(Ui.TEXT);check.setTextSize(12);check.setChecked(style.optBoolean(prefix+flag));check.setOnCheckedChangeListener((v,on)->{store.setLyricStyle(prefix+flag,on);changed.run();});ui.weight(flags,check);}body.addView(flags);ui.space(body,20);
         }
+        TextView christmasPreset=ui.action("Restaurar preset Natal legível (creme e dourado)",()->{
+            store.setLyricStyle("lyricFont","Sans");store.setLyricStyle("translationFont","Sans");
+            store.setLyricStyle("lyricColor","#FFF4E2");store.setLyricStyle("translationColor","#F2D69C");
+            store.setLyricStyle("lyricOutlineColor","#0B2038");store.setLyricStyle("translationOutlineColor","#0B2038");
+            store.setLyricStyle("lyricEffect","Sombra");store.setLyricStyle("translationEffect","Normal");
+            store.setLyricStyle("lyricBold",true);store.setLyricStyle("lyricItalic",false);
+            store.setLyricStyle("translationBold",false);store.setLyricStyle("translationItalic",false);
+            store.setLyricStyle("lyricSize",27);store.setLyricStyle("translationSize",19);
+            changed.run();
+        });
+        body.addView(christmasPreset);
+        TextView providersBtn=ui.action("Living 3D & Fontes alternativas de letras",()->LivingSettingsDialog.show(a,null,changed));
+        body.addView(providersBtn);
         ScrollView scroll=new ScrollView(a);scroll.addView(body);
         // Menu previews re-read the stored style when opened, so they follow the colors just chosen.
         new AlertDialog.Builder(a).setTitle("Fontes e cores das letras").setView(scroll).setPositiveButton("Concluir",null).show();

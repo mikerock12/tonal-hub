@@ -12,6 +12,16 @@ Rectangle {
 
     readonly property var player: App.player
 
+    Personal.LivingSceneOverlay {
+        anchors.fill: parent
+        themeId: Theme.themeId
+        lyricMode: ""
+        playing: root.player.isPlaying
+        active: root.visible && Nav.rightPanel === "nowplaying"
+        backdropOpacity: 0.42
+        scrimOpacity: 0.50
+    }
+
     Item {
         id: header
         width: parent.width
@@ -91,7 +101,7 @@ Rectangle {
                 }
                 Personal.ChristmasSanta {
                     objectName: "nowSanta"; visible: nowCover.christmas
-                    width: nowCover.width * .46; height: width
+                    width: nowCover.width * (typeof livingScene !== "undefined" && livingScene && livingScene.settings && livingScene.settings.santaScale ? livingScene.settings.santaScale : 0.28); height: width
                     x: nowCover.width - width + nowCover.width * .008
                     y: nowCover.height - height + nowCover.width * .006
                     musicPlaying: root.player.isPlaying; animationAllowed: nowCover.animated

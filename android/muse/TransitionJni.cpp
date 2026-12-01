@@ -110,3 +110,15 @@ extern "C" JNIEXPORT jlongArray JNICALL Java_app_tonal_android_TransitionNative_
 extern "C" JNIEXPORT jint JNICALL Java_app_tonal_android_TransitionNative_pickRandom(JNIEnv *, jclass, jint previous, jint random) {
   return jint(tonal::playback::pickRandomTransition(tonal::playback::TransitionEffect(previous), uint32_t(random)));
 }
+extern "C" JNIEXPORT void JNICALL Java_app_tonal_android_TransitionNative_setCurve(JNIEnv *, jclass, jlong handle, jint curve) {
+  if (handle) mixer(handle)->setCurve(tonal::playback::TransitionCurve(std::clamp<int>(curve, 0, 2)));
+}
+extern "C" JNIEXPORT void JNICALL Java_app_tonal_android_TransitionNative_setEffectIntensity(JNIEnv *, jclass, jlong handle, jfloat intensity) {
+  if (handle) mixer(handle)->setEffectIntensity(intensity);
+}
+extern "C" JNIEXPORT void JNICALL Java_app_tonal_android_TransitionNative_setDeclickMs(JNIEnv *, jclass, jlong handle, jint ms) {
+  if (handle) mixer(handle)->setDeclickMs(ms);
+}
+extern "C" JNIEXPORT jfloat JNICALL Java_app_tonal_android_TransitionNative_progress(JNIEnv *, jclass, jlong handle) {
+  return handle ? jfloat(mixer(handle)->progress()) : 0.f;
+}

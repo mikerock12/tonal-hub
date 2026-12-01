@@ -20,6 +20,7 @@ class Lyrics : public QObject
     Q_OBJECT
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
     Q_PROPERTY(Status status READ status NOTIFY changed)
+    Q_PROPERTY(QString providerLabel READ providerLabel NOTIFY changed)
     // Linhas como { time (ms, -1 na letra sem sincronia), text }. Texto vazio = trecho instrumental.
     Q_PROPERTY(QVariantList lines READ lines NOTIFY changed)
 
@@ -32,6 +33,7 @@ public:
     bool active() const { return m_active; }
     void setActive(bool active);
     Status status() const { return m_status; }
+    QString providerLabel() const { return m_providerLabel; }
     QVariantList lines() const { return m_lines; }
 
     // Índice da linha que está tocando em positionMs (-1 antes da primeira).
@@ -49,15 +51,19 @@ private:
     struct Entry
     {
         Status status = NotFound;
+        QString providerLabel = QStringLiteral("LRCLIB");
         QList<int> times;
         QStringList texts;
     };
 
     void load();
+    void tryAlternatives(int serial, bool lrclibHadError);
     void request(const QString &path, const QList<std::pair<QString, QString>> &query, bool isSearch);
     void handleReply(QNetworkReply *reply, bool isSearch, int serial);
-    Entry entryFrom(const QJsonObject &obj) const;
+    Entry entryFrom(const QJsonObject &obj, const QString &providerLabel = QStringLiteral("LRCLIB")) const;
+    Entry entryFromMatch(const QString &providerLabel, bool instrumental, const QString &synced, const QString &plain) const;
     QJsonObject bestMatch(const QJsonArray &results) const;
+    void cacheAndShow(const Entry &entry);
     void show(const Entry &entry);
 
     QNetworkAccessManager *m_nam;
@@ -73,6 +79,7 @@ private:
 
     QString m_trackUri;   // faixa das linhas mostradas (ou da busca em andamento)
     Status m_status = Idle;
+    QString m_providerLabel = QStringLiteral("LRCLIB");
     QVariantList m_lines;
     QList<int> m_times;
 

@@ -85,6 +85,19 @@ def main():
     check(names == sorted(p.name for p in copies.iterdir()), 'Android seasonal assets differ from resources/seasonal')
     for name in names:
         check((seasonal / name).read_bytes() == (copies / name).read_bytes(), f'{name}: Android copy differs')
+    # Living Sound 3D layered backdrops & sprites shared byte-for-byte across all themes.
+    living = ROOT / 'resources/living'
+    living_android = ROOT / 'android/app/src/main/assets/living'
+    check(living.is_dir() and living_android.is_dir(), 'Living 3D assets directory missing')
+    if living.is_dir() and living_android.is_dir():
+        living_names = sorted(p.name for p in living.iterdir() if p.is_file())
+        check(living_names == sorted(p.name for p in living_android.iterdir() if p.is_file()), 'Android living assets differ from resources/living')
+        for name in living_names:
+            check((living / name).read_bytes() == (living_android / name).read_bytes(), f'living/{name}: Android copy differs')
+        for theme in themes:
+            check(f"bg_{theme['id']}.webp" in living_names, f"living/bg_{theme['id']}.webp missing")
+        check('lyrics_natal_scene.webp' in living_names, 'living/lyrics_natal_scene.webp missing')
+        check('manifest.json' in living_names, 'living/manifest.json missing')
     garland = json.loads((seasonal / 'garland.json').read_text(encoding='utf-8'))
     check(len(garland['bulbs']) >= 50, 'Garland needs many bulbs')
     check(json.dumps(garland['bulbs'], separators=(',', ':')) in (ROOT / 'qml/companion/ChristmasGarlandData.js').read_text(encoding='utf-8'), 'QML garland data out of date: run packaging/generate-christmas-assets.py')

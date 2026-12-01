@@ -211,6 +211,12 @@ QVariantMap AudioEngine::transitionTrace() const {
           {"trimmedB", ms(trace.trimmedB)},
           {"energyA", trace.energyA},
           {"energyB", trace.energyB},
+          {"curve", QString::fromLatin1(tonal::playback::transitionCurveId(
+                        tonal::playback::TransitionCurve(trace.curve)).data())},
+          {"peakPreLimiter", double(trace.peakPreLimiter)},
+          {"peakPostLimiter", double(trace.peakPostLimiter)},
+          {"maxLimiterReductionDb", double(trace.maxLimiterReductionDb)},
+          {"adaptiveMinScale", double(trace.adaptiveMinScale)},
           {"overlapVerified", trace.overlapVerified()}};
 }
 void AudioEngine::noteSpotifyVolumeChange(int fromPercent, int toPercent) {
@@ -251,6 +257,7 @@ void AudioEngine::openFile(const QUrl &url) {
     std::lock_guard l(m_mutex);
     m_pipe.reset();
     m_file = path;
+    m_localEmbeddedLyrics.clear();
     m_network = false;
     m_pause = false;
     m_seek = -1;
@@ -288,6 +295,7 @@ void AudioEngine::returnToSpotify() {
   {
     std::lock_guard l(m_mutex);
     m_file.clear();
+    m_localEmbeddedLyrics.clear();
     m_pipe.reset();
     ++m_generation;
   }
@@ -537,14 +545,18 @@ void AudioEngine::run() {
           continue;
         const int duration = int(decoder->duration() * 1000);
         const bool binaural = format.binaural;
+        QString embedded;
+        if (auto *ff = dynamic_cast<FfmpegDecoder *>(decoder.get()))
+          embedded = ff->embeddedLyrics();
         QMetaObject::invokeMethod(
             this,
-            [this, duration, generation, binaural] {
+            [this, duration, generation, binaural, embedded] {
               if (m_generation == generation) {
                 m_durationMs = duration;
                 m_iamf = binaural;
                 {
                   std::lock_guard l(m_mutex);
+                  m_localEmbeddedLyrics = embedded;
                   if (binaural)
                     m_settings.spatial = "iamf";
                   else if (m_settings.spatial == "iamf")
@@ -628,6 +640,8 @@ void AudioEngine::run() {
         mixer = std::make_unique<tonal::playback::TransitionMixer>(format.sampleRate);
       else if (mixer->sampleRate() != format.sampleRate)
         mixer->setSampleRate(format.sampleRate);
+      mixer->setCurve(tonal::playback::TransitionCurve(m_transitionCurve.load()));
+      mixer->setEffectIntensity(m_transitionIntensity.load());
       const int64_t upcoming = int64_t(transitionUpcomingMs) * format.sampleRate / 1000;
       const int64_t outro = int64_t(transitionOutroMs) * format.sampleRate / 1000;
       const int64_t intro = int64_t(transitionIntroMs) * format.sampleRate / 1000;
@@ -886,6 +900,8 @@ void AudioEngine::run() {
     }
     if(m_visualizer.load() && counters.blocks % 5 == 0)counters.visualize(out);
     else if(!m_visualizer.load() && !counters.waveform.isEmpty()){counters.waveform.clear();counters.spectrum.clear();}
+    if (auto tap = m_visualTapFn.load(std::memory_order_acquire); tap && !out.samples.empty())
+      tap(m_visualTapCtx.load(std::memory_order_acquire), out.samples.data(), out.samples.size());
     counters.observe(out, std::chrono::duration<double, std::micro>(
                               std::chrono::steady_clock::now() - dspStart)
                               .count());

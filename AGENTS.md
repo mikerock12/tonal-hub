@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 29/11/2026, Windows 0.18.5 e Android 0.18.5, versionCode 55. Para quotas e Text to Tonalify V4.1, consulte a seção ao final. As seções anteriores são históricas.
+Estado atual: 01/12/2026, Windows 0.19.0 e Android 0.19.0, versionCode 56. Para Living Sound 3D, Repertório V2 e fontes alternativas de letras, consulte a seção ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -758,3 +758,13 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
 - HTTP 429 preserva razão e Retry-After operacional entre sessões. Prazo desconhecido admite uma sondagem manual controlada. Nenhuma investigação começa automaticamente ao vencer a espera. O relógio visível nunca consulta a Web API.
 - Deduplicar consultas sem eliminar repetições intencionais de linhas. Resultados em cache expiram e a troca de conta invalida dados reaproveitáveis. Salvar uma seleção parcial mantém o rascunho completo.
 - Validar lotes grandes e bloqueios com respostas sintéticas. Leitura autenticada de validação usa lote pequeno, somente GET e para no primeiro HTTP 429. O orçamento local não mede a quota oficial.
+
+## Living Sound 3D, Repertório V2 e Fontes Alternativas de Letras — 0.19.0 (01/12/2026)
+
+- Ler docs/REDESIGN_REPERTOIRE_VALIDATION.md. Assets 3D em `resources/living/` devem permanecer cópia byte a byte de `android/app/src/main/assets/living/`, verificados por `tests/themes/check_themes.py` (296 checagens).
+- `LivingSceneEngine` (C++20 compartilhado entre Windows Qt e Android JNI `libtonal_muse.so`): pool fixo de 300 partículas, 3 planos de profundidade, vento passivo (nunca consome cliques/seek/rolagem), todos os 8 temas e 17 cenários animados das letras (`Sem animação` = 0 partículas). Tap PCM SPSC lock-free pós-mix; toda análise Goertzel/BPM roda fora do callback de áudio; silêncio ou fonte não autorizada mantêm fallback ambiente honesto.
+- 6 perfis de qualidade (`auto`/`ultra`/`high`/`balanced`/`eco`/`static`) com proteção adaptativa de áudio (underruns fora da janela de 8 s de troca). Nunca remover controles de pausa decorativa ou escala ajustável do Papai Noel (28% padrão).
+- Fontes alternativas de letras (`LyricsProviders`): 0. local (`.lrc`/`.txt` + tag embutida apenas em memória, nunca salva no banco/backup), 1. LRCLIB, 2. NetEase, 3. KuGou, 4. QQ Music, 5. Migu, 6. `lyrics.ovh`. Limite 256 KiB, timeout 7 s, validação artista/título/duração (±8 s), zero texto de letra em logs, toggles individuais.
+- `GenreNormalizer` (C++20 + JNI + Java): fronteira única rejeitando IDs numéricos (`5646873`), UUIDs, URLs e tags não musicais, preservando `2 tone`, `2-step garage`, `8-bit`, `R&B`. `RepertoireReportV2` agrega todo o período (sem teto de 8 faixas), divide `ms / k` sem dupla contagem pai+filho, separa Clima Sonoro (DSP local) de Temas das Letras. `ArtistNotes` nunca marca banda encerrada ou integrante falecido como `"atual"`.
+- `TransitionMixer` suporta curvas `equal-power`, `linear` e `adaptive` (correlação estéreo), intensidade 0–1 e micro-rampa de de-click; `PlaybackTimeline`/`SeekController` garante LEDs de progresso sincronizados e handoff pós-crossfade sem reset para 0.
+- Validação 0.19.0: `docs/release-0190-tests.json` e `docs/artifacts-0190.json`. Sem teste em aparelho físico Android, AVD ou Spotify autenticado ao vivo nesta entrega; nenhum aplicativo/ferramenta adicional instalado no PC.

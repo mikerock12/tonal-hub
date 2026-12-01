@@ -4,6 +4,8 @@
 #include "ThemeCatalog.h"
 #include "audio/AudioEngine.hpp"
 #include "companion/MusicCompanion.h"
+#include "visual/LivingSceneController.h"
+#include "visual/LivingSceneItem.h"
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -92,7 +94,15 @@ int main(int argc, char **argv) {
     }
   }
   DesktopUpdate desktopUpdate;
+  LivingSceneController livingScene;
+  qmlRegisterType<LivingSceneItem>("TonalLiving", 1, 0, "LivingSceneCanvas");
+  if (audio) {
+    audio->setVisualTap([](void *ctx, const float *pcm, size_t count) noexcept {
+      static_cast<LivingSceneController *>(ctx)->pushAudioSamples(pcm, count);
+    }, &livingScene);
+  }
   QQmlApplicationEngine engine;
+  engine.rootContext()->setContextProperty("livingScene", &livingScene);
   engine.rootContext()->setContextProperty("desktopUpdate", &desktopUpdate);
   if (!smoke)
     QTimer::singleShot(1800, &desktopUpdate, [&desktopUpdate]{ desktopUpdate.check(true); });
@@ -200,5 +210,8 @@ int main(int argc, char **argv) {
           }
           app.exit(engine.rootObjects().size() == 1 ? 0 : 4);
         });
-  return app.exec();
+  const int code = app.exec();
+  if (audio)
+    audio->setVisualTap(nullptr, nullptr);
+  return code;
 }

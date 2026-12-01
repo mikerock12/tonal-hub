@@ -1,5 +1,7 @@
 #include <QFileInfo>
 #include "MusicCompanion.h"
+#include "GenreNormalizer.hpp"
+#include "LyricsProviders.h"
 #include "PersonalDatabase.h"
 #include "insights/TinyMusicModel.h"
 #include <QCoreApplication>
@@ -158,6 +160,12 @@ QVariantMap MusicCompanion::safeTrack(const QVariantMap &t){
   if(!r.contains("title"))r["title"]=t.value("name");
   QUrl stream(t.value("stream").toString());if(stream.scheme()=="https"&&stream.userInfo().isEmpty()&&stream.query().isEmpty())r["stream"]=stream.toString();
   for(auto name:{"provider","id","uri","title","artist","album","genre"})if(r.contains(name))r[name]=shortText(r[name].toString(),name==QString("id")?1024:300);
+  if(r.contains("genre")&&!r["genre"].toString().isEmpty()){
+    const auto parsed=tonal::data::normalizeGenreString(r["genre"].toString().toStdString(),r.value("genreSource").toString().toStdString());
+    r["genre"]=QString::fromUtf8(parsed.legacyString.c_str());
+    r["genreSchemaVersion"]=tonal::data::kGenreSchemaVersion;
+    r["genreStatus"]=QString::fromLatin1(tonal::data::genreStatusId(parsed.status).data(),int(tonal::data::genreStatusId(parsed.status).size()));
+  }
   return r;
 }
 void MusicCompanion::selectTrack(const QVariantMap &input){
@@ -165,7 +173,9 @@ void MusicCompanion::selectTrack(const QVariantMap &input){
   for(auto field:{"album","image","artistId","albumId","genre","genreSource","metadataSource"})if(t.value(field).toString().isEmpty()&&!old.value(field).toString().isEmpty())t[field]=old[field];
   for(auto name:{"tone","lyricsAnalyzed","topics","topicVersion"})if(old.contains(name))t[name]=old[name];
   bool different=id!=key(m_current);if(different){cancelArtistNotes();m_artistNotes.clear();emit artistNotesChanged();checkpoint();m_session=QUuid::createUuid().toString(QUuid::WithoutBraces);m_sessionMs=0;m_pendingMs=0;m_counted=false;m_position=0;m_playing=false;m_clock.restart();m_generation++;m_busy=false;m_lines.clear();m_lyricStatus="Busque a letra desta faixa • LRCLIB";emit lyricsChanged();}
-  rememberTrack(id,QJsonObject::fromVariantMap(t));m_current=t;emit currentChanged();save();emit libraryChanged();
+  rememberTrack(id,QJsonObject::fromVariantMap(t));
+  if(input.contains("embeddedLyrics"))t["embeddedLyrics"]=shortText(input.value("embeddedLyrics").toString(),65536);
+  m_current=t;emit currentChanged();save();emit libraryChanged();
 }
 void MusicCompanion::pulse(bool playing,int position){
   qint64 wall=m_clock.restart();if(historyEnabled()&&!m_current.isEmpty()&&playing&&m_playing){qint64 delta=position-m_position;if(delta>0&&delta<5000){qint64 ms=std::min(std::clamp(wall,qint64(0),qint64(2000)),delta);m_pendingMs+=ms;m_sessionMs+=ms;if(m_pendingMs>=5000)checkpoint();}}
@@ -407,7 +417,32 @@ void MusicCompanion::requestLibraryQueue(const QString &playlist,int position,bo
 
 void MusicCompanion::setHistoryEnabled(bool on){checkpoint();m_data["history"]=on;m_clock.restart();save();}
 void MusicCompanion::clearHistory(){m_data["historyEpoch"]=QUuid::createUuid().toString();m_pendingMs=0;m_sessionMs=0;m_counted=false;m_data["events"]=QJsonArray();save();}
-void MusicCompanion::setBackground(const QString &s){if(QStringList{"Aurora","Ondas","Espectro","Capa","Foto","Sem animação","Estrelas","Chuva","Orbitas","Pulso","Grade","Halloween","Bruxas","Monstros","Vampiros"}.contains(s)){m_data["background"]=s;save();}}
+void MusicCompanion::setBackground(const QString &s){if(QStringList{"Aurora","Ondas","Espectro","Capa","Foto","Sem animação","Estrelas","Chuva","Orbitas","Pulso","Grade","Halloween","Bruxas","Monstros","Vampiros","Natal","Neve","Lareira"}.contains(s)){m_data["background"]=s;save();}}
+QVariantMap MusicCompanion::lyricProviders() const{
+  auto cfg=tonal::lyrics::ProviderConfig::load();
+  auto saved=m_data.value("lyricProviders").toObject();
+  if(!saved.isEmpty())cfg=tonal::lyrics::ProviderConfig::fromVariantMap(saved.toVariantMap());
+  return cfg.toVariantMap();
+}
+void MusicCompanion::setLyricProvider(const QString &id,bool enabled){
+  auto map=lyricProviders();if(!map.contains(id))return;
+  map[id]=enabled;
+  const auto cfg=tonal::lyrics::ProviderConfig::fromVariantMap(map);
+  cfg.save();
+  m_data["lyricProviders"]=QJsonObject::fromVariantMap(cfg.toVariantMap());
+  save();
+}
+void MusicCompanion::resetChristmasLyricPreset(){
+  auto s=lyricStyle();
+  s["lyricFont"]=QStringLiteral("Sans");s["translationFont"]=QStringLiteral("Sans");
+  s["lyricColor"]=QStringLiteral("#FFF4E2");s["translationColor"]=QStringLiteral("#F2D69C");
+  s["lyricOutlineColor"]=QStringLiteral("#0B2038");s["translationOutlineColor"]=QStringLiteral("#0B2038");
+  s["lyricEffect"]=QStringLiteral("Sombra");s["translationEffect"]=QStringLiteral("Normal");
+  s["lyricBold"]=true;s["lyricItalic"]=false;s["translationBold"]=false;s["translationItalic"]=false;
+  s["lyricSize"]=27;s["translationSize"]=19;
+  m_data["lyricStyle"]=QJsonObject::fromVariantMap(s);
+  save();
+}
 void MusicCompanion::setPhoto(const QString &s){QUrl u(s);if(u.isLocalFile()||u.scheme()=="https"){m_data["photo"]=s;save();}}
 void MusicCompanion::setGenre(const QString &g){auto t=m_current;t["genre"]=shortText(g,80);selectTrack(t);updateTone();}
 void MusicCompanion::editMetadata(const QString &title,const QString &artist){auto t=m_current;t["title"]=shortText(title);t["artist"]=shortText(artist);selectTrack(t);m_generation++;m_lines.clear();m_busy=false;emit lyricsChanged();}
@@ -421,13 +456,89 @@ void MusicCompanion::get(const QUrl &u,std::function<void(int,const QJsonDocumen
   if(u.host()=="musicbrainz.org"){auto now=musicBrainzClock.elapsed();if(now<nextMusicBrainz){QTimer::singleShot(int(std::min(30000LL,nextMusicBrainz-now)),this,[this,u,done,active]{get(u,done,active);});return;}nextMusicBrainz=now+1250;}
   QNetworkRequest req(u);if(u.host()=="translate.googleapis.com")req.setAttribute(QNetworkRequest::Http2AllowedAttribute,false);req.setHeader(QNetworkRequest::UserAgentHeader,"TonalHub/0.8.0 (https://github.com/mikerock12/tonal-hub)");req.setTransferTimeout(12000);req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::NoLessSafeRedirectPolicy);auto *r=m_net.get(req);setReplyDeadline(r,20000);connect(r,&QNetworkReply::readyRead,r,[r]{if(r->bytesAvailable()>1024*1024)r->abort();});connect(r,&QNetworkReply::finished,this,[r,done,active]{auto bytes=r->readAll();int status=r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();if(r->url().host()=="musicbrainz.org"&&(status==429||status==503)){int seconds=r->rawHeader("Retry-After").toInt();nextMusicBrainz=musicBrainzClock.elapsed()+1000LL*(seconds>0?std::clamp(seconds,1,120):30);}r->deleteLater();if(!active||active())done(bytes.size()>1024*1024?0:status,QJsonDocument::fromJson(bytes));});}
 void MusicCompanion::fetchLyrics(){m_lyricRetryCount=0;fetchLyricsAttempt();}
-void MusicCompanion::fetchLyricsAttempt(){if(m_current.isEmpty())return;QString k=key(m_current);if(k!=m_lyricRetryKey){m_lyricRetryKey=k;m_lyricRetryCount=0;}if(m_lyricCache.contains(k)){m_lines=m_lyricCache[k];m_lyricStatus="LRCLIB • letra em cache nesta sessão";updateTone();emit lyricsChanged();return;}int generation=++m_generation;m_busy=true;m_lines.clear();m_lyricStatus="Buscando letra no LRCLIB…";emit lyricsChanged();QVariantMap params{{"track_name",m_current["title"]},{"artist_name",m_current["artist"]}};if(!m_current["album"].toString().isEmpty())params["album_name"]=m_current["album"];int duration=m_current["durationMs"].toInt();if(duration>0&&duration<=3600000)params["duration"]=qRound(duration/1000.);get(url("https://lrclib.net/api/get",params),[this,generation,params,duration](int status,const QJsonDocument &d){if(generation!=m_generation)return;if(status==200){acceptLyrics(d.object());return;}if(retryLyrics(status,generation))return;if(status!=404&&!(duration<=0&&status==400)&&!(m_lyricRetryCount>=2&&QList<int>{0,408,500,502,503,504}.contains(status))){m_busy=false;m_lyricStatus="Letra temporariamente indisponível. Tente novamente ou cole uma letra/LRC.";emit lyricsChanged();return;}get(url("https://lrclib.net/api/search",{{"track_name",params["track_name"]},{"artist_name",params["artist_name"]}}),[this,generation,params,duration](int code,const QJsonDocument &doc){if(generation!=m_generation)return;if(retryLyrics(code,generation))return;QJsonObject best;double score=1e9;for(auto value:doc.array()){auto o=value.toObject();if(norm(o["trackName"].toString())!=norm(params["track_name"].toString())||norm(o["artistName"].toString())!=norm(params["artist_name"].toString()))continue;double diff=duration>0?std::abs(o["duration"].toDouble()-duration/1000.):0;if(diff>5)continue;double s=diff+(o["syncedLyrics"].toString().isEmpty()?100:0);if(s<score){score=s;best=o;}}if(code==200&&!best.isEmpty())acceptLyrics(best);else {m_busy=false;m_lyricStatus=code==200?"Letra não encontrada para esta versão. Cole TXT/LRC para usá-la.":"Falha ao consultar letras. Tente novamente.";emit lyricsChanged();}});});}
+void MusicCompanion::fetchLyricsAttempt(){
+  if(m_current.isEmpty())return;
+  QString k=key(m_current);if(k!=m_lyricRetryKey){m_lyricRetryKey=k;m_lyricRetryCount=0;}
+  if(m_lyricCache.contains(k)){m_lines=m_lyricCache[k];const QString prov=m_lyricProviderCache.value(k,QStringLiteral("LRCLIB"));m_lyricStatus=prov+" • letra em cache nesta sessão";updateTone();emit lyricsChanged();return;}
+  const auto cfg=tonal::lyrics::ProviderConfig::fromVariantMap(lyricProviders());
+  // 0. Arquivo local (.lrc / .txt ao lado da música ou tag embutida), sem rede.
+  const QString localPath=m_current.value("localFile").toString();
+  if(cfg.localSidecar&&!localPath.isEmpty()){
+    const auto local=tonal::lyrics::tryLocalSidecar(localPath);
+    if(local.found){
+      acceptLyrics(QJsonObject{{"syncedLyrics",local.syncedLyrics},{"plainLyrics",local.plainLyrics},{"instrumental",false}},local.providerLabel);
+      return;
+    }
+  }
+  const QString embedded=m_current.value("embeddedLyrics").toString().trimmed();
+  if(cfg.localSidecar&&tonal::lyrics::hasUsableLyrics(embedded)){
+    const bool hasStamp=QRegularExpression(QStringLiteral(R"(\[\d{1,3}:\d{2})")).match(embedded).hasMatch();
+    acceptLyrics(QJsonObject{{"syncedLyrics",hasStamp?embedded:QString()},{"plainLyrics",hasStamp?QString():embedded},{"instrumental",false}},QStringLiteral("Tag embutida (local)"));
+    return;
+  }
+  int generation=++m_generation;m_busy=true;m_lines.clear();
+  if(!cfg.lrclib){tryAlternativeLyrics(generation,false);return;}
+  m_lyricStatus="Buscando letra no LRCLIB…";emit lyricsChanged();
+  QVariantMap params{{"track_name",m_current["title"]},{"artist_name",m_current["artist"]}};if(!m_current["album"].toString().isEmpty())params["album_name"]=m_current["album"];int duration=m_current["durationMs"].toInt();if(duration>0&&duration<=3600000)params["duration"]=qRound(duration/1000.);
+  get(url("https://lrclib.net/api/get",params),[this,generation,params,duration](int status,const QJsonDocument &d){
+    if(generation!=m_generation)return;
+    if(status==200){acceptLyrics(d.object(),QStringLiteral("LRCLIB"));return;}
+    if(retryLyrics(status,generation))return;
+    if(status!=404&&!(duration<=0&&status==400)&&!(m_lyricRetryCount>=2&&QList<int>{0,408,500,502,503,504}.contains(status))){tryAlternativeLyrics(generation,true);return;}
+    get(url("https://lrclib.net/api/search",{{"track_name",params["track_name"]},{"artist_name",params["artist_name"]}}),[this,generation,params,duration](int code,const QJsonDocument &doc){
+      if(generation!=m_generation)return;
+      if(retryLyrics(code,generation))return;
+      QJsonObject best;double score=1e9;
+      for(auto value:doc.array()){auto o=value.toObject();if(norm(o["trackName"].toString())!=norm(params["track_name"].toString())||norm(o["artistName"].toString())!=norm(params["artist_name"].toString()))continue;double diff=duration>0?std::abs(o["duration"].toDouble()-duration/1000.):0;if(diff>5)continue;double s=diff+(o["syncedLyrics"].toString().isEmpty()?100:0);if(s<score){score=s;best=o;}}
+      if(code==200&&!best.isEmpty())acceptLyrics(best,QStringLiteral("LRCLIB"));
+      else tryAlternativeLyrics(generation,code!=200);
+    });
+  });
+}
+void MusicCompanion::tryAlternativeLyrics(int generation,bool lrclibHadError){
+  const auto cfg=tonal::lyrics::ProviderConfig::fromVariantMap(lyricProviders());
+  tonal::lyrics::Query q;
+  q.title=m_current.value("title").toString();
+  q.artist=m_current.value("artist").toString();
+  q.album=m_current.value("album").toString();
+  q.durationMs=m_current.value("durationMs").toInt();
+  q.localFile=m_current.value("localFile").toString();
+  tonal::lyrics::fetchAlternativeLyrics(
+      &m_net,q,cfg,
+      [this,generation]{return generation==m_generation;},
+      [this,generation](const QString &status){if(generation!=m_generation)return;m_lyricStatus=status;emit lyricsChanged();},
+      [this,generation,lrclibHadError](const tonal::lyrics::LyricMatch &match,bool altErr){
+        if(generation!=m_generation)return;
+        if(match.found){
+          acceptLyrics(QJsonObject{{"syncedLyrics",match.syncedLyrics},{"plainLyrics",match.plainLyrics},{"instrumental",match.instrumental}},match.providerLabel);
+          return;
+        }
+        m_busy=false;
+        m_lyricStatus=(lrclibHadError&&altErr)
+            ?QStringLiteral("Serviços de letras temporariamente indisponíveis. Tente novamente ou cole TXT/LRC.")
+            :QStringLiteral("Letra não encontrada no LRCLIB nem nas fontes alternativas. Cole TXT/LRC para usá-la.");
+        emit lyricsChanged();
+      });
+}
 bool MusicCompanion::retryLyrics(int status,int generation){
   if(!QList<int>{0,408,429,500,502,503,504}.contains(status)||m_lyricRetryCount>=2)return false;
   m_busy=true;m_lyricStatus="Serviço de letras ocupado • tentando novamente…";emit lyricsChanged();
   QTimer::singleShot(1500*(1<<m_lyricRetryCount++),this,[this,generation]{if(generation==m_generation)fetchLyricsAttempt();});return true;
 }
-void MusicCompanion::acceptLyrics(const QJsonObject &o){m_lyricRetryCount=0;m_busy=false;QString synced=o["syncedLyrics"].toString(),plain=o["plainLyrics"].toString();m_lines=parseLyrics(synced.isEmpty()?plain:synced);m_lyricStatus=o["instrumental"].toBool()?"Faixa instrumental • LRCLIB":m_lines.isEmpty()?"Letra não disponível • LRCLIB":synced.isEmpty()?"LRCLIB • sem tempos; rolagem manual":"LRCLIB • letra sincronizada";if(m_lyricCache.size()>=30)m_lyricCache.erase(m_lyricCache.begin());m_lyricCache[key(m_current)]=m_lines;updateTone();emit lyricsChanged();}
+void MusicCompanion::acceptLyrics(const QJsonObject &o,const QString &providerLabel){
+  m_lyricRetryCount=0;m_busy=false;
+  const QString prov=providerLabel.isEmpty()?QStringLiteral("LRCLIB"):providerLabel;
+  QString synced=o["syncedLyrics"].toString(),plain=o["plainLyrics"].toString();
+  m_lines=parseLyrics(synced.isEmpty()?plain:synced);
+  m_lyricStatus=o["instrumental"].toBool()?("Faixa instrumental • "+prov)
+      :m_lines.isEmpty()?("Letra não disponível • "+prov)
+      :synced.isEmpty()?(prov+" • sem tempos; rolagem manual")
+      :(prov+" • letra sincronizada");
+  if(m_lyricCache.size()>=30){const auto firstKey=m_lyricCache.begin().key();m_lyricCache.erase(m_lyricCache.begin());m_lyricProviderCache.remove(firstKey);}
+  const QString k=key(m_current);
+  m_lyricCache[k]=m_lines;m_lyricProviderCache[k]=prov;
+  updateTone();emit lyricsChanged();
+}
 void MusicCompanion::importLyrics(const QString &s,bool translation){if(translation){auto translated=s.left(100000).split('\n');if(translated.size()!=m_lines.size()){emit message("A tradução deve ter o mesmo número de linhas da letra.");return;}for(int i=0;i<m_lines.size();i++){auto line=m_lines[i].toMap();line["translation"]=translated[i];m_lines[i]=line;}}else {++m_generation;m_busy=false;m_lines=parseLyrics(s);m_lyricStatus="Letra fornecida por você";updateTone();}emit lyricsChanged();}
 bool MusicCompanion::useDisplayedLyrics(const QString &trackUri,const QVariantList &lines){
   // Translate exactly the version already on screen, preserving empty verses and LRC times.

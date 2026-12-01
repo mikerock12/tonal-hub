@@ -51,6 +51,8 @@ class Player : public QObject {
   Q_PROPERTY(int transitionSeconds READ transitionSeconds WRITE setTransitionSeconds NOTIFY transitionsChanged)
   // Quanto do começo da próxima entra na mescla (3–10 s).
   Q_PROPERTY(int transitionIntroSeconds READ transitionIntroSeconds WRITE setTransitionIntroSeconds NOTIFY transitionsChanged)
+  Q_PROPERTY(QString transitionCurve READ transitionCurve WRITE setTransitionCurve NOTIFY transitionsChanged)
+  Q_PROPERTY(double transitionIntensity READ transitionIntensity WRITE setTransitionIntensity NOTIFY transitionsChanged)
   Q_PROPERTY(QVariantList transitionEffects READ transitionEffects CONSTANT)
   Q_PROPERTY(bool transitionsAvailable READ transitionsAvailable NOTIFY transitionsChanged)
   Q_PROPERTY(QString transitionStatus READ transitionStatus NOTIFY transitionsChanged)
@@ -122,6 +124,10 @@ public:
   void setTransitionSeconds(int seconds);
   int transitionIntroSeconds() const { return m_transitionIntroSeconds; }
   void setTransitionIntroSeconds(int seconds);
+  QString transitionCurve() const { return m_transitionCurve; }
+  void setTransitionCurve(const QString &curve);
+  double transitionIntensity() const { return m_transitionIntensity; }
+  void setTransitionIntensity(double intensity);
   QVariantList transitionEffects() const;
   bool transitionsAvailable() const;
   QString transitionStatus() const { return m_transitionStatus; }
@@ -261,6 +267,8 @@ private:
   bool m_transitionsEnabled = false;
   bool m_trimSilenceEnabled = false;
   QString m_transitionEffect = QStringLiteral("random");
+  QString m_transitionCurve = QStringLiteral("equal-power");
+  double m_transitionIntensity = 1.0;
   int m_transitionSeconds = 6, m_transitionIntroSeconds = 6;
   int m_lastTransition = -1;
   QString m_transitionArmedUri, m_transitionStatus;

@@ -14,7 +14,9 @@ Item {
     property bool animationAllowed: true
     property real phase: 0
     property bool ownClock: true   // false when another surface drives phase
-    readonly property bool animationRunning: visible && playing && animationAllowed && (!Window.window || Window.window.active)
+    readonly property var living: typeof livingScene !== "undefined" ? livingScene : null
+    readonly property bool pausedByLiving: !!(living && living.settings && (living.settings.decorativePaused || living.settings.reduceMotion))
+    readonly property bool animationRunning: visible && playing && animationAllowed && !pausedByLiving && (!Window.window || Window.window.active)
     readonly property real bulbSide: coverWidth * Data.bulbLength * Data.spriteSpan
 
     width: coverWidth * (1 + 2 * Data.margin)
@@ -22,12 +24,18 @@ Item {
 
     Timer { interval: 67; repeat: true; running: garland.ownClock && garland.animationRunning; onTriggered: garland.phase += .067 }
 
-    // Four patterns take turns so the strand never settles into one rhythm. Mirrored
-    // in ChristmasLights.level on Android.
+    // Four patterns take turns, blended with music-reactive light groups when active.
     function level(i, t) {
         const h = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1
         const slot = Math.floor(t / 7) % 4, within = (t % 7) / 7, mix = Math.min(1, Math.max(0, (within - .86) / .14))
-        return .16 + .84 * (pattern(slot, i, h, t) * (1 - mix) + pattern((slot + 1) % 4, i, h, t) * mix)
+        const ambient = .16 + .84 * (pattern(slot, i, h, t) * (1 - mix) + pattern((slot + 1) % 4, i, h, t) * mix)
+        if (living && living.settings && living.settings.musicReactiveLights !== false && living.director && living.director.lightGroups) {
+            const groups = living.director.lightGroups
+            const g = groups[i % 4] !== undefined ? groups[i % 4] : 0.4
+            const inten = living.settings.lightIntensity !== undefined ? living.settings.lightIntensity : 0.85
+            return Math.max(0.12, Math.min(1.0, (ambient * 0.45 + g * 0.75) * inten))
+        }
+        return ambient
     }
     function pattern(kind, i, h, t) {
         if (kind === 0) return .5 + .5 * Math.sin(t * (1.4 + 2.6 * h) + h * 6.283)

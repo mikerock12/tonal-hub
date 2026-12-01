@@ -54,8 +54,11 @@ Item {
             readonly property real side: lights.bulbLength * 3.5
             property real flare: 0
             property real level: lit ? 1 : 0
-            Behavior on level { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-            onLitChanged: if (lit) ignite.restart()
+            // TH-AUDIO-010: ao retroceder o seek, apaga os LEDs ultrapassados sem atraso decorativo.
+            onLitChanged: {
+                if (lit) { level = 1; ignite.restart() }
+                else { ignite.stop(); flare = 0; level = 0 }
+            }
             NumberAnimation { id: ignite; target: lamp; property: "flare"; from: 1; to: 0; duration: 760; easing.type: Easing.OutQuad }
             x: lights.trackInset + position
             y: lights.wireY

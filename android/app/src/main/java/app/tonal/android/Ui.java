@@ -152,7 +152,7 @@ final class Ui {
                 case "next":case "prev":if(name.equals("prev")){canvas.translate(24,0);canvas.scale(-1,1);}p.setStyle(Paint.Style.FILL);triangle(canvas,5,5,16,12,5,19);canvas.drawRect(17,5,19,19,p);break;
                 case "play":p.setStyle(Paint.Style.FILL);triangle(canvas,7,4,20,12,7,20);break;
                 case "account":canvas.drawCircle(12,8,4,p);canvas.drawArc(4,14,20,27,185,170,false,p);break;
-                case "audio":for(int i=0;i<3;i++){int x=5+i*7,y=7+(i%2)*9;canvas.drawLine(x,3,x,21,p);canvas.drawCircle(x,y,2,p);}break;
+                case "audio":case "tune":for(int i=0;i<3;i++){int x=5+i*7,y=7+(i%2)*9;canvas.drawLine(x,3,x,21,p);canvas.drawCircle(x,y,2,p);}break;
                 case "more":p.setStyle(Paint.Style.FILL);for(int i=0;i<3;i++)canvas.drawCircle(5+7*i,12,1.5f,p);break;
                 case "heart":case "heart_filled":{if(name.equals("heart_filled"))p.setStyle(Paint.Style.FILL);Path h=new Path();h.moveTo(12,21);h.cubicTo(-7,8,6,-2,12,7);h.cubicTo(18,-2,31,8,12,21);canvas.drawPath(h,p);break;}
                 case "refresh":canvas.drawArc(4,4,20,20,35,290,false,p);canvas.drawLine(20,3,20,9,p);canvas.drawLine(14,9,20,9,p);break;
