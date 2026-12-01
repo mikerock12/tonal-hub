@@ -1,0 +1,177 @@
+{
+  "schemaVersion": 1,
+  "release": "0.19.0",
+  "generator": "packaging/generate-living-assets.py",
+  "notes": "Original Living Sound 3D backdrops and depth-blurred particle sprites shared byte-for-byte across Windows and Android.",
+  "assets": [
+    {
+      "file": "bg_tonal.webp",
+      "kind": "backdrop",
+      "width": 896,
+      "height": 896,
+      "bytes": 8340,
+      "sha256": "d1ae4bf9ded14dd6594fa2ec05f0e8a077cf63a68bc8e5c00b9d2af55d56da22",
+      "origin": "original-ai-3d-render-tonal-0.19.0",
+      "license": "MIT (original asset created for Tonal Hub)",
+      "constraints": "no text, no logos, no faces, central contrast vignette applied"
+    },
+    {
+      "file": "bg_aurora.webp",
+      "kind": "backdrop",
+      "width": 896,
+      "height": 896,
+      "bytes": 31590,
+      "sha256": "31a5b47f4cec56e30d7ea053977179788f767d427227ccc872141cf6bb16adba",
+      "origin": "original-ai-3d-render-tonal-0.19.0",
+      "license": "MIT (original asset created for Tonal Hub)",
+      "constraints": "no text, no logos, no faces, central contrast vignette applied"
+    },
+    {
+      "file": "bg_solar.webp",
+      "kind": "backdrop",
+      "width": 896,
+      "height": 896,
+      "bytes": 32896,
+      "sha256": "bce45d7ea029ada22879fd1ea33b23a5014d3cf1a811fd0fc0059fc80a514d94",
+      "origin": "original-ai-3d-render-tonal-0.19.0",
+      "license": "MIT (original asset created for Tonal Hub)",
+      "constraints": "no text, no logos, no faces, central contrast vignette applied"
+    },
+    {
+      "file": "bg_neon.webp",
+      "kind": "backdrop",
+      "width": 896,
+      "height": 896,
+      "bytes": 11562,
+      "sha256": "99ccf7206d481eb7874caed9431d7fb87a8d09b9553d0fa71247de92292c1d3a",
+      "origin": "original-ai-3d-render-tonal-0.19.0",
+      "license": "MIT (original asset created for Tonal Hub)",
+      "constraints": "no text, no logos, no faces, central contrast vignette applied"
+    },
+    {
+      "file": "bg_oceano.webp",
+      "kind": "backdrop",
+      "width": 896,
+      "height": 896,
+      "bytes": 19796,
+      "sha256": "b1afc2e5db6ee654047e7205aaaa3bc9734884a7d4146bc82d64e50858358b51",
+      "origin": "original-ai-3d-render-tonal-0.19.0",
+      "license": "MIT (original asset created for Tonal Hub)",
+      "constraints": "no text, no logos, no faces, central contrast vignette applied"
+    },
+    {
+      "file": "bg_grafite.webp",
+      "kind": "backdrop",
+      "width": 896,
+      "height": 896,
+      "bytes": 25560,
+      "sha256": "e1c87f6fc64a3f0884cf49437a1835dc22281fbcebe9d4521cbe2999a1a0e3b3",
+      "origin": "original-ai-3d-render-tonal-0.19.0",
+      "license": "MIT (original asset created for Tonal Hub)",
+      "constraints": "no text, no logos, no faces, central contrast vignette applied"
+    },
+    {
+      "file": "bg_halloween.webp",
+      "kind": "backdrop",
+      "width": 896,
+      "height": 896,
+      "bytes": 61476,
+      "sha256": "1c5a7f2027a9445d3905c6eb517d8f2669a43d1645f41fbd570c4851be648612",
+      "origin": "original-ai-3d-render-tonal-0.19.0",
+      "license": "MIT (original asset created for Tonal Hub)",
+      "constraints": "no text, no logos, no faces, central contrast vignette applied"
+    },
+    {
+      "file": "bg_natal.webp",
+      "kind": "backdrop",
+      "width": 896,
+      "height": 896,
+      "bytes": 143140,
+      "sha256": "511071327fd0338efd17c0fa40097c0feed09b96338fd409de97edce4f97d41f",
+      "origin": "original-ai-3d-render-tonal-0.19.0",
+      "license": "MIT (original asset created for Tonal Hub)",
+      "constraints": "no text, no logos, no faces, central contrast vignette applied"
+    },
+    {
+      "file": "lyrics_natal_scene.webp",
+      "kind": "backdrop",
+      "width": 896,
+      "height": 896,
+      "bytes": 55728,
+      "sha256": "b63d93feef5937055224960ed2d0d5ea32cf33698ad59418cd8eb19e06661a1f",
+      "origin": "original-ai-3d-render-tonal-0.19.0",
+      "license": "MIT (original asset created for Tonal Hub)",
+      "constraints": "no text, no logos, no faces, central contrast vignette applied"
+    },
+    {
+      "file": "particle_snow_far.webp",
+      "kind": "sprite",
+      "width": 48,
+      "height": 48,
+      "bytes": 938,
+      "sha256": "1a93a6b7c6901a52701990004436f2da7a2f69ee3296b9a071f017c0048ad527",
+      "origin": "procedural-python-pillow",
+      "license": "MIT"
+    },
+    {
+      "file": "particle_snow_mid.webp",
+      "kind": "sprite",
+      "width": 64,
+      "height": 64,
+      "bytes": 2558,
+      "sha256": "f16aa4577ca7a53741c0d842f65049d8be487c7b11f265059c317e72a223ab5f",
+      "origin": "procedural-python-pillow",
+      "license": "MIT"
+    },
+    {
+      "file": "particle_snow_near.webp",
+      "kind": "sprite",
+      "width": 96,
+      "height": 96,
+      "bytes": 3698,
+      "sha256": "856402964637a25018b309b1cc46921e6967357de7e3a2f19ef45853f25295a3",
+      "origin": "procedural-python-pillow",
+      "license": "MIT"
+    },
+    {
+      "file": "particle_bokeh.webp",
+      "kind": "sprite",
+      "width": 72,
+      "height": 72,
+      "bytes": 1580,
+      "sha256": "0f9333ff645f18fb5afdeea5a9803170d5a6360441b3a5110599ff7b6932c635",
+      "origin": "procedural-python-pillow",
+      "license": "MIT"
+    },
+    {
+      "file": "particle_spark.webp",
+      "kind": "sprite",
+      "width": 64,
+      "height": 64,
+      "bytes": 1836,
+      "sha256": "4f28a45cade69fb773e31481ea6b4ff5af1ff35ebd858f3a2b1bb4a450438b88",
+      "origin": "procedural-python-pillow",
+      "license": "MIT"
+    },
+    {
+      "file": "particle_bubble.webp",
+      "kind": "sprite",
+      "width": 64,
+      "height": 64,
+      "bytes": 1486,
+      "sha256": "146b6ff9d14c68c88fa5ce1e96745fae207b01faa375ed0dfcbd2f89430e45ee",
+      "origin": "procedural-python-pillow",
+      "license": "MIT"
+    },
+    {
+      "file": "cover_glass_rim.webp",
+      "kind": "sprite",
+      "width": 512,
+      "height": 512,
+      "bytes": 4052,
+      "sha256": "ea86a35faaa79a55a35a6fa601f173a8f94f4942feeab8041c470113af879bee",
+      "origin": "procedural-python-pillow",
+      "license": "MIT"
+    }
+  ]
+}

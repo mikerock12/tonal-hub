@@ -54,32 +54,55 @@ final class ArtistNotes implements AutoCloseable {
 
     static JSONObject facts(JSONObject artist){JSONObject out=new JSONObject();JSONArray facts=new JSONArray();boolean group=artist.optString("type").equals("Group");
         String country=artist.optString("country"),begin=MusicStore.object(artist,"life-span").optString("begin"),end=MusicStore.object(artist,"life-span").optString("end"),place=MusicStore.object(artist,"begin-area").optString("name"),area=MusicStore.object(artist,"area").optString("name");
+        if(begin.equals("null"))begin="";if(end.equals("null"))end="";
+        boolean bandEnded=group&&(MusicStore.object(artist,"life-span").optBoolean("ended")||!end.isEmpty());
+        String statusText=group?(bandEnded?(end.isEmpty()?"Encerrada":"Encerrada em "+year(end)):"Em atividade"):(MusicStore.object(artist,"life-span").optBoolean("ended")||!end.isEmpty()?"Falecido(a)":"Em atividade");
         if(!place.isEmpty())facts.put("Origem: "+place+(country.isEmpty()?"":", "+country));else if(!area.isEmpty())facts.put("Origem: "+area);else if(!country.isEmpty())facts.put("País: "+country);
-        if(group){if(!begin.isEmpty())facts.put("Início: "+year(begin)+(end.isEmpty()?(MusicStore.object(artist,"life-span").optBoolean("ended")?"":" · em atividade"):" · encerrada em "+year(end)));}
+        if(group){if(!begin.isEmpty())facts.put("Início: "+year(begin)+(end.isEmpty()?(bandEnded?" · encerrada":" · em atividade"):" · encerrada em "+year(end)));}
         else if(!begin.isEmpty())facts.put("Nascimento: "+begin+age(begin,end));
         String genre=MusicMetadata.genres(artist);if(!genre.isEmpty())facts.put("Estilos: "+genre);String info=artist.optString("disambiguation");if(!info.isEmpty())facts.put(info);
+        JSONArray genresList=new JSONArray();for(GenreFilter.Item gi:GenreFilter.parseList(genre,4)){JSONObject g=new JSONObject();MusicStore.put(g,"id",gi.id);MusicStore.put(g,"label",gi.label);MusicStore.put(g,"source","MusicBrainz");genresList.put(g);}
         // Members of a group: relations pointing from the person to this band ("backward").
         LinkedHashMap<String,JSONObject> members=new LinkedHashMap<>();
         for(Object value:MusicStore.values(MusicStore.array(artist,"relations"))){JSONObject rel=(JSONObject)value;if(!rel.optString("type").equals("member of band"))continue;JSONObject person=MusicStore.object(rel,"artist");String id=person.optString("id"),name=person.optString("name");if(name.isEmpty())continue;
-            if(group&&!rel.optString("direction").equals("backward"))continue;String key=id.isEmpty()?name:id;JSONObject m=members.get(key);if(m==null){if(members.size()>=24)continue;m=new JSONObject();MusicStore.put(m,"id",id);MusicStore.put(m,"name",name);MusicStore.put(m,"roles",new JSONArray());MusicStore.put(m,"current",false);MusicStore.put(m,"original",false);MusicStore.put(m,"from","");MusicStore.put(m,"to","");members.put(key,m);}
+            if(group&&!rel.optString("direction").equals("backward"))continue;String key=id.isEmpty()?name:id;JSONObject m=members.get(key);if(m==null){if(members.size()>=24)continue;m=new JSONObject();MusicStore.put(m,"id",id);MusicStore.put(m,"name",name);MusicStore.put(m,"roles",new JSONArray());MusicStore.put(m,"current",false);MusicStore.put(m,"relationOpen",false);MusicStore.put(m,"original",false);MusicStore.put(m,"from","");MusicStore.put(m,"to","");MusicStore.put(m,"deceased",false);MusicStore.put(m,"memberStatus","unknown_period");members.put(key,m);}
             for(Object a:MusicStore.values(MusicStore.array(rel,"attributes"))){String role=a.toString();if(role.equals("original")){MusicStore.put(m,"original",true);continue;}role=role(role);JSONArray roles=MusicStore.array(m,"roles");boolean seen=false;for(Object r:MusicStore.values(roles))if(r.toString().equals(role))seen=true;if(!seen&&roles.length()<4)roles.put(role);}
-            if(!rel.optBoolean("ended"))MusicStore.put(m,"current",true);
             String from=rel.optString("begin",""),to=rel.optString("end","");if(from.equals("null"))from="";if(to.equals("null"))to="";
+            if(!rel.optBoolean("ended")&&to.isEmpty())MusicStore.put(m,"relationOpen",true);
             if(!from.isEmpty()&&(m.optString("from").isEmpty()||from.compareTo(m.optString("from"))<0))MusicStore.put(m,"from",from);
-            if(!to.isEmpty()&&to.compareTo(m.optString("to"))>0)MusicStore.put(m,"to",to);}
+            if(!to.isEmpty()&&to.compareTo(m.optString("to"))>0)MusicStore.put(m,"to",to);
+            JSONObject pLife=MusicStore.object(person,"life-span");String pDied=pLife.optString("end","");if(pDied.equals("null"))pDied="";
+            if(pLife.optBoolean("ended")||!pDied.isEmpty()){MusicStore.put(m,"deceased",true);if(!pDied.isEmpty())MusicStore.put(m,"died",pDied);String pBorn=pLife.optString("begin","");if(!pBorn.equals("null")&&!pBorn.isEmpty())MusicStore.put(m,"born",pBorn);}
+        }
+        // Regra TH-UX-004: banda encerrada ou pessoa falecida NUNCA pode ser "atual".
+        for(JSONObject m:members.values()){
+            boolean open=m.optBoolean("relationOpen"),deceased=m.optBoolean("deceased")||!m.optString("died").isEmpty();
+            boolean hasDates=!m.optString("from").isEmpty()||!m.optString("to").isEmpty();
+            if(deceased){MusicStore.put(m,"current",false);MusicStore.put(m,"memberStatus",(bandEnded&&open)?"last_known":(hasDates?"former":"unknown_period"));}
+            else if(bandEnded){MusicStore.put(m,"current",false);MusicStore.put(m,"memberStatus",open?"last_known":(hasDates?"former":"unknown_period"));}
+            else if(open){MusicStore.put(m,"current",true);MusicStore.put(m,"memberStatus","active");}
+            else{MusicStore.put(m,"current",false);MusicStore.put(m,"memberStatus",hasDates?"former":"unknown_period");}
+            m.remove("relationOpen");
+        }
         ArrayList<JSONObject> ordered=new ArrayList<>(members.values());
-        ordered.sort((a,b)->{int c=Boolean.compare(b.optBoolean("current"),a.optBoolean("current"));if(c!=0)return c;c=Boolean.compare(b.optBoolean("original"),a.optBoolean("original"));if(c!=0)return c;return a.optString("from","9999").compareTo(b.optString("from","9999"));});
+        ordered.sort((a,b)->{int ra=statusRank(a.optString("memberStatus")),rb=statusRank(b.optString("memberStatus"));if(ra!=rb)return Integer.compare(ra,rb);int c=Boolean.compare(b.optBoolean("original"),a.optBoolean("original"));if(c!=0)return c;return a.optString("from","9999").compareTo(b.optString("from","9999"));});
         JSONArray list=new JSONArray();for(JSONObject m:ordered)if(list.length()<MAX_MEMBERS)list.put(m);
         MusicStore.put(out,"members",list);MusicStore.put(out,"memberTotal",ordered.size());MusicStore.put(out,"group",group);
-        MusicStore.put(out,"facts",facts);MusicStore.put(out,"genre",genre);String id=artist.optString("id");if(id.matches("[a-fA-F0-9-]{36}"))MusicStore.put(out,"url","https://musicbrainz.org/artist/"+id);return out;
+        MusicStore.put(out,"bandEnded",bandEnded);MusicStore.put(out,"status",statusText);MusicStore.put(out,"name",artist.optString("name"));
+        MusicStore.put(out,"type",artist.optString("type"));MusicStore.put(out,"genresList",genresList);
+        JSONObject origin=new JSONObject();MusicStore.put(origin,"city",place.isEmpty()?area:place);MusicStore.put(origin,"country",country);MusicStore.put(out,"origin",origin);
+        MusicStore.put(out,"facts",facts);MusicStore.put(out,"genre",genre);String id=artist.optString("id");if(id.matches("[a-fA-F0-9-]{36}")){MusicStore.put(out,"mbid",id);MusicStore.put(out,"url","https://musicbrainz.org/artist/"+id);}return out;
     }
+    private static int statusRank(String s){return "active".equals(s)?0:"last_known".equals(s)?1:"former".equals(s)?2:3;}
 
     /** Birth/death years of up to six listed members; failures keep the list without ages. */
     private JSONObject withMemberDetails(JSONObject result,int request){
-        JSONArray members=MusicStore.array(result,"members");int lookups=0;
+        JSONArray members=MusicStore.array(result,"members");int lookups=0;boolean ended=result.optBoolean("bandEnded");
         for(int i=0;i<members.length()&&lookups<MAX_MEMBER_LOOKUPS;i++){if(closed||request!=generation)break;JSONObject m=members.optJSONObject(i);String id=m==null?"":m.optString("id");if(!id.matches("[a-fA-F0-9-]{36}"))continue;lookups++;
-            try{JSONObject person=WebRequest.musicBrainz("artist/"+id+"?fmt=json");JSONObject life=MusicStore.object(person,"life-span");MusicStore.put(m,"born",life.optString("begin").equals("null")?"":life.optString("begin"));MusicStore.put(m,"died",life.optString("end").equals("null")?"":life.optString("end"));MusicStore.put(m,"deceased",life.optBoolean("ended"));}
-            catch(Exception e){break;}}
+            try{JSONObject person=WebRequest.musicBrainz("artist/"+id+"?fmt=json");JSONObject life=MusicStore.object(person,"life-span");String born=life.optString("begin"),died=life.optString("end");if(born.equals("null"))born="";if(died.equals("null"))died="";
+                MusicStore.put(m,"born",born);MusicStore.put(m,"died",died);boolean dead=life.optBoolean("ended")||!died.isEmpty();MusicStore.put(m,"deceased",dead);
+                if(dead){MusicStore.put(m,"current",false);if("active".equals(m.optString("memberStatus")))MusicStore.put(m,"memberStatus",ended?"last_known":"former");}
+            }catch(Exception e){break;}}
         return result;
     }
 
@@ -88,9 +111,15 @@ final class ArtistNotes implements AutoCloseable {
         StringBuilder line=new StringBuilder(m.optString("name"));JSONArray roles=MusicStore.array(m,"roles");
         if(roles.length()>0){StringJoiner r=new StringJoiner(", ");for(Object v:MusicStore.values(roles))r.add(v.toString());line.append(" — ").append(r);}
         String from=year(m.optString("from")),to=year(m.optString("to"));
-        if(m.optBoolean("current"))line.append(from.isEmpty()?" · atual":" · desde "+from);else if(!from.isEmpty()||!to.isEmpty())line.append(" · ").append(from.isEmpty()?"?":from).append("–").append(to.isEmpty()?"?":to);
-        String born=m.optString("born"),died=m.optString("died");
-        if(!born.isEmpty()){if(!died.isEmpty())line.append(" · ").append(year(born)).append("–").append(year(died)).append(age(born,died));else if(!m.optBoolean("deceased"))line.append(" · ").append(age(born,"").replace(" (","").replace(")",""));}
+        String born=m.optString("born"),died=m.optString("died"),status=m.optString("memberStatus");
+        boolean deceased=m.optBoolean("deceased")||!died.isEmpty();
+        boolean current=m.optBoolean("current")&&!deceased&&!"last_known".equals(status)&&!"former".equals(status)&&!"unknown_period".equals(status);
+        if(current)line.append(from.isEmpty()?" · atual":" · desde "+from);
+        else if("last_known".equals(status))line.append(from.isEmpty()?" · última formação conhecida":" · "+from+"–fim (última formação)");
+        else if(!from.isEmpty()||!to.isEmpty())line.append(" · ").append(from.isEmpty()?"?":from).append("–").append(to.isEmpty()?"?":to);
+        else line.append(" · período não informado");
+        if(!born.isEmpty()){if(!died.isEmpty())line.append(" · ").append(year(born)).append("–").append(year(died)).append(age(born,died));else if(!deceased)line.append(" · ").append(age(born,"").replace(" (","").replace(")",""));}
+        else if(deceased)line.append(" · falecido(a)");
         return line.toString();
     }
     static String year(String date){return CatalogFormat.year(date);}

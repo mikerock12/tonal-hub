@@ -32,9 +32,12 @@ final class AudioOutput {
     volatile AudioConfig config=new AudioConfig();
     volatile boolean localSource,binauralSource;
     volatile boolean visualizerActive;
+    volatile long livingSceneHandle;
     volatile float[] waveform=new float[0],spectrum=new float[0];
     private long lastVisual;
     private void visualize(float[] pcm){
+        long scene=livingSceneHandle;
+        if(scene!=0&&LivingNative.READY&&pcm.length>=4)LivingNative.pushAudio(scene,pcm,pcm.length);
         long now=SystemClock.elapsedRealtime();if(!visualizerActive){if(waveform.length>0){waveform=new float[0];spectrum=new float[0];}return;}if(now-lastVisual<100||pcm.length<4)return;lastVisual=now;
         double[] mono=new double[256];for(int i=0;i<256;i++){int row=Math.min(pcm.length/2-1,i);double value=(pcm[row*2]+pcm[row*2+1])*.5;mono[i]=Double.isFinite(value)?value:0;}
         float[] wave=new float[64],spec=new float[16];for(int i=0;i<64;i++)wave[i]=(float)Math.max(-1,Math.min(1,mono[i*4]));
@@ -209,6 +212,8 @@ final class AudioOutput {
             if(mixer!=0&&!mixActive&&TransitionNative.rate(mixer)!=current){TransitionNative.destroy(mixer);mixer=0;}
             if(mixer==0)mixer=TransitionNative.create(current);
             if(mixer==0)return 0;
+            TransitionNative.setCurve(mixer,TransitionNative.curveIndex(Transitions.curve));
+            TransitionNative.setEffectIntensity(mixer,Transitions.intensity);
             long id=++transitionIds;
             if(!TransitionNative.arm(mixer,effect,upcomingMs*current/1000,outroMs*current/1000,introMs*current/1000,true,id,trimSilence))return 0;
             // Sem novo epoch: os pacotes já na fila são a continuação de A e entram no

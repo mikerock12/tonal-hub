@@ -187,6 +187,22 @@ bool FfmpegDecoder::open(const QString &path, QString &error)
         }
     }
     m_path = path;
+    m_embeddedLyrics.clear();
+    if (!m_network)
+    {
+        for (const char *key : {"lyrics", "LYRICS", "USLT", "unsyncedlyrics", "lyrics-eng", "lyrics-por", "\xC2\xA9" "lyr"})
+        {
+            AVDictionaryEntry *ly = av_dict_get(m_demux->metadata, key, nullptr, AV_DICT_IGNORE_SUFFIX);
+            if (!ly)
+                ly = av_dict_get(m_demux->streams[m_stream]->metadata, key, nullptr, AV_DICT_IGNORE_SUFFIX);
+            if (ly && ly->value && ly->value[0])
+            {
+                m_embeddedLyrics = QString::fromUtf8(ly->value).left(128 * 1024).trimmed();
+                if (!m_embeddedLyrics.isEmpty())
+                    break;
+            }
+        }
+    }
     m_frame = av_frame_alloc();
     m_packet = av_packet_alloc();
     if (!m_frame || !m_packet)

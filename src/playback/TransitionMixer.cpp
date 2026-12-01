@@ -20,10 +20,23 @@ double smooth(double from, double to, double x) {
 }
 constexpr std::array<std::string_view, kTransitionEffectCount> kIds{
     "fade", "echo", "filter", "brake", "reverb", "roll"};
+constexpr std::array<std::string_view, 3> kCurves{"equal-power", "linear", "adaptive"};
 constexpr std::array<std::string_view, 5> kPhases{"idle", "armed", "mixing", "completed", "aborted"};
 constexpr std::array<std::string_view, 7> kReasons{
     "none", "busy", "invalid-request", "buffer-capacity", "no-exact-boundary", "next-not-prepared", "cancelled"};
 } // namespace
+
+std::string_view transitionCurveId(TransitionCurve curve) {
+  const auto index = size_t(curve);
+  return index < kCurves.size() ? kCurves[index] : std::string_view{};
+}
+
+TransitionCurve transitionCurveFromId(std::string_view id) {
+  for (size_t i = 0; i < kCurves.size(); ++i)
+    if (kCurves[i] == id)
+      return TransitionCurve(i);
+  return TransitionCurve::EqualPower;
+}
 
 std::string_view transitionPhaseId(TransitionPhase phase) {
   const auto index = size_t(phase);
@@ -169,15 +182,35 @@ void TransitionMixer::clearEffects() {
   m_rollStage = -1;
   m_brakeRead = 0;
   m_brakeStarted = false;
+  m_powA = m_powB = m_covAB = 0.0;
+  m_adaptScale = 1.0;
+}
+
+void TransitionMixer::setEffectIntensity(float intensity) {
+  m_effectIntensity = std::clamp(std::isfinite(intensity) ? intensity : 1.f, 0.f, 1.f);
+}
+
+void TransitionMixer::setDeclickMs(int ms) {
+  m_declickMs = ms <= 0 ? 0 : std::clamp(ms, 5, 20);
+}
+
+void TransitionMixer::triggerDeclick() {
+  m_declickTotal = m_declickMs > 0 ? std::max<int64_t>(1, int64_t(m_rate) * m_declickMs / 1000) : 0;
+  m_declickPos = 0;
 }
 
 void TransitionMixer::reset() {
+  const bool wasActive = m_state != State::Idle || m_fifoCount > 0;
   if (m_state != State::Idle && m_trace.phase != TransitionPhase::Aborted)
     abort(TransitionReason::Cancelled);
   finishMixing();
   m_trimSilence = m_trimOnly = m_trimLeadingB = false;
   m_fifoHead = m_fifoCount = 0;
   clearEffects();
+  if (wasActive)
+    triggerDeclick();
+  else
+    m_declickTotal = m_declickPos = 0;
 }
 
 void TransitionMixer::finishMixing() {
@@ -233,6 +266,9 @@ bool TransitionMixer::arm(TransitionEffect effect, int64_t upcomingFrames, int64
   m_trace.id = id;
   m_trace.phase = TransitionPhase::Armed;
   m_trace.effect = int(effect);
+  m_trace.curve = int(m_curve);
+  m_trace.effectIntensity = m_effectIntensity;
+  m_trace.adaptiveMinScale = 1.f;
   m_trace.sampleRate = m_rate;
   m_trace.exactBoundary = exactBoundary;
   m_trace.configuredOutro = outroFrames;
@@ -433,10 +469,38 @@ void TransitionMixer::mixFrame(float bL, float bR, bool haveB, float &outL, floa
   switch (m_effect) {
   case TransitionEffect::Fade: {
     tailAt(aPosition, aL, aR);
-    const double gA = std::cos(pA * kPi / 2);
-    aL *= float(gA);
-    aR *= float(gA);
-    gB = std::sin(pB * kPi / 2);
+    const double rawAL = aL, rawAR = aR;
+    double gA = 1.0;
+    if (m_curve == TransitionCurve::Linear) {
+      gA = 1.0 - pA;
+      gB = pB;
+    } else {
+      gA = std::cos(pA * kPi / 2);
+      gB = std::sin(pB * kPi / 2);
+    }
+    if (m_curve == TransitionCurve::Adaptive && haveB) {
+      // Estima potência e covariância em janela exponencial (~12 ms) para compensar
+      // soma de sinais correlacionados sem jamais amplificar cancelamentos.
+      const double alpha = 1.0 / std::max(32.0, m_rate * 0.012);
+      const double instPA = 0.5 * (rawAL * rawAL + rawAR * rawAR);
+      const double instPB = 0.5 * (double(bL) * bL + double(bR) * bR);
+      const double instC = 0.5 * (rawAL * bL + rawAR * bR);
+      m_powA += alpha * (instPA - m_powA);
+      m_powB += alpha * (instPB - m_powB);
+      m_covAB += alpha * (instC - m_covAB);
+      const double uncorr = gA * gA * m_powA + gB * gB * m_powB;
+      const double denom = uncorr + 2.0 * gA * gB * std::max(0.0, m_covAB);
+      double targetScale = 1.0;
+      if (uncorr > 1e-8 && denom > uncorr)
+        targetScale = std::clamp(std::sqrt(uncorr / denom), 0.70710678, 1.0);
+      const double smoothAlpha = 1.0 / std::max(32.0, m_rate * 0.025);
+      m_adaptScale += smoothAlpha * (targetScale - m_adaptScale);
+      gA *= m_adaptScale;
+      gB *= m_adaptScale;
+      m_trace.adaptiveMinScale = std::min(m_trace.adaptiveMinScale, float(m_adaptScale));
+    }
+    aL = float(rawAL * gA);
+    aR = float(rawAR * gA);
     break;
   }
   case TransitionEffect::Echo: {
@@ -563,6 +627,16 @@ void TransitionMixer::mixFrame(float bL, float bR, bool haveB, float &outL, floa
   case TransitionEffect::Count:
     break;
   }
+  if (m_effect != TransitionEffect::Fade && m_effectIntensity < 0.999f) {
+    float dryAL = 0.f, dryAR = 0.f;
+    tailAt(aPosition, dryAL, dryAR);
+    const double dryGA = m_curve == TransitionCurve::Linear ? (1.0 - pA) : std::cos(pA * kPi / 2);
+    const double dryGB = m_curve == TransitionCurve::Linear ? pB : std::sin(pB * kPi / 2);
+    const double k = double(m_effectIntensity);
+    aL = float(dryAL * dryGA * (1.0 - k) + aL * k);
+    aR = float(dryAR * dryGA * (1.0 - k) + aR * k);
+    gB = dryGB * (1.0 - k) + gB * k;
+  }
   if (!haveB) {
     bL = bR = 0;
   } else if (t - bStart < m_rampFrames) {
@@ -575,6 +649,9 @@ void TransitionMixer::mixFrame(float bL, float bR, bool haveB, float &outL, floa
   // Sem saturação: o limitador com antecipação cuida dos picos da soma.
   outL = float(aL + wetL);
   outR = float(aR + wetR);
+  const float prePeak = std::max(std::abs(outL), std::abs(outR));
+  if (prePeak > m_trace.peakPreLimiter)
+    m_trace.peakPreLimiter = prePeak;
 }
 
 size_t TransitionMixer::pull(float *out, size_t frames) {
@@ -654,8 +731,18 @@ size_t TransitionMixer::pull(float *out, size_t frames) {
         m_gain += (1.f - m_gain) * release;
       m_gain = std::min(m_gain, need);
       const size_t slot = size_t(m_mixed % kRenderFrames);
-      out[produced * 2] = m_render[slot * 2] * m_gain;
-      out[produced * 2 + 1] = m_render[slot * 2 + 1] * m_gain;
+      const float oL = m_render[slot * 2] * m_gain;
+      const float oR = m_render[slot * 2 + 1] * m_gain;
+      const float postPeak = std::max(std::abs(oL), std::abs(oR));
+      if (postPeak > m_trace.peakPostLimiter)
+        m_trace.peakPostLimiter = postPeak;
+      if (m_gain < 0.9999f) {
+        const float redDb = float(-20.0 * std::log10(std::max(1e-6f, m_gain)));
+        if (redDb > m_trace.maxLimiterReductionDb)
+          m_trace.maxLimiterReductionDb = redDb;
+      }
+      out[produced * 2] = oL;
+      out[produced * 2 + 1] = oR;
       ++produced;
       m_trace.mixedFrames = ++m_mixed;
       if (m_mixed >= m_overlap) {
@@ -669,6 +756,13 @@ size_t TransitionMixer::pull(float *out, size_t frames) {
       break;
     fifoPop(out[produced * 2], out[produced * 2 + 1]);
     ++produced;
+  }
+  if (m_declickPos < m_declickTotal && produced > 0) {
+    for (size_t i = 0; i < produced && m_declickPos < m_declickTotal; ++i, ++m_declickPos) {
+      const float gain = float(m_declickPos + 1) / float(m_declickTotal);
+      out[i * 2] *= gain;
+      out[i * 2 + 1] *= gain;
+    }
   }
   return produced;
 }

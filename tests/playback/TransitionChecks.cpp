@@ -1,4 +1,5 @@
-// Verificações do mixer de transições (sem Qt, sem dispositivo de áudio).
+// Verificações do mixer de transições e linha do tempo (sem Qt, sem dispositivo de áudio).
+#include "playback/PlaybackTimeline.hpp"
 #include "playback/TransitionMixer.hpp"
 
 #include <algorithm>
@@ -596,6 +597,132 @@ int main() {
   require(transitionPhaseId(TransitionPhase::Completed) == "completed" &&
               transitionReasonId(TransitionReason::NextNotPrepared) == "next-not-prepared",
           "stable report ids");
+
+  // TH-AUDIO-011: Curvas EqualPower, Linear e Adaptive (correlação) + intensidade + de-click
+  {
+    require(transitionCurveFromId(transitionCurveId(TransitionCurve::EqualPower)) == TransitionCurve::EqualPower &&
+                transitionCurveFromId(transitionCurveId(TransitionCurve::Linear)) == TransitionCurve::Linear &&
+                transitionCurveFromId(transitionCurveId(TransitionCurve::Adaptive)) == TransitionCurve::Adaptive,
+            "curve id roundtrip");
+
+    auto runCurve = [&](TransitionCurve curve, const std::vector<float> &ta, const std::vector<float> &tb,
+                        float intensity) {
+      TransitionMixer m(rate);
+      m.setCurve(curve);
+      m.setEffectIntensity(intensity);
+      m.arm(TransitionEffect::Fade, int64_t(ta.size() / 2), 4 * rate, 4 * rate, true, 91);
+      size_t aPos = 0, bPos = 0;
+      bool bnd = false;
+      std::vector<float> out, blk(512 * 2);
+      for (int g = 0; g < 200000; ++g) {
+        while (m.wantsInput()) {
+          if (aPos < ta.size() / 2) {
+            const size_t n = std::min<size_t>(1024, ta.size() / 2 - aPos);
+            const size_t u = m.push(ta.data() + aPos * 2, n);
+            aPos += u;
+            if (u < n) break;
+            continue;
+          }
+          if (!bnd) { m.boundary(); bnd = true; }
+          if (bPos >= tb.size() / 2) break;
+          const size_t n = std::min<size_t>(1024, tb.size() / 2 - bPos);
+          const size_t u = m.push(tb.data() + bPos * 2, n);
+          bPos += u;
+          if (u < n) break;
+        }
+        const size_t got = m.pull(blk.data(), 512);
+        out.insert(out.end(), blk.begin(), blk.begin() + ptrdiff_t(got * 2));
+        if (!got && aPos >= ta.size() / 2 && bPos >= tb.size() / 2) break;
+      }
+      return m.trace();
+    };
+
+    const auto corrA = tone(440, 10, 0.85f), corrB = tone(440, 10, 0.85f);
+    const auto trEq = runCurve(TransitionCurve::EqualPower, corrA, corrB, 1.0f);
+    const auto trLin = runCurve(TransitionCurve::Linear, corrA, corrB, 0.5f);
+    const auto trAdp = runCurve(TransitionCurve::Adaptive, corrA, corrB, 1.0f);
+    require(trEq.phase == TransitionPhase::Completed && trEq.peakPostLimiter <= 0.9991f, "equal-power peak bounded");
+    require(trLin.phase == TransitionPhase::Completed && trLin.curve == int(TransitionCurve::Linear) &&
+                std::fabs(trLin.effectIntensity - 0.5f) < 0.01f,
+            "linear curve and effectIntensity recorded in trace");
+    require(trAdp.phase == TransitionPhase::Completed && trAdp.peakPostLimiter <= 0.9991f &&
+                trAdp.adaptiveMinScale < 0.95f,
+            "adaptive curve scales down correlated stereo sum smoothly");
+
+    // De-click micro-ramp após reset/descontinuidade
+    TransitionMixer dm(rate);
+    dm.setDeclickMs(10);
+    dm.triggerDeclick();
+    std::vector<float> dc(1024 * 2, 0.8f);
+    dm.push(dc.data(), 1024);
+    std::vector<float> out(512 * 2);
+    const size_t got = dm.pull(out.data(), 512);
+    require(got == 512 && std::fabs(out[0]) < 0.05f && std::fabs(out[511 * 2] - 0.8f) < 0.05f,
+            "de-click micro-ramp rises cleanly from zero without clipping");
+  }
+
+  // TH-AUDIO-010: PlaybackTimeline e SeekController (estados, backward seek, handoff crossfade, LEDs)
+  {
+    SeekController sc;
+    require(sc.state() == SeekUiState::Unavailable, "starts Unavailable");
+
+    PlaybackTimeline t1;
+    t1.sessionEpoch = 1;
+    t1.trackId = "trackA";
+    t1.sequence = 1;
+    t1.durationMs = 200000;
+    t1.audibleMs = 50000;
+    t1.sampledAtMonoMs = 1000;
+    t1.state = PlaybackStateKind::Playing;
+    require(sc.applySnapshot(t1, 1000) && sc.state() == SeekUiState::Following, "enters Following");
+    require(sc.displayedMs(1500) == 50500, "projects monotonic audibleMs while playing");
+
+    // Dragging -> relógio não disputa o thumb
+    sc.beginDrag(0.75);
+    require(sc.state() == SeekUiState::Dragging && sc.displayedMs(1600) == 150000, "Dragging holds user position");
+    t1.sequence = 2;
+    t1.audibleMs = 51000;
+    t1.sampledAtMonoMs = 1600;
+    sc.applySnapshot(t1, 1600);
+    require(sc.displayedMs(1600) == 150000, "remote poll during Dragging does not pull thumb back");
+
+    // Commit -> Pending -> ACK -> Settling -> Following
+    const auto cmd = sc.commitDrag(0.20, 1700);
+    require(cmd.emit && cmd.targetMs == 40000 && sc.state() == SeekUiState::Pending, "backward seek enters Pending");
+    require(sc.displayedMs(1800) == 40000, "Pending displays target immediately");
+    // Poll atrasado antigo não puxa de volta
+    t1.sequence = 3;
+    t1.audibleMs = 52000;
+    t1.sampledAtMonoMs = 1800;
+    sc.applySnapshot(t1, 1800);
+    require(sc.state() == SeekUiState::Pending && sc.displayedMs(1800) == 40000, "stale poll ignored in Pending");
+    // ACK com pendingSeekId
+    t1.sequence = 4;
+    t1.audibleMs = 40100;
+    t1.pendingSeekId = cmd.seekId;
+    t1.sampledAtMonoMs = 1900;
+    sc.applySnapshot(t1, 1900);
+    require(sc.state() == SeekUiState::Settling, "ACK transitions to Settling");
+    // Handoff para faixa B já ouvida aos 4000 ms (pós-crossfade): NUNCA força zero artificial!
+    PlaybackTimeline t2;
+    t2.sessionEpoch = 1;
+    t2.trackId = "trackB";
+    t2.sequence = 5;
+    t2.durationMs = 180000;
+    t2.audibleMs = 4000;
+    t2.sampledAtMonoMs = 2600;
+    t2.state = PlaybackStateKind::Playing;
+    sc.applySnapshot(t2, 2600);
+    require(sc.state() == SeekUiState::Following && sc.displayedMs(2600) == 4000,
+            "crossfade handoff adopts real audibleMs of track B without artificial reset to 0");
+
+    // Contrato dos LEDs de progresso (bulbReached)
+    require(!SeekController::bulbReached(0, 16, 0.0), "0% lights 0 bulbs");
+    require(SeekController::bulbReached(0, 16, 0.05) && !SeekController::bulbReached(15, 16, 0.5),
+            "bulbs light strictly up to fraction");
+    require(SeekController::bulbReached(15, 16, 1.0), "100% lights last bulb");
+    require(!SeekController::bulbReached(12, 16, 0.25), "backward seek turns trailing bulbs off");
+  }
 
   if (failures) {
     std::printf("%d transition check(s) failed\n", failures);

@@ -5,6 +5,7 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Sql Qml)
 qt_standard_project_setup(REQUIRES 6.8)
 get_filename_component(ROOT "../.." ABSOLUTE)
 qt_add_executable(TonalCompanionChecks CompanionTests.cpp
+    "${ROOT}/src/LyricsProviders.cpp" "${ROOT}/src/companion/GenreNormalizer.cpp" "${ROOT}/src/companion/RepertoireReport.cpp"
     "${ROOT}/src/companion/LocalStories.h" "${ROOT}/src/companion/LocalStories.cpp" "${ROOT}/src/companion/MusicCompanion.h" "${ROOT}/src/companion/MusicCompanion.cpp" "${ROOT}/src/companion/ArtistNotes.cpp"
     "${ROOT}/src/companion/PersonalDatabase.h" "${ROOT}/src/companion/PersonalDatabase.cpp" "${ROOT}/src/companion/PersonalInsights.cpp" "${ROOT}/src/insights/TinyMusicModel.cpp")
 target_include_directories(TonalCompanionChecks PRIVATE "${ROOT}/src")
@@ -30,6 +31,7 @@ add_test(NAME personal_library COMMAND TonalCompanionChecks)
 add_executable(TonalTextPlaylistChecks ../playlist/ImportChecks.cpp
     "${ROOT}/src/playlist/TextPlaylistCore.cpp" "${ROOT}/src/playlist/TextPlaylistImport.cpp"
     "${ROOT}/src/playlist/TextPlaylistImport.hpp"
+    "${ROOT}/src/LyricsProviders.cpp" "${ROOT}/src/companion/GenreNormalizer.cpp" "${ROOT}/src/companion/RepertoireReport.cpp"
     "${ROOT}/src/companion/MusicCompanion.cpp" "${ROOT}/src/companion/ArtistNotes.cpp" "${ROOT}/src/companion/LocalStories.h" "${ROOT}/src/companion/LocalStories.cpp" "${ROOT}/src/companion/MusicCompanion.h"
     "${ROOT}/src/companion/PersonalDatabase.cpp" "${ROOT}/src/companion/PersonalInsights.cpp"
     "${ROOT}/src/insights/TinyMusicModel.cpp")
@@ -74,6 +76,7 @@ qt_add_resources(TonalThemeCatalogChecks "themes" PREFIX "/themes" BASE "${ROOT}
 add_test(NAME theme_catalog COMMAND TonalThemeCatalogChecks)
 
 qt_add_executable(TonalHistoryChecks HistoryChecks.cpp
+ "${ROOT}/src/LyricsProviders.cpp" "${ROOT}/src/companion/GenreNormalizer.cpp" "${ROOT}/src/companion/RepertoireReport.cpp"
  "${ROOT}/src/companion/MusicCompanion.h" "${ROOT}/src/companion/MusicCompanion.cpp"
  "${ROOT}/src/companion/LocalStories.h" "${ROOT}/src/companion/LocalStories.cpp"
  "${ROOT}/src/companion/PersonalDatabase.cpp" "${ROOT}/src/companion/PersonalInsights.cpp"
@@ -86,6 +89,7 @@ endif()
 qt_add_resources(TonalHistoryChecks "history_rules" PREFIX "/companion" BASE "${ROOT}" FILES "${ROOT}/resources/music-rules.json")
 add_test(NAME history_stories COMMAND TonalHistoryChecks)
 add_executable(TonalLibraryV4Checks LibraryV4Checks.cpp
+    "${ROOT}/src/LyricsProviders.cpp" "${ROOT}/src/companion/GenreNormalizer.cpp" "${ROOT}/src/companion/RepertoireReport.cpp"
     "${ROOT}/src/companion/MusicCompanion.cpp" "${ROOT}/src/companion/MusicCompanion.h"
     "${ROOT}/src/companion/ArtistNotes.cpp" "${ROOT}/src/companion/LocalStories.cpp"
     "${ROOT}/src/companion/LocalStories.h" "${ROOT}/src/companion/PersonalDatabase.cpp"
@@ -96,3 +100,41 @@ if(MSVC)
     target_compile_options(TonalLibraryV4Checks PRIVATE /utf-8)
 endif()
 add_test(NAME library_v4 COMMAND TonalLibraryV4Checks)
+
+add_executable(TonalLivingDataChecks LivingDataChecks.cpp
+    "${ROOT}/src/companion/GenreNormalizer.cpp" "${ROOT}/src/companion/RepertoireReport.cpp")
+target_include_directories(TonalLivingDataChecks PRIVATE "${ROOT}/src")
+if(MSVC)
+    target_compile_options(TonalLivingDataChecks PRIVATE /utf-8 /W4)
+endif()
+add_test(NAME living_data COMMAND TonalLivingDataChecks)
+
+add_executable(TonalLivingSceneChecks ../visual/LivingSceneChecks.cpp
+    "${ROOT}/src/visual/LivingSceneEngine.cpp")
+target_include_directories(TonalLivingSceneChecks PRIVATE "${ROOT}/src")
+if(MSVC)
+    target_compile_options(TonalLivingSceneChecks PRIVATE /utf-8 /W4)
+endif()
+add_test(NAME living_scene COMMAND TonalLivingSceneChecks)
+
+add_executable(TonalTransitionChecks ../playback/TransitionChecks.cpp
+    "${ROOT}/src/playback/TransitionMixer.cpp")
+target_include_directories(TonalTransitionChecks PRIVATE "${ROOT}/src")
+if(MSVC)
+    target_compile_options(TonalTransitionChecks PRIVATE /utf-8 /W4)
+endif()
+add_test(NAME transition_mixer COMMAND TonalTransitionChecks)
+
+qt_add_executable(TonalLyricsProvidersChecks ../lyrics/LyricsProvidersChecks.cpp
+    "${ROOT}/src/LyricsProviders.cpp" "${ROOT}/src/companion/GenreNormalizer.cpp" "${ROOT}/src/companion/RepertoireReport.cpp"
+    "${ROOT}/src/companion/MusicCompanion.h" "${ROOT}/src/companion/MusicCompanion.cpp"
+    "${ROOT}/src/companion/ArtistNotes.cpp" "${ROOT}/src/companion/LocalStories.h" "${ROOT}/src/companion/LocalStories.cpp"
+    "${ROOT}/src/companion/PersonalDatabase.cpp" "${ROOT}/src/companion/PersonalInsights.cpp"
+    "${ROOT}/src/insights/TinyMusicModel.cpp")
+target_include_directories(TonalLyricsProvidersChecks PRIVATE "${ROOT}/src")
+target_link_libraries(TonalLyricsProvidersChecks PRIVATE Qt6::Core Qt6::Network Qt6::Sql)
+if(MSVC)
+    target_compile_options(TonalLyricsProvidersChecks PRIVATE /utf-8)
+endif()
+qt_add_resources(TonalLyricsProvidersChecks "lyrics_rules" PREFIX "/companion" BASE "${ROOT}" FILES "${ROOT}/resources/music-rules.json")
+add_test(NAME lyrics_providers COMMAND TonalLyricsProvidersChecks)

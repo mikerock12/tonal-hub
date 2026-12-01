@@ -90,6 +90,10 @@ jobs:
           out/ci-playlist/mix-checks
           g++ -std=c++20 -O2 -Wall -Wextra -Isrc tests/playback/TransitionChecks.cpp src/playback/TransitionMixer.cpp -o out/ci-playlist/transition-checks
           out/ci-playlist/transition-checks
+          g++ -std=c++20 -O2 -Wall -Wextra -Isrc tests/companion/LivingDataChecks.cpp src/companion/GenreNormalizer.cpp src/companion/RepertoireReport.cpp -o out/ci-playlist/living-data-checks
+          out/ci-playlist/living-data-checks
+          g++ -std=c++20 -O2 -Wall -Wextra -Isrc tests/visual/LivingSceneChecks.cpp src/visual/LivingSceneEngine.cpp -o out/ci-playlist/living-scene-checks
+          out/ci-playlist/living-scene-checks
       - name: Reject unsolicited playback and late recovery
         run: |
           mkdir -p out/ci-playback
@@ -108,5 +112,9 @@ jobs:
         run: |
           javac -d out/ci-playback android/app/src/main/java/app/tonal/android/LyricRail.java tests/android/LyricColorChecks.java
           java -cp out/ci-playback app.tonal.android.LyricColorChecks
+      - name: Test Living Sound 3D genre normalization and playback timeline
+        run: |
+          javac -d out/ci-playback android/app/src/main/java/app/tonal/android/LivingNative.java android/app/src/main/java/app/tonal/android/GenreFilter.java android/app/src/main/java/app/tonal/android/PlaybackTimeline.java tests/android/LivingCoreJavaChecks.java
+          java -cp out/ci-playback app.tonal.android.LivingCoreJavaChecks
       - name: Compile Android variants
         run: gradle -p android compileReleaseJavaWithJavac compileBenchmarkJavaWithJavac compileComparisonJavaWithJavac :automation:compileDebugJavaWithJavac --console=plain

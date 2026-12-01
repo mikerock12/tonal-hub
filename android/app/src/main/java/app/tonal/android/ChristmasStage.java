@@ -23,12 +23,14 @@ import java.util.function.BooleanSupplier;
  * decodes in the platform's animation thread, one frame ahead, with flat memory use.
  */
 final class ChristmasStage extends FrameLayout implements Runnable {
-    static final float SANTA_SHARE=.46f;
+    static final float SANTA_SHARE=.28f;
     final ImageView cover;
     private final BooleanSupplier playing;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+    private final Paint shadowPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Matrix matrix=new Matrix();final RectF art=new RectF();private final Rect area=new Rect(),target=new Rect();
     private ChristmasAssets assets;AnimatedImageDrawable santa;boolean running;float phase;
+    LivingSceneView living;
 
     ChristmasStage(Context context,ImageView cover,BooleanSupplier playing,int overhang){
         super(context);this.cover=cover;this.playing=playing;setWillNotDraw(false);setClipChildren(false);setClipToPadding(false);
@@ -47,7 +49,7 @@ final class ChristmasStage extends FrameLayout implements Runnable {
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();post(this);}
     @Override protected void onDetachedFromWindow(){removeCallbacks(this);ChristmasLights.leave(tick);if(santa!=null){santa.stop();santa.setCallback(null);santa=null;}running=false;super.onDetachedFromWindow();}
 
-    private boolean shouldRun(){return playing.getAsBoolean()&&SeasonalDrawables.visible(this,area)&&ChristmasLights.allowed(getContext());}
+    private boolean shouldRun(){return !LivingConfig.current.decorativePaused&&!LivingConfig.current.reduceMotion&&playing.getAsBoolean()&&SeasonalDrawables.visible(this,area)&&ChristmasLights.allowed(getContext());}
     @Override public void run(){
         boolean next=shouldRun();
         if(next!=running){running=next;if(santa!=null){if(next)santa.start();else santa.stop();}}
@@ -71,10 +73,14 @@ final class ChristmasStage extends FrameLayout implements Runnable {
     }
     private void bulbs(Canvas canvas,boolean front){
         ChristmasAssets.Bulb[] rows=assets.bulbs;float side=art.width()*assets.length*assets.span;
+        float intensity=LivingConfig.current.lightIntensity;
         for(int i=0;i<rows.length;i++){
             ChristmasAssets.Bulb b=rows[i];if(b.front!=front)continue;
             Bitmap sprite=assets.on[b.color];float scale=side/sprite.getWidth();
-            paint.setAlpha((int)(255*ChristmasLights.level(i,phase)));
+            float ambient=ChristmasLights.level(i,phase);
+            float level=living!=null&&LivingConfig.current.musicReactiveLights
+                ?Math.max(0.14f,Math.min(1f,ambient*0.45f+living.lightGroup(b.color&3)*0.75f)):ambient;
+            paint.setAlpha((int)(255*Math.max(0.1f,Math.min(1f,level*intensity))));
             matrix.setTranslate(-sprite.getWidth()/2f,-sprite.getHeight()/2f);matrix.postScale(scale,scale);matrix.postRotate(b.angle);matrix.postTranslate(art.left+b.x*art.width(),art.top+b.y*art.height());
             canvas.drawBitmap(sprite,matrix,paint);
         }
@@ -84,9 +90,21 @@ final class ChristmasStage extends FrameLayout implements Runnable {
         if(ready){layer(canvas,assets.back);bulbs(canvas,false);}
         super.dispatchDraw(canvas);
         if(ready){layer(canvas,assets.front);bulbs(canvas,true);}
-        if(santa!=null&&art.width()>0){
-            int side=Math.round(art.width()*SANTA_SHARE),right=Math.round(art.right+art.width()*.008f),bottom=Math.round(art.bottom+art.width()*.006f);
-            target.set(right-side,bottom-side,right,bottom);if(!santa.getBounds().equals(target))santa.setBounds(target);santa.draw(canvas);
+        if(santa!=null&&LivingConfig.current.santaEnabled&&art.width()>0){
+            float share=Math.max(0.20f,Math.min(0.46f,LivingConfig.current.santaScale));
+            int side=Math.round(art.width()*share),right=Math.round(art.right+art.width()*.008f),bottom=Math.round(art.bottom+art.width()*.006f);
+            float dx=living!=null?living.santaOffsetX()*side:0f,dy=living!=null?living.santaOffsetY()*side:0f;
+            float tilt=living!=null?living.santaTiltDeg():0f,bounce=living!=null?living.santaBounce():1f;
+            // Sombra de contato discreta sob o Noel para integração 3D na moldura.
+            shadowPaint.setStyle(Paint.Style.FILL);shadowPaint.setColor(0x52050d16);
+            canvas.drawOval(right-side*.82f+dx,bottom-side*.12f,right-side*.12f+dx,bottom+side*.03f,shadowPaint);
+            canvas.save();
+            float cx=right-side*0.5f+dx,cy=bottom-side*0.5f+dy;
+            canvas.translate(cx,cy);canvas.rotate(tilt);canvas.scale(bounce,bounce);canvas.translate(-cx,-cy);
+            target.set(Math.round(right-side+dx),Math.round(bottom-side+dy),Math.round(right+dx),Math.round(bottom+dy));
+            if(!santa.getBounds().equals(target))santa.setBounds(target);
+            santa.draw(canvas);
+            canvas.restore();
         }
     }
 

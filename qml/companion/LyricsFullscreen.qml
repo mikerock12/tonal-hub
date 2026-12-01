@@ -28,8 +28,9 @@ Window {
     Connections{target:screen.controller;function onLyricsChanged(){screen.sync()}}
     onClosing:visible=false
     Image {anchors.fill:parent;source:screen.controller.background==="Foto"?screen.controller.photo:screen.controller.background==="Capa"?(screen.controller.current.image || ""):"";asynchronous:true;sourceSize.width:1600;sourceSize.height:1200;fillMode:Image.PreserveAspectCrop}
-    LyricBackdrop {id:backdrop;anchors.fill:parent;mode:screen.controller.background;playing:screen.playing;active:screen.visible&&screen.active;metrics:screen.metrics}
-    Rectangle {anchors.fill:parent;color:"#77202732"}
+    LivingSceneOverlay {id:livingBackdrop;anchors.fill:parent;themeId:(typeof App!=="undefined"&&App.themeId)?App.themeId:"tonal";lyricMode:screen.controller.background;playing:screen.playing;active:screen.visible&&screen.active;showBackdrop:screen.controller.background!=="Capa"&&screen.controller.background!=="Foto"}
+    LyricBackdrop {id:backdrop;anchors.fill:parent;mode:screen.controller.background;playing:screen.playing;active:screen.visible&&screen.active;metrics:screen.metrics;opacity:screen.controller.background==="Natal"||screen.controller.background==="Neve"?0.25:0.75}
+    Rectangle {anchors.fill:parent;color:"#4d071320"}
     MouseArea {anchors.fill:parent;onClicked:screen.reveal()}
     ListView {
         id:lines;anchors.fill:parent;anchors.margins:48;model:screen.verses;clip:true;spacing:28;reuseItems:true;ScrollBar.vertical:ScrollBar{}

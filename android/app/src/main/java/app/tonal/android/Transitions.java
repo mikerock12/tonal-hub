@@ -18,6 +18,8 @@ final class Transitions {
     static volatile boolean enabled;
     static volatile boolean trimSilence;
     static volatile String effect="random";
+    static volatile String curve="equal-power";
+    static volatile float intensity=1.0f;
     static volatile int seconds=6;      // fim da música atual com o efeito
     static volatile int introSeconds=6; // começo da próxima na mescla
     static volatile String status="";
@@ -34,13 +36,16 @@ final class Transitions {
         trimSilence=prefs.getBoolean("trimSilence",false);
         String chosen=prefs.getString("transitionEffect","random");
         effect=chosen.equals("random")||TransitionNative.index(chosen)>=0?chosen:"random";
+        String c=prefs.getString("transitionCurve","equal-power");
+        curve=TransitionNative.CURVE_IDS[TransitionNative.curveIndex(c)];
+        intensity=Math.max(0f,Math.min(1f,prefs.getFloat("transitionIntensity",1.0f)));
         seconds=Math.max(3,Math.min(10,prefs.getInt("transitionSeconds",6)));
         introSeconds=Math.max(3,Math.min(10,prefs.getInt("transitionIntroSeconds",6)));
     }
     static void save(SharedPreferences prefs,boolean on,String chosen,int duration){save(prefs,on,chosen,duration,introSeconds);}
     static void save(SharedPreferences prefs,boolean on,String chosen,int duration,int intro){
         enabled=on;effect=chosen;seconds=Math.max(3,Math.min(10,duration));introSeconds=Math.max(3,Math.min(10,intro));
-        prefs.edit().putBoolean("transitionsEnabled",on).putString("transitionEffect",chosen).putInt("transitionSeconds",seconds).putInt("transitionIntroSeconds",introSeconds).putBoolean("trimSilence",trimSilence).apply();
+        prefs.edit().putBoolean("transitionsEnabled",on).putString("transitionEffect",chosen).putString("transitionCurve",curve).putFloat("transitionIntensity",intensity).putInt("transitionSeconds",seconds).putInt("transitionIntroSeconds",introSeconds).putBoolean("trimSilence",trimSilence).apply();
         if(!on&&!trimSilence)cancel();
         status="";
     }
@@ -158,7 +163,21 @@ final class Transitions {
             public void onProgressChanged(android.widget.SeekBar b,int value,boolean user){intro[0]=3+value;introLabel.setText("Começo da próxima na mescla: "+intro[0]+" s");if(user)save(prefs,on[0],chosen[0],length[0],intro[0]);}
             public void onStartTrackingTouch(android.widget.SeekBar b){}public void onStopTrackingTouch(android.widget.SeekBar b){}});
         body.addView(introBar);
-        Runnable enable=()->{group.setEnabled(on[0]);for(int i=0;i<group.getChildCount();i++)group.getChildAt(i).setEnabled(on[0]);time.setEnabled(on[0]);introBar.setEnabled(on[0]);};enable.run();
+        body.addView(ui.title("Curva do crossfade",17));
+        android.widget.RadioGroup curveGroup=new android.widget.RadioGroup(a);
+        for(int i=0;i<TransitionNative.CURVE_IDS.length;i++){
+            android.widget.RadioButton cb=new android.widget.RadioButton(a);cb.setId(2000+i);cb.setText(TransitionNative.CURVE_NAMES[i]);cb.setTextColor(Ui.TEXT);cb.setTag("transition-curve-"+TransitionNative.CURVE_IDS[i]);
+            curveGroup.addView(cb);if(TransitionNative.CURVE_IDS[i].equals(curve))curveGroup.check(cb.getId());
+        }
+        curveGroup.setOnCheckedChangeListener((g,checked)->{int i=checked-2000;if(i>=0&&i<TransitionNative.CURVE_IDS.length){curve=TransitionNative.CURVE_IDS[i];save(prefs,on[0],chosen[0],length[0],intro[0]);}});
+        body.addView(curveGroup);
+        android.widget.TextView intLabel=ui.title("Intensidade do efeito: "+Math.round(intensity*100)+"%",17);body.addView(intLabel);
+        android.widget.SeekBar intBar=new android.widget.SeekBar(a);ui.seek(intBar);intBar.setMax(100);intBar.setProgress(Math.round(intensity*100));
+        intBar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(android.widget.SeekBar b,int value,boolean user){intensity=value/100f;intLabel.setText("Intensidade do efeito: "+value+"%");if(user)save(prefs,on[0],chosen[0],length[0],intro[0]);}
+            public void onStartTrackingTouch(android.widget.SeekBar b){}public void onStopTrackingTouch(android.widget.SeekBar b){}});
+        body.addView(intBar);
+        Runnable enable=()->{group.setEnabled(on[0]);for(int i=0;i<group.getChildCount();i++)group.getChildAt(i).setEnabled(on[0]);for(int i=0;i<curveGroup.getChildCount();i++)curveGroup.getChildAt(i).setEnabled(on[0]);time.setEnabled(on[0]);introBar.setEnabled(on[0]);intBar.setEnabled(on[0]);};enable.run();
         toggle.setOnCheckedChangeListener((v,checked)->{on[0]=checked;save(prefs,on[0],chosen[0],length[0],intro[0]);enable.run();});
         body.addView(ui.text("A próxima música começa a tocar por baixo da atual pelo tempo escolhido e as duas terminam a mescla juntas, no último instante da atual. O efeito ocupa o fim da música atual. Pular, escolher outra música ou buscar um trecho troca na hora, sem efeito. Não vale para a repetição de uma música só nem para arquivos locais.",12,Ui.MUTED));
         if(!status.isEmpty())body.addView(ui.text(status,13,Ui.ACCENT_SOFT));

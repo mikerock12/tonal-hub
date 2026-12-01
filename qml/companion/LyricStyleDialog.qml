@@ -105,6 +105,22 @@ Dialog {
                     ColorRail{targetKey:section.prefix+"OutlineColor";label:"Contorno / brilho / sombra"}
                 }
             }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Button {
+                    text: "Restaurar preset Natal legível"
+                    onClicked: if (typeof dialog.controller.resetChristmasLyricPreset === "function") dialog.controller.resetChristmasLyricPreset()
+                }
+                Button {
+                    text: "Living 3D & Fontes de letras"
+                    onClicked: livingDlg.open()
+                }
+            }
         }
+    }
+    LivingGraphicsDialog {
+        id: livingDlg
+        companionController: dialog.controller
     }
 }

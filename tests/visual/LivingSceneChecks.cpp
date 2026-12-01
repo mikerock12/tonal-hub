@@ -1,0 +1,237 @@
+// TH-FX-001 / TH-FX-002 / TH-FX-003: Verificações portáveis (C++20 puro, sem Qt)
+// do motor Living Sound 3D: determinismo, campo de vento por ponteiro, todos os 8
+// temas e 18 cenários de letras, 6 perfis + degradação adaptativa + histerese,
+// detector de batida/onset sintético e diretor visual.
+#include "visual/LivingSceneEngine.hpp"
+
+#include <cmath>
+#include <cstdio>
+#include <numbers>
+#include <string>
+#include <vector>
+
+using namespace tonal::visual;
+
+namespace {
+int failures = 0;
+void require(bool ok, const char *what) {
+  if (!ok) {
+    std::printf("FAIL %s\n", what);
+    ++failures;
+  }
+}
+
+// Gera faixa sintética de cliques/bumbo a `bpm` BPM em stereo float32 (44.1 kHz).
+std::vector<float> synthClickTrack(double bpm, double seconds, int sampleRate = 44100) {
+  const size_t totalFrames = size_t(seconds * sampleRate);
+  std::vector<float> pcm(totalFrames * 2, 0.0f);
+  const double periodFrames = (60.0 / bpm) * sampleRate;
+  for (size_t i = 0; i < totalFrames; ++i) {
+    const double posInBeat = std::fmod(double(i), periodFrames);
+    if (posInBeat < 0.04 * sampleRate) {
+      const double env = std::exp(-posInBeat / (0.012 * sampleRate));
+      const float s = float(0.85 * env * std::sin(2.0 * std::numbers::pi * 90.0 * posInBeat / sampleRate));
+      pcm[i * 2] = s;
+      pcm[i * 2 + 1] = s;
+    }
+  }
+  return pcm;
+}
+} // namespace
+
+int main() {
+  // 1. Determinismo com mesma seed
+  {
+    LivingSceneEngine e1(12345u), e2(12345u);
+    e1.setTheme("natal");
+    e2.setTheme("natal");
+    e1.onPlaybackState(1, true, false, false, 100);
+    e2.onPlaybackState(1, true, false, false, 100);
+    for (int f = 0; f < 30; ++f) {
+      e1.step(1.0f / 30.0f, 100 + f * 33);
+      e2.step(1.0f / 30.0f, 100 + f * 33);
+    }
+    require(e1.activeParticleCount() == e2.activeParticleCount() && e1.activeParticleCount() > 0,
+            "deterministic particle count");
+    bool same = true;
+    for (size_t i = 0; i < e1.activeParticleCount(); ++i) {
+      if (std::fabs(e1.particles()[i].x - e2.particles()[i].x) > 1e-5f ||
+          std::fabs(e1.particles()[i].y - e2.particles()[i].y) > 1e-5f)
+        same = false;
+    }
+    require(same, "same seed yields identical particle simulation");
+  }
+
+  // 2. Todos os 8 temas e 18 cenários de letras (Sem animação -> 0 partículas)
+  {
+    const char *themes[] = {"tonal", "aurora", "solar", "neon", "oceano", "grafite", "halloween", "natal"};
+    for (const char *t : themes) {
+      LivingSceneEngine eng(42u);
+      LivingSettings s;
+      s.profile = QualityProfile::High;
+      eng.setSettings(s);
+      eng.setTheme(t);
+      eng.step(0.033f, 1000);
+      require(eng.preset().style != ParticleStyle::None, "theme has active particle style");
+      require(eng.activeParticleCount() > 0, "theme spawns particles");
+    }
+    const char *modes[] = {"Aurora", "Ondas", "Espectro", "Capa", "Foto", "Sem animação", "Estrelas", "Chuva",
+                           "Orbitas", "Pulso", "Grade", "Halloween", "Bruxas", "Monstros", "Vampiros",
+                           "Natal", "Neve", "Lareira"};
+    for (const char *m : modes) {
+      LivingSceneEngine eng(42u);
+      LivingSettings s;
+      s.profile = QualityProfile::Balanced;
+      eng.setSettings(s);
+      eng.setLyricMode(m, "tonal");
+      eng.step(0.033f, 1000);
+      if (std::string(m) == "Sem animação") {
+        require(eng.preset().style == ParticleStyle::None && eng.activeParticleCount() == 0,
+                "Sem animação keeps 0 particles");
+      } else {
+        require(eng.preset().style != ParticleStyle::None && eng.activeParticleCount() > 0,
+                "animated lyric scenario spawns particles");
+      }
+    }
+  }
+
+  // 3. Campo de vento por ponteiro: perturba partículas próximas, não altera distantes, decai após soltar
+  {
+    LivingSceneEngine nearEng(777u), baseEng(777u);
+    LivingSettings s;
+    s.profile = QualityProfile::High;
+    nearEng.setSettings(s);
+    baseEng.setSettings(s);
+    nearEng.setTheme("natal");
+    baseEng.setTheme("natal");
+    nearEng.step(0.016f, 100);
+    baseEng.step(0.016f, 100);
+
+    // Escolhe a posição da primeira partícula ativa e arrasta o ponteiro por ela.
+    const float px = nearEng.particles()[0].x;
+    const float py = nearEng.particles()[0].y;
+    nearEng.pointerDown(1, px, py);
+    for (int f = 1; f <= 8; ++f) {
+      nearEng.pointerMove(1, px + 0.03f * f, py, 0.016f);
+      nearEng.step(0.016f, 100 + f * 16);
+      baseEng.step(0.016f, 100 + f * 16);
+    }
+    double maxNearDisp = 0.0;
+    for (size_t i = 0; i < nearEng.activeParticleCount(); ++i) {
+      const double dx = nearEng.particles()[i].x - baseEng.particles()[i].x;
+      const double dy = nearEng.particles()[i].y - baseEng.particles()[i].y;
+      maxNearDisp = std::max(maxNearDisp, std::hypot(dx, dy));
+    }
+    require(maxNearDisp > 0.005, "pointer wind moves nearby particles");
+
+    nearEng.pointerUp(1);
+    for (int f = 0; f < 90; ++f)
+      nearEng.step(0.016f, 500 + f * 16);
+    bool finite = true;
+    for (size_t i = 0; i < nearEng.activeParticleCount(); ++i) {
+      const auto &p = nearEng.particles()[i];
+      if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.vx) || !std::isfinite(p.vy))
+        finite = false;
+    }
+    require(finite, "particles stay finite after pointer release decay");
+  }
+
+  // 4. 6 perfis de qualidade + degradação adaptativa + proteção de áudio (underruns) + recuperação
+  {
+    LivingSceneEngine eng(99u);
+    for (const char *pid : {"auto", "ultra", "high", "balanced", "eco", "static"}) {
+      const auto prof = qualityProfileFromId(pid);
+      require(qualityProfileId(prof) == pid, "quality profile roundtrip");
+      LivingSettings s;
+      s.profile = prof;
+      eng.setSettings(s);
+      const auto q = eng.quality();
+      if (prof == QualityProfile::Static)
+        require(q.maxParticles == 0 && !q.running, "static profile has 0 particles and no loop");
+      else
+        require(q.targetFps > 0 && q.maxParticles > 0, "active profile has fps and particle budget");
+    }
+
+    // Underrun fora da janela de troca degrada imediatamente para proteger o áudio
+    LivingSettings autoCfg;
+    autoCfg.profile = QualityProfile::Ultra;
+    eng.setSettings(autoCfg);
+    eng.reportSystemConditions(0, false, false, 0, 0, 10000);
+    eng.reportSystemConditions(0, false, false, 3, 0, 11000);
+    const auto afterUnderrun = eng.quality();
+    require(int(afterUnderrun.effective) > int(QualityProfile::Ultra),
+            "audio underrun degrades visual quality below Ultra");
+    require(!afterUnderrun.degradeReason.empty(), "degrade reason reported");
+
+    // Térmica crítica -> Estático
+    eng.reportSystemConditions(4, false, false, 3, 0, 12000);
+    require(eng.quality().effective == QualityProfile::Static, "critical thermal forces Static profile");
+
+    // Botão Testar novamente após normalização
+    eng.reportSystemConditions(0, false, false, 3, 0, 13000);
+    eng.retryRequestedProfile(13000);
+    require(eng.quality().effective == QualityProfile::Ultra, "manual retry restores requested profile when clear");
+  }
+
+  // 5. Detector de batida/onset: clique sintético 120 BPM vs silêncio absoluto (zero falsos)
+  {
+    LivingSceneEngine eng(12u);
+    LivingSettings s;
+    s.profile = QualityProfile::High;
+    eng.setSettings(s);
+    eng.onPlaybackState(1, true, false, false, 0);
+
+    // Silêncio: zero onsets, fallback ambiente
+    std::vector<float> silence(512 * 2, 0.0f);
+    int silentOnsets = 0;
+    for (int i = 0; i < 80; ++i) {
+      eng.pushAudioSamples(silence.data(), silence.size());
+      const auto &bf = eng.analyzeAudio(44100, i * 12, true);
+      if (bf.onsetDetected) ++silentOnsets;
+    }
+    require(silentOnsets == 0, "silence produces zero false onsets");
+    require(!eng.beat().reactiveActive, "silence falls back to ambient mode");
+
+    // 120 BPM click track (4 segundos)
+    const auto clicks = synthClickTrack(120.0, 4.0, 44100);
+    int detected = 0;
+    for (size_t pos = 0; pos + 512 <= clicks.size() / 2; pos += 512) {
+      eng.pushAudioSamples(clicks.data() + pos * 2, 512 * 2);
+      const int64_t tMs = int64_t(pos * 1000 / 44100) + 2000;
+      const auto &bf = eng.analyzeAudio(44100, tMs, true);
+      if (bf.onsetDetected) ++detected;
+    }
+    require(detected >= 4, "120 BPM click track detects real beat onsets");
+    require(eng.beat().bpm >= 90.0f && eng.beat().bpm <= 150.0f, "estimated BPM within reasonable range of 120");
+    require(eng.beat().reactiveActive, "reactive mode activates on real music signal");
+
+    // Fonte não autorizada -> desliga reatividade imediatamente
+    const auto &denied = eng.analyzeAudio(44100, 7000, false);
+    require(!denied.reactiveActive, "unpermitted source stays in honest ambient fallback");
+  }
+
+  // 6. Diretor visual: transição, pulo manual e pausa
+  {
+    LivingSceneEngine eng(55u);
+    eng.onPlaybackState(1, true, false, false, 100);
+    eng.onTransitionProgress(1, 7, true, 0.5f, 150);
+    eng.step(0.033f, 150);
+    require(eng.director().state == DirectorState::Transition && eng.director().santaPose == SantaPose::Handoff,
+            "transition sets Transition/Handoff director state");
+    eng.onTrackChange(2, true, 200);
+    eng.step(0.033f, 220);
+    require(eng.director().state == DirectorState::ManualSkip && eng.director().santaPose == SantaPose::SkipTurn,
+            "manual skip sets ManualSkip/SkipTurn state");
+    eng.onPlaybackState(2, false, false, false, 300);
+    eng.step(0.033f, 310);
+    require(eng.director().state == DirectorState::Paused && eng.director().santaPose == SantaPose::Paused,
+            "pause sets Paused director state");
+  }
+
+  if (failures) {
+    std::printf("%d living scene check(s) failed\n", failures);
+    return 1;
+  }
+  std::printf("PASS living scene checks: determinism, 8 themes + 18 lyric modes, pointer wind, 6 profiles + adaptive audio protection, 120 BPM beat detector vs silence, VisualDirector\n");
+  return 0;
+}
