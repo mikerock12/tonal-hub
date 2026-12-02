@@ -12,7 +12,9 @@ final class SeasonalDrawables {
     private static final int[] LIGHTS={0xffff4653,0xffffd45e,0xff4fd67c,0xff62bfff};
     private SeasonalDrawables(){}
 
-    static boolean visible(View host,Rect area){return host.isAttachedToWindow()&&host.isShown()&&host.hasWindowFocus()&&ValueAnimator.areAnimatorsEnabled()&&host.getGlobalVisibleRect(area);}
+    /** On screen and allowed to move by the system; the theme decorations also follow Configurações gráficas. */
+    static boolean onScreen(View host,Rect area){return host.isAttachedToWindow()&&host.isShown()&&host.hasWindowFocus()&&ValueAnimator.areAnimatorsEnabled()&&host.getGlobalVisibleRect(area);}
+    static boolean visible(View host,Rect area){return LivingConfig.current.decorationsAnimated()&&onScreen(host,area);}
 
     static final class TransportGlyph extends Drawable {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);private final Path path=new Path();private ValueAnimator animator;

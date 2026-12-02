@@ -280,6 +280,8 @@ Item {
         AccountItem { text: qsTr("Áudio e efeitos…"); onTriggered: root.audioSettingsRequested() }
         AccountItem { text: qsTr("Biblioteca pessoal, estatísticas e letras…"); onTriggered: root.musicRequested() }
         AccountItem { text: qsTr("Temas: %1…").arg(Theme.palette.name); onTriggered: themeDialog.open() }
+        AccountItem { objectName: "graphicsMenuItem"; text: qsTr("Configurações gráficas…"); onTriggered: graphicsDialog.open() }
+        AccountItem { objectName: "lyricSourcesMenuItem"; text: qsTr("Escolher fontes das letras das músicas…"); onTriggered: lyricSourcesDialog.open() }
         AccountItem { text: qsTr("Sobre…"); onTriggered: root.aboutRequested() }
         AccountItem {
             text: qsTr("Qualidade: 320 kbps (muito alta)")
@@ -327,6 +329,8 @@ Item {
     }
 
     ThemeDialog { id: themeDialog }
+    Personal.GraphicsSettingsDialog { id: graphicsDialog; objectName: "graphicsDialog"; parent: Overlay.overlay }
+    Personal.LyricSourcesDialog { id: lyricSourcesDialog; objectName: "lyricSourcesDialog"; parent: Overlay.overlay; companionController: App.music }
 
     ModalDialog {
         id: languageDialog

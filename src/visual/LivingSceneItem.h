@@ -20,6 +20,9 @@ class LivingSceneItem : public QQuickPaintedItem {
   Q_PROPERTY(bool playing READ playing WRITE setPlaying NOTIFY activeChanged)
   Q_PROPERTY(int sampleRate READ sampleRate WRITE setSampleRate NOTIFY activeChanged)
   Q_PROPERTY(bool sourcePermitted READ sourcePermitted WRITE setSourcePermitted NOTIFY activeChanged)
+  // Planos desenhados: 1=fundo, 2=meio, 4=frente. Atrás da capa usa 3; à frente, 4.
+  Q_PROPERTY(int planeMask READ planeMask WRITE setPlaneMask NOTIFY modeChanged)
+  Q_PROPERTY(bool running READ running NOTIFY runningChanged)
 
 public:
   explicit LivingSceneItem(QQuickItem *parent = nullptr);
@@ -38,6 +41,9 @@ public:
   void setSampleRate(int r) { m_sampleRate = r; }
   bool sourcePermitted() const { return m_sourcePermitted; }
   void setSourcePermitted(bool p) { m_sourcePermitted = p; }
+  int planeMask() const { return m_planeMask; }
+  void setPlaneMask(int mask);
+  bool running() const { return m_timer.isActive(); }
 
   // Passivo: o container/Overlay chama sem bloquear eventos dos controles.
   Q_INVOKABLE void injectPointerDown(int id, qreal x, qreal y);
@@ -51,12 +57,14 @@ signals:
   void controllerChanged();
   void modeChanged();
   void activeChanged();
+  void runningChanged();
 
 private:
   void syncPreset();
   void updateClock();
   void onTick();
   void loadSprites();
+  void buildGlow();
 
   QObject *m_controller = nullptr;
   tonal::visual::LivingSceneEngine m_localEngine;
@@ -71,5 +79,8 @@ private:
   qint64 m_lastTickMs = 0;
   qint64 m_lastPtrMs = 0;
   bool m_spritesLoaded = false;
+  int m_planeMask = 7;
+  uint32_t m_glowPaletteKey = 0;
   QImage m_snowFar, m_snowMid, m_snowNear, m_bokeh, m_spark, m_bubble;
+  QImage m_glow[4];
 };

@@ -5,8 +5,10 @@ Canvas {
     id: effects
     property string themeId
     property bool animationAllowed: true
+    // Configurações gráficas: "Decorações do tema" e "Parar animações" valem para todas as telas.
+    readonly property bool decorationsAllowed: typeof livingScene === "undefined" || !livingScene || livingScene.decorationsAnimated !== false
     property real phase: 0
-    readonly property bool animationRunning: visible && enabled && animationAllowed && width >= 120 && height >= 120 && themeId === "halloween" && (!Window.window || Window.window.active)
+    readonly property bool animationRunning: visible && enabled && animationAllowed && decorationsAllowed && width >= 120 && height >= 120 && themeId === "halloween" && (!Window.window || Window.window.active)
     onPhaseChanged: requestPaint()
     onThemeIdChanged: requestPaint()
     onWidthChanged: requestPaint()
