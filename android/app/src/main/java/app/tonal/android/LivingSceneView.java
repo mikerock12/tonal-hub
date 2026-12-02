@@ -39,6 +39,18 @@ final class LivingSceneView extends View {
     private Bitmap backdrop;
     private Bitmap snowFar, snowMid, snowNear, bokeh, spark, bubble;
     private boolean spritesRequested;
+    // Camada da frente (sobre a capa): desenha só o plano 2 da cena de origem, sem
+    // simulação própria. A origem passa a desenhar só fundo e meio.
+    private LivingSceneView source;
+    private java.lang.ref.WeakReference<LivingSceneView> mirror;
+    private int planeMask = 7;
+    private boolean retryPosted;
+    private final boolean simulate;
+    private boolean loggedStart, loggedWait;
+    private final Bitmap[] glow = new Bitmap[4];
+    private int glowKey;
+    private final Runnable retry = () -> { retryPosted = false; scheduleIfNeeded(); };
+    private final Runnable configListener = this::refreshSettings;
 
     private final Choreographer.FrameCallback frameCallback = new Choreographer.FrameCallback() {
         @Override public void doFrame(long frameTimeNanos) {
@@ -49,15 +61,25 @@ final class LivingSceneView extends View {
     };
     private boolean frameScheduled;
 
-    LivingSceneView(Context context) {
+    /** Partículas do plano da frente de {@code source}, para ficar por cima da capa. */
+    static LivingSceneView frontOf(Context context, LivingSceneView source) {
+        LivingSceneView front = new LivingSceneView(context, false);
+        front.source = source;
+        front.planeMask = 4;
+        source.planeMask = 3;
+        source.mirror = new java.lang.ref.WeakReference<>(front);
+        return front;
+    }
+
+    LivingSceneView(Context context) { this(context, true); }
+
+    private LivingSceneView(Context context, boolean simulate) {
         super(context);
+        this.simulate = simulate;
         setClickable(false);
         setFocusable(false);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        if (LivingNative.READY) {
-            nativeHandle = LivingNative.createScene(0x51A7F00D);
-            LivingConfig.current.applyToNative(nativeHandle);
-        }
+        ensureNative();
         loadSpritesAsync();
     }
 
@@ -80,9 +102,34 @@ final class LivingSceneView extends View {
         scheduleIfNeeded();
     }
 
+    /** Cria (ou recria, depois de desanexada pelo carrossel de páginas) a cena nativa. */
+    private void ensureNative() {
+        if (!simulate || nativeHandle != 0 || !LivingNative.READY) return;
+        nativeHandle = LivingNative.createScene(0x51A7F00D);
+        if (nativeHandle == 0) return;
+        LivingConfig.current.applyToNative(nativeHandle);
+        if (!lyricMode.isEmpty()) LivingNative.setLyricMode(nativeHandle, lyricMode, themeId);
+        else LivingNative.setTheme(nativeHandle, themeId);
+        LivingNative.transportEvent(nativeHandle, LivingNative.EV_PLAYBACK_STATE, 1, 0,
+            playing, false, false, 0f, SystemClock.elapsedRealtime());
+        lastFrameMonoMs = 0;
+        loggedStart = false;
+    }
+
+    /** Play/pause vindo do tick da tela: o diretor (Papai Noel, luzes) acompanha na hora. */
+    void setPlaying(boolean isPlaying) {
+        if (playing == isPlaying) return;
+        playing = isPlaying;
+        if (nativeHandle != 0 && LivingNative.READY)
+            LivingNative.transportEvent(nativeHandle, LivingNative.EV_PLAYBACK_STATE, 1, 0,
+                playing, false, false, 0f, SystemClock.elapsedRealtime());
+        scheduleIfNeeded();
+    }
+
     void refreshSettings() {
         if (nativeHandle != 0 && LivingNative.READY) {
             LivingConfig.current.applyToNative(nativeHandle);
+            // Escolha explícita no menu vale na hora, mesmo após redução automática.
             LivingNative.retryQuality(nativeHandle, SystemClock.elapsedRealtime());
         }
         scheduleIfNeeded();
@@ -134,13 +181,24 @@ final class LivingSceneView extends View {
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         attached = true;
+        ensureNative();
         if (nativeHandle != 0) NativeBridge.audio.livingSceneHandle = nativeHandle;
-        loadBackdropAsync();
+        LivingConfig.listen(configListener);
+        if (source == null) loadBackdropAsync();
         scheduleIfNeeded();
     }
 
+    // O laço para quando a view sai da tela; estes avisos o religam (antes ele morria
+    // na primeira verificação, feita ainda sem tamanho, e a cena ficava parada).
+    @Override protected void onSizeChanged(int w, int h, int ow, int oh) { super.onSizeChanged(w, h, ow, oh); scheduleIfNeeded(); }
+    @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); scheduleIfNeeded(); }
+    @Override public void onVisibilityAggregated(boolean visible) { super.onVisibilityAggregated(visible); scheduleIfNeeded(); }
+
     @Override protected void onDetachedFromWindow() {
         attached = false;
+        LivingConfig.unlisten(configListener);
+        removeCallbacks(retry);
+        retryPosted = false;
         if (frameScheduled) {
             Choreographer.getInstance().removeFrameCallback(frameCallback);
             frameScheduled = false;
@@ -153,22 +211,39 @@ final class LivingSceneView extends View {
         super.onDetachedFromWindow();
     }
 
+    private boolean configAllows() {
+        LivingConfig c = LivingConfig.current;
+        return c.animationsOn() && c.particlesEnabled && c.profile != LivingNative.PROFILE_STATIC
+            && !"Sem animação".equals(lyricMode);
+    }
+
     private boolean canAnimate() {
-        if (!attached || nativeHandle == 0 || !LivingNative.READY) return false;
-        if (LivingConfig.current.decorativePaused || LivingConfig.current.reduceMotion) return false;
-        if ("Sem animação".equals(lyricMode)) return false;
-        return SeasonalDrawables.visible(this, visibleArea) && ChristmasLights.allowed(getContext());
+        if (!attached || nativeHandle == 0 || !LivingNative.READY || !configAllows()) return false;
+        // A proteção do áudio fica no motor (underruns, térmica, bateria, memória).
+        return SeasonalDrawables.onScreen(this, visibleArea);
     }
 
     private void scheduleIfNeeded() {
-        if (!frameScheduled && canAnimate()) {
+        if (source != null) { source.scheduleIfNeeded(); return; }
+        if (frameScheduled || !attached) return;
+        if (canAnimate()) {
             frameScheduled = true;
             Choreographer.getInstance().postFrameCallback(frameCallback);
+        } else if (!retryPosted && (nativeHandle == 0 || !configAllows())) {
+            if (!loggedWait) {
+                loggedWait = true;
+                android.util.Log.i("TonalLiving", "scene idle ready=" + LivingNative.READY + " handle=" + (nativeHandle != 0)
+                    + " config=" + configAllows());
+            }
+        } else if (nativeHandle != 0 && configAllows() && !retryPosted) {
+            // Fora da tela (rolagem, outra página): confere de novo sem custo de quadro.
+            retryPosted = true;
+            postDelayed(retry, 600);
         }
     }
 
     private void tickAndDraw(long frameTimeNanos) {
-        if (!canAnimate()) { invalidate(); return; }
+        if (!canAnimate()) { activeCount = 0; invalidate(); invalidateMirror(); scheduleIfNeeded(); return; }
         long now = SystemClock.elapsedRealtime();
         if (now - lastSystemCheckMs >= 2000) {
             lastSystemCheckMs = now;
@@ -196,18 +271,53 @@ final class LivingSceneView extends View {
         long workStart = System.nanoTime();
         boolean permitted = NativeBridge.audio.localSource || LivingConfig.current.musicReactiveLights;
         activeCount = LivingNative.step(nativeHandle, dt, NativeBridge.audio.sampleRate(), permitted, now, particleBuf, stateBuf);
+        if (!loggedStart) {
+            loggedStart = true;
+            android.util.Log.i("TonalLiving", "scene running theme=" + themeId + " mode=" + lyricMode + " particles=" + activeCount
+                + " fps=" + Math.round(stateBuf[LivingNative.ST_FPS]) + " profile=" + Math.round(stateBuf[LivingNative.ST_EFF_PROFILE]));
+        }
         float workMs = (System.nanoTime() - workStart) / 1_000_000f;
         LivingNative.reportFrame(nativeHandle, workMs, dt > 0.045f, now);
         invalidate();
+        invalidateMirror();
         if (stateBuf[LivingNative.ST_RUNNING] > 0.5f) scheduleIfNeeded();
+        else { activeCount = 0; invalidate(); invalidateMirror(); }
+    }
+
+    private void invalidateMirror() {
+        LivingSceneView m = mirror != null ? mirror.get() : null;
+        if (m != null) m.invalidate();
+    }
+
+    /** Halo suave por cor da paleta, gerado uma vez por tema. */
+    private void ensureGlow() {
+        int key = java.util.Arrays.hashCode(palette);
+        if (key == glowKey && glow[0] != null) return;
+        glowKey = key;
+        for (int i = 0; i < 4; i++) {
+            Bitmap b = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(b);
+            Paint gp = new Paint(Paint.ANTI_ALIAS_FLAG);
+            int col = palette[i];
+            gp.setShader(new RadialGradient(32, 32, 32,
+                new int[]{0xFFFFFFFF & (col | 0xFF000000), (col & 0x00FFFFFF) | 0x73000000, col & 0x00FFFFFF},
+                new float[]{0f, 0.22f, 1f}, Shader.TileMode.CLAMP));
+            c.drawCircle(32, 32, 32, gp);
+            glow[i] = b;
+        }
     }
 
     @Override protected void onDraw(Canvas canvas) {
         int w = getWidth(), h = getHeight();
         if (w <= 0 || h <= 0) return;
+        LivingSceneView sim = source != null ? source : this;
+        float[] particleBuf = sim.particleBuf, stateBuf = sim.stateBuf;
+        int activeCount = sim.activeCount;
+        String lyricMode = sim.lyricMode;
+        palette = sim.palette;
 
         // 1. Camada fotográfica/3D de fundo (mantida em alta qualidade mesmo no modo Estático).
-        if (backdrop != null && !backdrop.isRecycled()) {
+        if (source == null && backdrop != null && !backdrop.isRecycled()) {
             float scale = Math.max((float) w / backdrop.getWidth(), (float) h / backdrop.getHeight());
             float dw = backdrop.getWidth() * scale, dh = backdrop.getHeight() * scale;
             dstRect.set((w - dw) * 0.5f, (h - dh) * 0.5f, (w + dw) * 0.5f, (h + dh) * 0.5f);
@@ -219,19 +329,24 @@ final class LivingSceneView extends View {
         }
 
         // 2. Partículas 3D em 3 planos de profundidade (zero alocações por frame).
-        if (activeCount <= 0 || !LivingConfig.current.particlesEnabled || "Sem animação".equals(lyricMode)) return;
+        if (activeCount <= 0 || !configAllows()) return;
         int style = Math.round(stateBuf[LivingNative.ST_STYLE]);
-        float renderScale = Math.max(0.5f, stateBuf[LivingNative.ST_SCALE] > 0 ? stateBuf[LivingNative.ST_SCALE] : 0.85f);
-        float baseDim = Math.min(w, h) * 0.026f * renderScale;
+        float renderScale = Math.max(0.7f, stateBuf[LivingNative.ST_SCALE] > 0 ? stateBuf[LivingNative.ST_SCALE] : 0.85f);
+        float baseDim = Math.max(getResources().getDisplayMetrics().density * 7f, Math.min(w, h) * 0.05f) * renderScale;
+        int eff = Math.round(stateBuf[LivingNative.ST_EFF_PROFILE]);
+        boolean allowGlow = eff >= LivingNative.PROFILE_ULTRA && eff <= LivingNative.PROFILE_BALANCED;
+        ensureGlow();
 
         for (int plane = 0; plane < 3; plane++) {
+            if ((planeMask & (1 << plane)) == 0) continue;
             for (int i = 0; i < activeCount; i++) {
                 int o = i * 8;
                 if (Math.round(particleBuf[o + 7]) != plane) continue;
                 float px = particleBuf[o] * w;
                 float py = particleBuf[o + 1] * h;
                 float sz = Math.max(4f, baseDim * particleBuf[o + 3]);
-                int alpha = Math.max(12, Math.min(235, Math.round(particleBuf[o + 5] * 255f)));
+                int alpha = Math.max(0, Math.min(240, Math.round(particleBuf[o + 5] * 255f)));
+                if (alpha < 5) continue;
                 int variant = Math.round(particleBuf[o + 6]) & 3;
 
                 if (style == 6) { // Rain
@@ -242,7 +357,29 @@ final class LivingSceneView extends View {
                     continue;
                 }
 
+                if (allowGlow && plane > 0 && glow[variant] != null) {
+                    float gs = sz * (plane == 2 ? 2.6f : 2.0f);
+                    paint.setAlpha(Math.round(alpha * (plane == 2 ? 0.34f : 0.2f)));
+                    dstRect.set(px - gs / 2, py - gs / 2, px + gs / 2, py + gs / 2);
+                    canvas.drawBitmap(glow[variant], null, dstRect, paint);
+                }
                 Bitmap sp = spriteFor(style, plane);
+                if (sp != null && glow[variant] != null) {
+                    // Núcleo colorido sempre visível: os sprites são suaves demais sozinhos
+                    // em telas pequenas e nos perfis sem brilho.
+                    float cs = sz * 0.62f;
+                    paint.setAlpha(Math.round(alpha * 0.85f));
+                    dstRect.set(px - cs / 2, py - cs / 2, px + cs / 2, py + cs / 2);
+                    canvas.drawBitmap(glow[variant], null, dstRect, paint);
+                }
+                if (sp == null && glow[variant] != null) {
+                    // Brasas e esporos: núcleo com halo da cor do tema.
+                    float es = sz * 0.9f;
+                    paint.setAlpha(alpha);
+                    dstRect.set(px - es / 2, py - es / 2, px + es / 2, py + es / 2);
+                    canvas.drawBitmap(glow[variant], null, dstRect, paint);
+                    continue;
+                }
                 if (sp != null && !sp.isRecycled()) {
                     paint.setAlpha(alpha);
                     drawMatrix.reset();

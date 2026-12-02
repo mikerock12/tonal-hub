@@ -8,6 +8,11 @@ namespace tonal::visual {
 namespace {
 
 constexpr float kPi = static_cast<float>(std::numbers::pi);
+// Os presets guardam a deriva/queda "de repouso"; estes fatores levam a velocidade
+// terminal a algo perceptível (atravessar a cena em ~5-15 s). Antes a aceleração era
+// integrada contra um arrasto alto e as partículas ficavam praticamente paradas.
+constexpr float kFallScale = 2.6f;
+constexpr float kWindScale = 2.2f;
 
 float clamp01(float v) { return std::clamp(v, 0.0f, 1.0f); }
 
@@ -291,6 +296,7 @@ void LivingSceneEngine::setSettings(const LivingSettings &settings) {
   m_settings.lightIntensity = clamp01(m_settings.lightIntensity);
   m_settings.santaScale = std::clamp(m_settings.santaScale, 0.20f, 0.46f);
   m_settings.visualOffsetMs = std::clamp(m_settings.visualOffsetMs, -500, 500);
+  m_settings.coverScale = std::clamp(m_settings.coverScale, 0.60f, 1.0f);
   if (m_settings.profile != QualityProfile::Auto) {
     if (profileRank(m_effectiveProfile) > profileRank(m_settings.profile))
       m_effectiveProfile = m_settings.profile;
@@ -314,14 +320,18 @@ void LivingSceneEngine::respawnParticle(Particle &p, bool randomY) {
   } else {
     p.y = 1.04f + rand01() * 0.08f;
   }
-  const float depthSpeed = 0.45f + 0.85f * p.z;
-  p.vx = (m_preset.ambientWindX + (rand01() - 0.5f) * 0.03f) * depthSpeed;
-  p.vy = m_preset.gravity * (0.75f + 0.55f * rand01()) * depthSpeed;
-  p.scale = m_preset.baseScale * (0.45f + 0.95f * p.z) * (0.8f + 0.4f * rand01());
+  p.drift = 0.75f + 0.55f * rand01();
+  const float depthSpeed = (0.45f + 0.85f * p.z) * p.drift;
+  p.vx = m_preset.ambientWindX * kWindScale * depthSpeed;
+  p.vy = m_preset.gravity * kFallScale * depthSpeed;
+  p.baseScale = m_preset.baseScale * (0.45f + 0.95f * p.z) * (0.8f + 0.4f * rand01());
+  p.scale = p.baseScale;
   p.rotation = rand01() * 2.0f * kPi;
   p.vrot = (rand01() - 0.5f) * 1.4f;
-  p.alpha = (plane == 0 ? 0.34f : plane == 1 ? 0.58f : 0.82f) * (0.75f + 0.25f * rand01());
-  p.maxLife = 5.0f + rand01() * 7.0f;
+  p.baseAlpha = (plane == 0 ? 0.55f : plane == 1 ? 0.78f : 0.95f) * (0.80f + 0.20f * rand01());
+  p.alpha = p.baseAlpha;
+  p.twinkle = rand01() * 2.0f * kPi;
+  p.maxLife = 7.0f + rand01() * 8.0f;
   p.life = randomY ? rand01() * p.maxLife : 0.0f;
   p.variant = static_cast<uint8_t>(nextRand() & 3u);
 }
@@ -985,19 +995,31 @@ void LivingSceneEngine::step(float dtSec, int64_t nowMonoMs) {
     }
   }
 
+  // Reação musical: graves aceleram o fluxo, ataques dão um empurrão curto e
+  // acendem as partículas. Sem sinal autorizado fica só o movimento ambiente.
+  const bool reactive = m_beat.reactiveActive && m_playing && !m_buffering;
+  const float bassLevel = reactive ? m_beat.bass : 0.0f;
+  const float onset = reactive ? m_beat.onsetStrength : 0.0f;
+  const float energy = reactive ? m_beat.energy : 0.0f;
+  const float speedBoost = 1.0f + 0.55f * bassLevel + 0.9f * onset;
+  // Em pausa o cenário continua vivo, mas mais calmo.
+  const float calm = m_playing ? 1.0f : 0.55f;
+
   // Subpassos limitados para estabilidade de integração.
   const int substeps = clampedDt > 0.025f ? 2 : 1;
   const float dt = clampedDt / float(substeps);
-  const float dragFactor = std::exp(-m_preset.drag * dt);
+  // Relaxa a velocidade em direção à deriva-alvo (não cai a zero como antes).
+  const float relax = 1.0f - std::exp(-m_preset.drag * dt);
   const float radius = m_preset.touchRadius;
-  const float beatBoost = m_beat.reactiveActive ? (0.15f * m_beat.bass) : 0.0f;
 
   for (int s = 0; s < substeps; ++s) {
     for (size_t i = 0; i < m_activeCount; ++i) {
       Particle &p = m_particles[i];
-      const float depth = 0.45f + 0.85f * p.z;
-      float ax = (m_preset.ambientWindX + m_tiltX * 0.14f + 0.012f * std::sin(m_phase * 0.9f + p.y * 5.0f + float(i))) * depth;
-      float ay = (m_preset.gravity + m_tiltY * 0.08f) * depth * (1.0f + beatBoost);
+      const float depth = (0.45f + 0.85f * p.z) * p.drift;
+      const float sway = 0.035f * std::sin(m_phase * 0.9f + p.twinkle * 3.0f + p.y * 5.0f);
+      const float targetVx = (m_preset.ambientWindX * kWindScale + sway + m_tiltX * 0.14f) * depth * calm;
+      const float targetVy = (m_preset.gravity * kFallScale + m_tiltY * 0.08f) * depth * speedBoost * calm;
+      float ax = 0.0f, ay = 0.0f;
 
       // Campo de vento do ponteiro: a_touch = w * (k_drag*v_pointer + k_push*dir + k_swirl*perp)
       if (m_settings.touchInteraction) {
@@ -1018,16 +1040,16 @@ void LivingSceneEngine::step(float dtSec, int64_t nowMonoMs) {
           const float px = -ny;
           const float py = nx;
           const float ptrSpeed = std::sqrt(ptr.vx * ptr.vx + ptr.vy * ptr.vy);
-          const float kDrag = 3.2f;
-          const float kPush = ptrSpeed < 0.05f ? 0.55f : 0.85f; // toque parado afasta suavemente, sem explosão
-          const float kSwirl = std::min(1.2f, 0.35f + ptrSpeed * 0.45f);
+          const float kDrag = 5.5f;
+          const float kPush = ptrSpeed < 0.05f ? 0.9f : 1.4f; // toque parado afasta suavemente, sem explosão
+          const float kSwirl = std::min(1.6f, 0.45f + ptrSpeed * 0.6f);
           ax += w * (kDrag * ptr.vx + kPush * nx + kSwirl * px);
           ay += w * (kDrag * ptr.vy + kPush * ny + kSwirl * py);
         }
       }
 
-      p.vx = (p.vx + ax * dt) * dragFactor;
-      p.vy = (p.vy + ay * dt) * dragFactor;
+      p.vx += (targetVx - p.vx) * relax + ax * dt;
+      p.vy += (targetVy - p.vy) * relax + ay * dt;
       const float speed = std::sqrt(p.vx * p.vx + p.vy * p.vy);
       if (speed > m_preset.maxSpeed) {
         const float k = m_preset.maxSpeed / speed;
@@ -1037,7 +1059,7 @@ void LivingSceneEngine::step(float dtSec, int64_t nowMonoMs) {
 
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.rotation += p.vrot * dt;
+      p.rotation += p.vrot * dt * (1.0f + 2.0f * onset);
       p.life += dt;
 
       if (p.x < -0.08f) p.x += 1.16f;
@@ -1048,6 +1070,17 @@ void LivingSceneEngine::step(float dtSec, int64_t nowMonoMs) {
       if (outVertical || p.life >= p.maxLife)
         respawnParticle(p, false);
     }
+  }
+
+  // Aparência deste quadro: nasce/morre suavemente, cintila e acende com a música.
+  for (size_t i = 0; i < m_activeCount; ++i) {
+    Particle &p = m_particles[i];
+    const float fadeIn = clamp01(p.life / 0.8f);
+    const float fadeOut = clamp01((p.maxLife - p.life) / 1.2f);
+    const float twinkle = 0.78f + 0.22f * std::sin(m_phase * (1.6f + 0.9f * p.drift) + p.twinkle);
+    const float glow = 1.0f + 0.45f * energy + 0.6f * onset;
+    p.alpha = std::clamp(p.baseAlpha * fadeIn * fadeOut * twinkle * glow, 0.0f, 1.0f);
+    p.scale = p.baseScale * (1.0f + 0.30f * bassLevel + 0.25f * onset);
   }
 }
 

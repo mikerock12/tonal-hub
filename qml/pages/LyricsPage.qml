@@ -160,7 +160,6 @@ Item {
                 }
             }
             Personal.ActionIcon{symbol:"font";description:qsTr("Fontes e cores");onClicked:appearance.open()}
-            Personal.ActionIcon{objectName:"livingSettingsButton";symbol:"palette";description:qsTr("Living Sound 3D e fontes alternativas de letras");onClicked:livingDialog.open()}
             Personal.ActionIcon{symbol:"expand";description:qsTr("Expandir letras em tela cheia");onClicked:fullscreen.present()}
             Personal.ActionIcon {
                 objectName: "syncLyricsButton"
@@ -201,7 +200,6 @@ Item {
     }
     Personal.LyricBackdrop{id:backdrop;anchors.top:translationBar.bottom;anchors.bottom:parent.bottom;width:parent.width;mode:App.music.background;playing:App.player.isPlaying;active:root.visible&&!fullscreen.visible;metrics:App.audio ? App.audio.metrics : ({})}
     Personal.LyricStyleDialog{id:appearance;controller:App.music}
-    Personal.LivingGraphicsDialog{id:livingDialog;companionController:App.music}
     Personal.LyricsFullscreen{id:fullscreen;refreshBusy:root.status===Lyrics.Loading;refreshAction:()=>{root.requestedTranslation="";App.lyrics.reload()};controller:App.music;verses:root.translationMatches ? root.translationLines : App.lyrics.lines;playing:App.player.isPlaying;position:App.player.positionMs;metrics:App.audio ? App.audio.metrics : ({})}
     ListView {
         id: list

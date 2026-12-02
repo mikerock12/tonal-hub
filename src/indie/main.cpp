@@ -1,3 +1,4 @@
+#include <memory>
 #include "CatalogService.h"
 #include "DesktopUpdate.h"
 #include "HubController.h"
@@ -112,6 +113,26 @@ int main(int argc, char **argv) {
   engine.rootContext()->setContextProperty("music", &music);
   QTimer historyTimer;historyTimer.setInterval(1000);
   QObject::connect(&historyTimer,&QTimer::timeout,&app,[&] {if(audio){music.stories()->setPlaying(audio->localPlaying());music.pulse(audio->localPlaying(),audio->positionMs());}});historyTimer.start();
+  // Estado de reprodução para o diretor visual (Papai Noel, luzes e partículas).
+  {
+    auto epoch = std::make_shared<quint64>(1);
+    auto lastKey = std::make_shared<QString>();
+    auto livingPoll = new QTimer(&app);
+    livingPoll->setInterval(250);
+    QObject::connect(livingPoll, &QTimer::timeout, &app, [&, epoch, lastKey] {
+      const auto cur = music.current();
+      const QString key = cur.value(QStringLiteral("uri")).toString() + QLatin1Char('|') + cur.value(QStringLiteral("title")).toString();
+      if (key != *lastKey) {
+        const bool had = !lastKey->isEmpty();
+        *lastKey = key;
+        ++*epoch;
+        if (had) livingScene.onTrackChange(*epoch, true);
+      }
+      const bool playing = audio && audio->localPlaying();
+      livingScene.onPlaybackState(*epoch, playing, false, key.size() <= 1);
+    });
+    livingPoll->start();
+  }
   if(audio)QObject::connect(&music,&MusicCompanion::seekRequested,audio.get(),&tonal::audio::AudioEngine::seekLocal);
   engine.rootContext()->setContextProperty("audio", audio.get());
   engine.rootContext()->setContextProperty("graphicsSafety", &graphics);
@@ -179,6 +200,14 @@ int main(int argc, char **argv) {
     }
   });
   int holdArg = args.indexOf("--hold-ms");
+  // Captura intermediária (testes visuais): compara dois instantes da mesma execução.
+  int earlyShot = args.indexOf("--screenshot-early");
+  if (smoke && earlyShot >= 0)
+    QTimer::singleShot(qMax(300, (holdArg >= 0 ? qBound(900, args.value(holdArg + 1).toInt(), 20000) : 900) - 1500),
+                       &app, [&] {
+                         if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0)))
+                           window->grabWindow().save(args.value(earlyShot + 1));
+                       });
   if (smoke)
     QTimer::singleShot(
         holdArg >= 0 ? qBound(900, args.value(holdArg + 1).toInt(), 20000)

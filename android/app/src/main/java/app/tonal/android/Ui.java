@@ -75,7 +75,7 @@ final class Ui {
         final View host;final Paint paint=new Paint(3);final Path path=new Path();final Rect visible=new Rect();
         float phase;boolean scheduled;
         HalloweenTransport(View host){this.host=host;}
-        boolean active(){return host.isAttachedToWindow()&&host.isShown()&&host.hasWindowFocus()&&android.animation.ValueAnimator.areAnimatorsEnabled()&&host.getGlobalVisibleRect(visible);}
+        boolean active(){return host.isAttachedToWindow()&&host.isShown()&&host.hasWindowFocus()&&LivingConfig.current.decorationsAnimated()&&android.animation.ValueAnimator.areAnimatorsEnabled()&&host.getGlobalVisibleRect(visible);}
         public void run(){scheduled=false;if(active()){phase+=.16f;invalidateSelf();}}
         public void draw(Canvas c){Rect b=getBounds();float cx=b.exactCenterX(),cy=b.exactCenterY(),r=Math.min(b.width(),b.height())*.46f;
             paint.setStyle(Paint.Style.FILL);paint.setColor(0xff130d15);c.drawCircle(cx,cy,r,paint);
@@ -93,7 +93,7 @@ final class Ui {
         final Paint paint=new Paint(3);final Path path=new Path();final Rect visibleArea=new Rect();Shader beam;float phase;boolean scheduled;
         BloodTrail(SeekBar host,java.util.function.BooleanSupplier playing,float height){this.host=host;this.playing=playing;barHeight=height;density=host.getResources().getDisplayMetrics().density;}
         protected void onBoundsChange(Rect b){float cy=b.exactCenterY();beam=new LinearGradient(0,cy-barHeight/2,0,cy+barHeight/2,new int[]{0xffff8b7c,0xffff3f45,SEEK_START,0xff4d040f},new float[]{0,.18f,.72f,1},Shader.TileMode.CLAMP);}
-        boolean animationActive(){return host.isEnabled()&&host.isAttachedToWindow()&&host.isShown()&&host.hasWindowFocus()&&host.getProgress()>0&&playing.getAsBoolean()&&android.animation.ValueAnimator.areAnimatorsEnabled()&&host.getGlobalVisibleRect(visibleArea);}
+        boolean animationActive(){return host.isEnabled()&&host.isAttachedToWindow()&&host.isShown()&&host.hasWindowFocus()&&LivingConfig.current.decorationsAnimated()&&host.getProgress()>0&&playing.getAsBoolean()&&android.animation.ValueAnimator.areAnimatorsEnabled()&&host.getGlobalVisibleRect(visibleArea);}
         public void run(){scheduled=false;if(animationActive()){phase+=.075f;invalidateSelf();}}
         public void draw(Canvas c){Rect b=getBounds();float cy=b.exactCenterY(),top=cy+barHeight*.28f;paint.setStyle(Paint.Style.FILL);paint.setAlpha(255);paint.setShader(beam);c.drawRoundRect(b.left,cy-barHeight/2,b.right,cy+barHeight/2,barHeight/2,barHeight/2,paint);paint.setShader(null);
             // Seven fixed streams, cached gradients and bounded native geometry. No bitmap or seek command per tick.

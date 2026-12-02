@@ -7,6 +7,75 @@ using namespace tonal::visual;
 LivingSceneController::LivingSceneController(QObject *parent) : QObject(parent) {
   m_clock.start();
   loadSettings();
+  m_timer.setTimerType(Qt::PreciseTimer);
+  m_timer.setInterval(33);
+  connect(&m_timer, &QTimer::timeout, this, &LivingSceneController::tick);
+  m_lastQualityKey = effectiveProfile();
+}
+
+void LivingSceneController::setSurfaceRunning(QObject *surface, bool running) {
+  if (!surface)
+    return;
+  if (running) {
+    if (!m_runningSurfaces.contains(surface)) {
+      m_runningSurfaces.insert(surface);
+      connect(surface, &QObject::destroyed, this, [this, surface] {
+        m_runningSurfaces.remove(surface);
+        updateTimer();
+      }, Qt::UniqueConnection);
+    }
+  } else {
+    m_runningSurfaces.remove(surface);
+  }
+  updateTimer();
+}
+
+void LivingSceneController::updateTimer() {
+  if (!m_runningSurfaces.isEmpty()) {
+    if (!m_timer.isActive()) {
+      m_lastTickMs = monoMs();
+      m_timer.start();
+    }
+  } else {
+    m_timer.stop();
+  }
+}
+
+void LivingSceneController::tick() {
+  const qint64 now = monoMs();
+  const float dt = std::clamp(float(now - m_lastTickMs) / 1000.0f, 0.004f, 0.05f);
+  m_lastTickMs = now;
+  m_engine.analyzeAudio(m_sampleRate, now, m_sourcePermitted);
+  m_engine.step(dt, now);
+  emit stateChanged();
+  emitQualityIfChanged();
+}
+
+void LivingSceneController::reportSurfaceFrame(float workMs, bool dropped) {
+  m_engine.reportFrameMetric(workMs, dropped, monoMs());
+  emitQualityIfChanged();
+}
+
+void LivingSceneController::emitQualityIfChanged() {
+  const auto q = m_engine.quality();
+  const QString key = QString::number(int(q.effective)) + QLatin1Char('|') + QString::number(q.targetFps) +
+                      QLatin1Char('|') + QString::number(q.maxParticles) + QLatin1Char('|') +
+                      QString::fromUtf8(q.degradeReason.c_str());
+  if (key != m_lastQualityKey) {
+    m_lastQualityKey = key;
+    emit qualityChanged();
+  }
+}
+
+void LivingSceneController::pokeSanta(const QString &pose) {
+  const auto &s = m_engine.settings();
+  if (!s.santaEnabled || s.decorativePaused)
+    return;
+  m_pokePose = pose.isEmpty() ? QStringLiteral("accent") : pose;
+  m_pokeUntilMs = monoMs() + 1600;
+  emit stateChanged();
+  // Garante o fim do aceno mesmo sem nenhuma superfície animando o relógio.
+  QTimer::singleShot(1650, this, [this] { emit stateChanged(); });
 }
 
 void LivingSceneController::loadSettings() {
@@ -34,7 +103,17 @@ void LivingSceneController::loadSettings() {
   s.trackTransitions = qs.value(QStringLiteral("trackTransitions"), true).toBool();
   s.batterySaverRespect = qs.value(QStringLiteral("batterySaverRespect"), true).toBool();
   s.visualOffsetMs = std::clamp(qs.value(QStringLiteral("visualOffsetMs"), 0).toInt(), -500, 500);
+  s.themeDecorations = qs.value(QStringLiteral("themeDecorations"), true).toBool();
+  s.coverScale = std::clamp(qs.value(QStringLiteral("coverScale"), 1.0).toFloat(), 0.60f, 1.0f);
   qs.endGroup();
+  // O menu simplificado não mostra mais "Reduzir movimento" nem "Alta": quem tinha
+  // essas escolhas continua com o mesmo efeito e consegue desfazê-lo no menu novo.
+  if (s.reduceMotion) {
+    s.reduceMotion = false;
+    s.decorativePaused = true;
+  }
+  if (s.profile == QualityProfile::High)
+    s.profile = QualityProfile::Ultra;
   m_engine.setSettings(s);
 }
 
@@ -64,6 +143,8 @@ void LivingSceneController::saveSettings() const {
   qs.setValue(QStringLiteral("trackTransitions"), s.trackTransitions);
   qs.setValue(QStringLiteral("batterySaverRespect"), s.batterySaverRespect);
   qs.setValue(QStringLiteral("visualOffsetMs"), s.visualOffsetMs);
+  qs.setValue(QStringLiteral("themeDecorations"), s.themeDecorations);
+  qs.setValue(QStringLiteral("coverScale"), double(s.coverScale));
   qs.endGroup();
 }
 
@@ -92,6 +173,8 @@ QVariantMap LivingSceneController::settingsMap() const {
       {"trackTransitions", s.trackTransitions},
       {"batterySaverRespect", s.batterySaverRespect},
       {"visualOffsetMs", s.visualOffsetMs},
+      {"themeDecorations", s.themeDecorations},
+      {"coverScale", double(s.coverScale)},
   };
 }
 
@@ -116,9 +199,11 @@ QVariantMap LivingSceneController::directorMap() const {
   const auto &d = m_engine.director();
   auto st = directorStateId(d.state);
   auto pose = santaPoseId(d.santaPose);
+  const bool poked = monoMs() < m_pokeUntilMs;
   return {
       {"state", QString::fromLatin1(st.data(), int(st.size()))},
-      {"santaPose", QString::fromLatin1(pose.data(), int(pose.size()))},
+      {"santaPose", poked ? m_pokePose : QString::fromLatin1(pose.data(), int(pose.size()))},
+      {"poked", poked},
       {"lightGroups", QVariantList{double(d.lightGroups[0]), double(d.lightGroups[1]),
                                    double(d.lightGroups[2]), double(d.lightGroups[3])}},
       {"coverHaloPulse", double(d.coverHaloPulse)},
@@ -147,6 +232,11 @@ QVariantMap LivingSceneController::beatMap() const {
 }
 
 bool LivingSceneController::animationsRunning() const { return m_engine.quality().running; }
+bool LivingSceneController::decorationsAnimated() const {
+  const auto &s = m_engine.settings();
+  return s.themeDecorations && !s.decorativePaused && !s.reduceMotion &&
+         m_engine.quality().effective != QualityProfile::Static;
+}
 QString LivingSceneController::effectiveProfile() const {
   auto eff = qualityProfileId(m_engine.quality().effective);
   return QString::fromLatin1(eff.data(), int(eff.size()));
@@ -178,11 +268,18 @@ void LivingSceneController::setSetting(const QString &key, const QVariant &value
   else if (key == QLatin1String("trackTransitions")) s.trackTransitions = value.toBool();
   else if (key == QLatin1String("batterySaverRespect")) s.batterySaverRespect = value.toBool();
   else if (key == QLatin1String("visualOffsetMs")) s.visualOffsetMs = std::clamp(value.toInt(), -500, 500);
+  else if (key == QLatin1String("themeDecorations")) s.themeDecorations = value.toBool();
+  else if (key == QLatin1String("coverScale")) s.coverScale = std::clamp(value.toFloat(), 0.60f, 1.0f);
+  else if (key == QLatin1String("musicReactive")) { s.musicReactiveLights = value.toBool(); s.santaReactive = value.toBool(); }
   else return;
   m_engine.setSettings(s);
+  // Escolha explícita de perfil vale na hora, mesmo depois de uma redução automática.
+  if (key == QLatin1String("profile") || key == QLatin1String("decorativePaused"))
+    m_engine.retryRequestedProfile(monoMs());
   saveSettings();
   emit settingsChanged();
   emit stateChanged();
+  emitQualityIfChanged();
 }
 
 void LivingSceneController::resetDefaults() {
@@ -191,11 +288,13 @@ void LivingSceneController::resetDefaults() {
   saveSettings();
   emit settingsChanged();
   emit stateChanged();
+  emitQualityIfChanged();
 }
 
 void LivingSceneController::retryQuality() {
   m_engine.retryRequestedProfile(monoMs());
   emit stateChanged();
+  emitQualityIfChanged();
 }
 
 void LivingSceneController::toggleDecorativePause() {
@@ -213,11 +312,18 @@ void LivingSceneController::setLyricMode(const QString &mode, const QString &fal
 }
 
 void LivingSceneController::onPlaybackState(quint64 epoch, bool playing, bool buffering, bool stopped) {
+  if (epoch == m_epoch && playing == m_playing && buffering == m_buffering && stopped == m_stopped)
+    return;
+  m_epoch = std::max(m_epoch, epoch);
+  m_playing = playing;
+  m_buffering = buffering;
+  m_stopped = stopped;
   m_engine.onPlaybackState(epoch, playing, buffering, stopped, monoMs());
   emit stateChanged();
 }
 
 void LivingSceneController::onTrackChange(quint64 epoch, bool manualSkip) {
+  m_epoch = std::max(m_epoch, epoch);
   m_lastTrackTransitionMs = monoMs();
   m_engine.onTrackChange(epoch, manualSkip, m_lastTrackTransitionMs);
   emit stateChanged();
@@ -240,16 +346,7 @@ void LivingSceneController::onSeekConfirmed(quint64 epoch) {
 
 void LivingSceneController::reportUnderruns(int totalUnderruns) {
   m_engine.reportSystemConditions(0, false, false, totalUnderruns, m_lastTrackTransitionMs, monoMs());
-}
-
-void LivingSceneController::stepFrame(float dtSec, float frameTimeMs, bool dropped, int sampleRate,
-                                      bool sourcePermitted) {
-  const qint64 now = monoMs();
-  if (frameTimeMs > 0.0f)
-    m_engine.reportFrameMetric(frameTimeMs, dropped, now);
-  m_engine.analyzeAudio(sampleRate, now, sourcePermitted);
-  m_engine.step(dtSec, now);
-  emit stateChanged();
+  emitQualityIfChanged();
 }
 
 void LivingSceneController::pushAudioSamples(const float *interleavedStereo, size_t floatCount) noexcept {

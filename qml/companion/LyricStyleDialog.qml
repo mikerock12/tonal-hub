@@ -112,15 +112,7 @@ Dialog {
                     text: "Restaurar preset Natal legível"
                     onClicked: if (typeof dialog.controller.resetChristmasLyricPreset === "function") dialog.controller.resetChristmasLyricPreset()
                 }
-                Button {
-                    text: "Living 3D & Fontes de letras"
-                    onClicked: livingDlg.open()
-                }
             }
         }
-    }
-    LivingGraphicsDialog {
-        id: livingDlg
-        companionController: dialog.controller
     }
 }

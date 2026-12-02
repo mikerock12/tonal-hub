@@ -1,4 +1,5 @@
 #include <QFont>
+#include <memory>
 #include <QFontInfo>
 #include <QGuiApplication>
 #include <QLocale>
@@ -24,6 +25,7 @@
 #include "NetworkFactory.h"
 #include "visual/LivingSceneController.h"
 #include "visual/LivingSceneItem.h"
+#include "Player.h"
 #ifdef TONAL_ADVANCED_AUDIO
 #include "audio/AudioEngine.hpp"
 #endif
@@ -90,6 +92,47 @@ int main(int argc, char *argv[])
             }, &livingScene);
         }
 #endif
+        // Eventos reais de reprodução para o diretor visual (Papai Noel, luzes e
+        // partículas). Sem isso o diretor ficava parado no estado inicial.
+        {
+            auto *player = backend.player();
+            struct LivingTrackState { quint64 epoch = 1; QString uri; int lastPos = 0; int lastDur = 0; };
+            auto st = std::make_shared<LivingTrackState>();
+            st->uri = player->trackUri();
+            auto pushState = [player, st, &livingScene] {
+                livingScene.onPlaybackState(st->epoch, player->isPlaying(), false, !player->hasTrack());
+            };
+            QObject::connect(player, &Player::stateChanged, &livingScene, pushState);
+            QObject::connect(player, &Player::positionChanged, &livingScene, [player, st] {
+                st->lastPos = player->displayPositionMs();
+                st->lastDur = player->durationMs();
+            });
+            QObject::connect(player, &Player::trackChanged, &livingScene, [player, st, pushState, &livingScene] {
+                const QString uri = player->trackUri();
+                if (uri == st->uri)
+                    return;
+                const bool hadTrack = !st->uri.isEmpty();
+                st->uri = uri;
+                ++st->epoch;
+                // Pulo manual quando a faixa anterior ainda estava longe do fim.
+                const bool manual = hadTrack && st->lastDur > 0 && st->lastPos < st->lastDur - 4000;
+                if (hadTrack && !uri.isEmpty())
+                    livingScene.onTrackChange(st->epoch, manual);
+                st->lastPos = 0;
+                pushState();
+            });
+            pushState();
+#ifdef TONAL_ADVANCED_AUDIO
+            if (auto *ae = backend.audio()) {
+                auto *underrunPoll = new QTimer(&livingScene);
+                underrunPoll->setInterval(2000);
+                QObject::connect(underrunPoll, &QTimer::timeout, &livingScene, [ae, &livingScene] {
+                    livingScene.reportUnderruns(ae->metrics().value(QStringLiteral("underruns")).toInt());
+                });
+                underrunPoll->start();
+            }
+#endif
+        }
         QQmlApplicationEngine engine;
         engine.rootContext()->setContextProperty(QStringLiteral("livingScene"), &livingScene);
         engine.rootContext()->setContextProperty(QStringLiteral("desktopUpdate"), &desktopUpdate);

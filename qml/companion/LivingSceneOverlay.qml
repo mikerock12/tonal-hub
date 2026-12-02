@@ -14,9 +14,12 @@ Item {
     property real backdropOpacity: lyricMode.length > 0 ? 0.88 : 0.72
     property real scrimOpacity: lyricMode.length > 0 ? 0.42 : 0.36
     property bool showBackdrop: true
+    // 3 = fundo + meio (atrás da capa); 4 = só o plano da frente (sobre a capa).
+    property int planeMask: 7
+    readonly property bool canvasRunning: !!(particleLoader.item && particleLoader.item.nativeItem && particleLoader.item.nativeItem.running)
 
     readonly property bool isStaticMode: lyricMode === "Sem animação"
-        || (controller && controller.settings && (controller.settings.decorativePaused || controller.settings.reduceMotion || controller.effectiveProfile === "static"))
+        || (controller && controller.settings && (controller.settings.decorativePaused || controller.settings.reduceMotion || controller.settings.particlesEnabled === false || controller.effectiveProfile === "static"))
 
     function backdropPath() {
         if (lyricMode === "Natal" || lyricMode === "Neve")
@@ -88,6 +91,7 @@ Item {
                     nativeItem.active = overlay.active && overlay.visible
                     nativeItem.playing = overlay.playing
                     nativeItem.sourcePermitted = true
+                    nativeItem.planeMask = overlay.planeMask
                 }
                 Connections {
                     target: overlay
@@ -96,6 +100,8 @@ Item {
                     function onActiveChanged() { holder.syncProps() }
                     function onPlayingChanged() { holder.syncProps() }
                     function onControllerChanged() { holder.syncProps() }
+                    function onPlaneMaskChanged() { holder.syncProps() }
+                    function onVisibleChanged() { holder.syncProps() }
                 }
             }
         }

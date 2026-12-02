@@ -12,10 +12,12 @@ Item {
     property bool showThumb: true
     property bool playing: false
     property bool animationAllowed: true
+    // Configurações gráficas: "Decorações do tema" e "Parar animações" valem para todas as telas.
+    readonly property bool decorationsAllowed: typeof livingScene === "undefined" || !livingScene || livingScene.decorationsAnimated !== false
     property real phase: 0
     property bool ownClock: true   // false when a page drives phase, so surfaces tick together
     property bool compact: false   // short bars: everything must fit inside implicitHeight
-    readonly property bool animationRunning: visible && enabled && playing && animationAllowed && (!Window.window || Window.window.active)
+    readonly property bool animationRunning: visible && enabled && playing && animationAllowed && decorationsAllowed && (!Window.window || Window.window.active)
     readonly property real trackWidth: Math.max(0, width - 2 * trackInset)
     readonly property real edge: trackWidth * Math.max(0, Math.min(1, progress))
     readonly property int count: Math.max(compact ? 3 : 6, Math.floor(trackWidth / (compact ? 24 : 28)))

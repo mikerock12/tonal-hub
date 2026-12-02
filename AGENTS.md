@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 01/12/2026, Windows 0.19.1 e Android 0.19.1, versionCode 57. Para Living Sound 3D, Repertório V2 e fontes alternativas de letras, consulte a seção ao final. As seções anteriores são históricas.
+Estado atual: 01/12/2026, Windows 0.19.2 e Android 0.19.2, versionCode 58. Para Living Sound 3D, Repertório V2 e fontes alternativas de letras, consulte a seção ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -776,3 +776,11 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
 - Os 7 novos clipes 3D do Papai Noel (`resources/seasonal/santa_*.webp` + `santa-clips.json`) devem permanecer idênticos byte a byte em `android/app/src/main/assets/seasonal/`, mantendo `santa.webp` intacto com 81 quadros (`dance-a` e fallback `eco`/`static`), validados por `tests/themes/check_themes.py` (358 checagens), `seasonal_resources` e `tests/themes/christmas_ui.py` (8/8).
 - Validação 0.19.1: `docs/release-0191-tests.json` e `docs/artifacts-0191.json`. Sem teste em aparelho físico Android, AVD ou Spotify autenticado ao vivo; nenhuma ferramenta adicional instalada no PC.
 
+## Animações e Configurações gráficas — 0.19.2 (01/12/2026)
+
+- Ler docs/GRAPHICS_SETTINGS_0192.md. O motor relaxa a velocidade para uma deriva-alvo (`kFallScale`/`kWindScale`); não voltar a integrar gravidade contra arrasto alto. `LivingSceneChecks` etapa 7 exige deslocamento médio ≥ 0,06 da cena em 2 s nos 8 temas e reprova o motor da 0.19.1.
+- Windows: `LivingSceneController` tem relógio próprio e recebe play/pausa/troca de faixa em `src/main.cpp` (Player) e `src/indie/main.cpp` (AudioEngine). Superfícies não chamam mais `stepFrame`; usam `adoptBeat`/`mirrorQuality`. `planeMask` 3 atrás da capa e 4 por cima, sem aceitar cliques.
+- Android: `LivingSceneView` religa o laço em tamanho/foco/visibilidade e recria a cena nativa ao reanexar (`ensureNative`); `frontOf` espelha o plano da frente. Não voltar a depender de `ChristmasLights.allowed` para as partículas (a proteção de áudio está no motor).
+- Menu enxuto no menu principal (Tonalify e IndieTonal, Windows e Android): Animações ligadas, Qualidade (Automática/Máxima/Equilibrada/Econômica/Parada), Partículas + quantidade, Decorações do tema, Papai Noel, Reagir à música, Reagir ao mouse/toque, tamanho da capa (60–100%) e do Papai Noel (20–46%). Não reintroduzir opções sem efeito visível. Escolher perfil aplica na hora (`retryRequestedProfile`).
+- "Decorações do tema" desliga luzes/guirlanda/sangue/aros; o Papai Noel tem interruptor próprio e reage a mouse/clique/toque por 1,6 s. Fontes das letras ficam em diálogo separado.
+- Validação 0.19.2: docs/release-0192-tests.json e docs/artifacts-0192.json. Capturas de teste e AVD sem GPU não medem custo em aparelho; sem teste físico ou Spotify ao vivo.
