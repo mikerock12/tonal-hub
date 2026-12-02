@@ -364,6 +364,7 @@ Dialog {
                         lyricMode:""
                         playing:panel.playing
                         active:panel.visible&&songPages.currentIndex===0
+                        planeMask:3
                         backdropOpacity:0.78
                         scrimOpacity:0.34
                     }
@@ -374,12 +375,13 @@ Dialog {
                         visible:songArt.status!==Image.Ready
                     }
                     readonly property bool christmasCover:panel.tone.id==="natal"&&songArt.status===Image.Ready&&songArt.paintedWidth>=160
-                    readonly property bool coverAnimated:panel.visible&&songPages.currentIndex===0
+                    readonly property bool coverAnimated:panel.visible&&songPages.currentIndex===0&&(typeof livingScene==="undefined"||!livingScene||livingScene.decorationsAnimated!==false)
                     ChristmasGarland {
                         objectName:"garlandBack";plane:"back";ownClock:false;phase:garlandFront.phase;anchors.centerIn:parent;visible:parent.christmasCover
                         coverWidth:songArt.paintedWidth;coverHeight:songArt.paintedHeight;playing:panel.playing;animationAllowed:parent.coverAnimated
                     }
-                    Image {id:songArt;anchors.fill:parent;source:panel.controller.current.image||"";fillMode:Image.PreserveAspectFit;asynchronous:true;sourceSize.width:800;sourceSize.height:800}
+                    readonly property real coverScale:typeof livingScene!=="undefined"&&livingScene&&livingScene.settings&&livingScene.settings.coverScale?livingScene.settings.coverScale:1.0
+                    Image {id:songArt;objectName:"songArt";anchors.centerIn:parent;width:parent.width*parent.coverScale;height:parent.height*parent.coverScale;source:panel.controller.current.image||"";fillMode:Image.PreserveAspectFit;asynchronous:true;sourceSize.width:800;sourceSize.height:800}
                     CoverEffects {
                         anchors.centerIn:parent;width:songArt.paintedWidth;height:songArt.paintedHeight
                         visible:panel.tone.id==="halloween"&&songArt.status===Image.Ready
@@ -395,6 +397,16 @@ Dialog {
                         x:(parent.width+songArt.paintedWidth)/2-width+songArt.paintedWidth*.008
                         y:(parent.height+songArt.paintedHeight)/2-height+songArt.paintedWidth*.006
                         musicPlaying:panel.playing;animationAllowed:parent.coverAnimated
+                    }
+                    LivingSceneOverlay {
+                        objectName:"songFrontParticles"
+                        anchors.fill:parent
+                        themeId:panel.tone.id||"tonal"
+                        lyricMode:""
+                        playing:panel.playing
+                        active:panel.visible&&songPages.currentIndex===0
+                        planeMask:4
+                        showBackdrop:false
                     }
                 }
                 Label {text:panel.controller.current.title||"Escolha uma música";textFormat:Text.PlainText;font.pixelSize:28;font.bold:true;Layout.fillWidth:true;wrapMode:Text.Wrap;maximumLineCount:2;elide:Text.ElideRight}
@@ -420,7 +432,6 @@ Dialog {
                     ActionIcon{accentInk:panel.tone.accent;objectName:"songQueueButton";visible:panel.quickModes;symbol:"queue";description:"Fila: ver, preparar com prévia e aplicar";onClicked:panel.openQueue()}
                     ActionIcon{accentInk:panel.tone.accent;objectName:"songTransitionsButton";visible:panel.quickModes&&!!panel.transportPlayer&&typeof panel.transportPlayer.transitionsEnabled!=="undefined";symbol:"transition";filled:!!panel.transportPlayer&&!!panel.transportPlayer.transitionsEnabled;description:"Transições entre músicas: efeitos de DJ e tempo de mesclagem";onClicked:songTransitions.open()}
                     ActionIcon{accentInk:panel.tone.accent;objectName:"songJamButton";visible:panel.quickModes;symbol:"jam";description:"Jam com amigos";onClicked:panel.jamRequested()}
-                    ActionIcon{accentInk:panel.tone.accent;objectName:"songHeroLivingButton";symbol:"palette";description:"Living Sound 3D e fontes alternativas de letras";onClicked:livingDialog.open()}
                 }
                 RowLayout {
                     Label { text:panel.formatClock(songSeek.pressed?songSeek.value:panel.position); color:panel.tone.textSecondary; font.pixelSize:12; font.features:({"tnum":1}) }
@@ -452,7 +463,6 @@ Dialog {
                     ActionIcon { accentInk:panel.tone.accent;symbol:"refresh";description:"Atualizar letra"; enabled: !panel.controller.busy; onClicked:{panel.translatedTrack="";if(typeof panel.controller.reloadLyrics==="function")panel.controller.reloadLyrics();else panel.controller.fetchLyrics()} }
                     ActionIcon { objectName:"songTranslateToggle";accentInk:"#35a7ff";filled:panel.autoTranslation;symbol:"translate";description:panel.autoTranslation?"Tradução automática ligada: desligar":"Tradução automática pt-BR: ligar"; onClicked:{panel.autoTranslation=!panel.autoTranslation;if(panel.autoTranslation)panel.ensureLyrics()} }
                     ActionIcon { accentInk:panel.tone.accent;symbol:"font";description:"Fontes e cores";onClicked:appearance.open() }
-                    ActionIcon { objectName:"songLivingSettings";accentInk:panel.tone.accent;symbol:"palette";description:"Living Sound 3D e fontes alternativas de letras";onClicked:livingDialog.open() }
                     ActionIcon { accentInk:panel.tone.accent;symbol:"expand";description:"Expandir letras em tela cheia";onClicked:fullscreen.present() }
                     ActionIcon { objectName:"songSyncToggle";accentInk:"#35a7ff";filled:panel.controller.syncEnabled;symbol:"sync";description:panel.controller.syncEnabled?"Sincronia ligada: desligar":"Sincronia da letra: ligar";onClicked:panel.controller.syncEnabled=!panel.controller.syncEnabled }
                     ActionIcon { objectName:"songExportSync";symbol:"save";description:"Baixar o ajuste de sincronia";onClicked:syncExport.open() }
@@ -610,7 +620,6 @@ Dialog {
     footer:Label {padding:8;font.pixelSize:11;color:panel.tone.textSecondary;wrapMode:Text.WordWrap;text:{panel.revision;const info=panel.controller.storageInfo || ({});const kb=n=>n>=1048576?(n/1048576).toFixed(2)+" MiB":(n/1024).toFixed(1)+" KiB";return "Biblioteca no aparelho: "+kb(info.databaseBytes || 0)+(info.lastBackupBytes?" • Último backup exportado: "+kb(info.lastBackupBytes):" • Nenhum backup exportado neste aparelho")}}
     ClimateDetail{id:climate;controller:panel.controller;days:period.currentIndex<0?7:period.currentValue}
     LyricStyleDialog{id:appearance;controller:panel.controller}
-    LivingGraphicsDialog{id:livingDialog;companionController:panel.controller}
     LyricsFullscreen{id:fullscreen;onRefreshRequested:panel.translatedTrack="";controller:panel.controller;playing:panel.playing;position:panel.position;metrics:panel.audioEngine ? panel.audioEngine.metrics : ({})}
     SongShareDialog{id:shareSong;objectName:"songShareDialog"}
     Dialog { id: createDialog; anchors.centerIn: parent; title:"Criar playlist pessoal"; standardButtons: Dialog.Ok|Dialog.Cancel; TextField { id: newName; placeholderText:"Nome da playlist"; maximumLength:100 } onAccepted: {let id=panel.controller.createPlaylist(newName.text);if(id&&panel.controller.current.title)panel.controller.addToPlaylist(id,panel.controller.current);newName.clear()} }

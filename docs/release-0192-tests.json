@@ -1,0 +1,136 @@
+{
+  "version": "0.19.2",
+  "androidVersionCode": 58,
+  "recordedAtUtc": "2026-12-02T02:35:00Z",
+  "sample": "Dados sintéticos (faixa de 120 BPM e capa geradas localmente), modo de teste isolado do IndieTonal e AVD dedicada Tonal_Local_20261015; sem aparelho físico Android e sem Spotify autenticado ao vivo.",
+  "windows": {
+    "releaseCtestPassed": 16,
+    "releaseCtestTotal": 16,
+    "releaseCtestSeconds": 187.69,
+    "livingSceneChecks": {
+      "status": "PASS",
+      "newStage": "7 - deslocamento médio em 2 s >= 0,06 da cena nos 8 temas e pausa mais calma, porém viva",
+      "meanDisplacement2s": {
+        "tonal": 0.1331,
+        "aurora": 0.1438,
+        "solar": 0.198,
+        "neon": 0.1456,
+        "oceano": 0.2228,
+        "grafite": 0.1103,
+        "halloween": 0.2135,
+        "natal": 0.2281
+      },
+      "sameTestAgainst0191Engine": {
+        "status": "FAIL",
+        "failedThemes": [
+          "tonal",
+          "aurora",
+          "neon",
+          "grafite",
+          "natal"
+        ],
+        "pausedSceneCheck": "FAIL",
+        "meanDisplacement2s": {
+          "tonal": 0.0507,
+          "aurora": 0.0367,
+          "solar": 0.0677,
+          "neon": 0.0585,
+          "oceano": 0.0621,
+          "grafite": 0.0448,
+          "halloween": 0.0682,
+          "natal": 0.0482
+        }
+      }
+    },
+    "qmlUiPassed": 63,
+    "qmlUiSuites": {
+      "lyrics": "9/9",
+      "playlist": "6/6",
+      "mix": "37/37",
+      "halloween": "3/3",
+      "christmas": "8/8"
+    },
+    "staticChecks": {
+      "check_themes": "8 temas, 358 checagens",
+      "check_style_lists": "PASS"
+    },
+    "indieTonalSmokeCaptures": {
+      "method": "IndieTonal --smoke-test, página da música, faixa sintética tocando, capturas com 1,5 s de diferença, pixels do cenário com diferença > 40",
+      "changedPixels": {
+        "natal": 26616,
+        "tonal": 5763,
+        "halloween": 9282,
+        "natalStaticProfile": 0
+      },
+      "settingsApplied": {
+        "coverScale": 0.7,
+        "santaScale": 0.46,
+        "profile": "static"
+      }
+    },
+    "portable": {
+      "version": "0.19.2",
+      "smoke": [
+        {
+          "program": "TonalHub.exe",
+          "exitCode": 0
+        },
+        {
+          "program": "IndieTonal.exe",
+          "exitCode": 0
+        },
+        {
+          "program": "Tonalify.exe",
+          "exitCode": 0
+        }
+      ],
+      "files": 1450,
+      "zipCrc": true,
+      "exeHashesMatch": true,
+      "privateRuntimePackaged": false
+    },
+    "installer": "Inno Setup 0.19.2.0 gerado"
+  },
+  "android": {
+    "hostJvmChecks": {
+      "PlaybackSafetyChecks": 20084,
+      "SpotifyCatalogPolicyChecks": 87,
+      "CatalogFormatChecks": 21,
+      "LyricColorChecks": 17,
+      "LivingCoreJavaChecks": "PASS"
+    },
+    "gradle": [
+      "assembleRelease (universal)",
+      "assembleRelease PhoneOnly (arm64-v8a)",
+      "assembleBenchmark"
+    ],
+    "apkVerification": {
+      "alignment16KiB": true,
+      "certificateSha256": "464ae7cf34f4f145541569db215f8fcdef5deda1be31921d8e366eed20aa22c2",
+      "secretsPresent": false,
+      "versionCode": 58
+    },
+    "avd": {
+      "device": "Tonal_Local_20261015 (emulator-5560, sem GPU)",
+      "variant": "benchmark",
+      "findings": [
+        "cena nativa destruída ao desanexar a página e nunca recriada (corrigido com ensureNative)",
+        "partículas desenhadas quase transparentes (corrigido com núcleo visível e opacidade maior)"
+      ],
+      "log": "TonalLiving: scene running theme=<tema> particles=96 fps=30 profile=3; a AVD reduziu sozinha para Econômica (36 partículas)",
+      "changedPixels1_5s": {
+        "tonal": 1731,
+        "natal": 17261,
+        "halloween": 2251
+      },
+      "menus": "Menu da conta com Configurações gráficas e Escolher fontes das letras das músicas; diálogo gráfico aberto e conferido",
+      "incident": "System UI isn't responding exibido uma vez pela AVD; fechado com Wait antes das medições"
+    }
+  },
+  "limits": [
+    "Sem aparelho físico Android",
+    "Sem Spotify autenticado ao vivo",
+    "Capturas e AVD não medem FPS, CPU ou bateria em aparelho; sem benchmark novo"
+  ],
+  "additionalPcToolsInstalled": []
+}

@@ -19,7 +19,12 @@ AnimatedImage {
     property string activeClipFile: "santa.webp"
     property double lastSwitchMs: 0
     property real clipFade: 1.0
-    readonly property bool animationRunning: visible && enabledByLiving && musicPlaying && animationAllowed && !pausedByLiving && (!Window.window || Window.window.active)
+    readonly property bool staticProfile: !!(living && living.effectiveProfile === "static")
+    readonly property bool poked: !!(dir && dir.poked)
+    property int pokeCount: 0
+    // Dança com a música; um clique (ou passar o mouse) faz ele tocar o sino ou acenar
+    // por um instante, mesmo com a música pausada.
+    readonly property bool animationRunning: visible && enabledByLiving && (musicPlaying || poked) && animationAllowed && !pausedByLiving && !staticProfile && (!Window.window || Window.window.active)
 
     function clipFileForPose(pose) {
         switch (pose) {
@@ -132,6 +137,20 @@ AnimatedImage {
             y: santa.dir && santa.animationRunning ? (santa.dir.santaOffsetY || 0.0) * santa.height : 0.0
         }
     ]
+    HoverHandler {
+        id: santaHover
+        enabled: santa.visible && santa.enabledByLiving && !santa.pausedByLiving && !santa.staticProfile
+        cursorShape: Qt.PointingHandCursor
+        onHoveredChanged: if (hovered && santa.living && typeof santa.living.pokeSanta === "function" && !santa.poked) santa.living.pokeSanta("farewell")
+    }
+    TapHandler {
+        enabled: santaHover.enabled
+        onTapped: {
+            if (!santa.living || typeof santa.living.pokeSanta !== "function") return
+            santa.pokeCount++
+            santa.living.pokeSanta(santa.pokeCount % 2 === 1 ? "accent" : "skip-turn")
+        }
+    }
     Rectangle {
         z: -1
         visible: santa.visible && santa.enabledByLiving

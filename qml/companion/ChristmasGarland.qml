@@ -12,11 +12,13 @@ Item {
     property real coverHeight: 0
     property bool playing: false
     property bool animationAllowed: true
+    // Configurações gráficas: "Decorações do tema" e "Parar animações" valem para todas as telas.
+    readonly property bool decorationsAllowed: typeof livingScene === "undefined" || !livingScene || livingScene.decorationsAnimated !== false
     property real phase: 0
     property bool ownClock: true   // false when another surface drives phase
     readonly property var living: typeof livingScene !== "undefined" ? livingScene : null
     readonly property bool pausedByLiving: !!(living && living.settings && (living.settings.decorativePaused || living.settings.reduceMotion))
-    readonly property bool animationRunning: visible && playing && animationAllowed && !pausedByLiving && (!Window.window || Window.window.active)
+    readonly property bool animationRunning: visible && playing && animationAllowed && decorationsAllowed && !pausedByLiving && (!Window.window || Window.window.active)
     readonly property real bulbSide: coverWidth * Data.bulbLength * Data.spriteSpan
 
     width: coverWidth * (1 + 2 * Data.margin)

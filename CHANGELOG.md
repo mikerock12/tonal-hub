@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.19.2 — 01/12/2026 (Animações que se mexem e Configurações gráficas)
+
+- **Animações de volta:** partículas atravessam a cena em segundos (antes ~0,02 da tela por segundo), ficam maiores, com núcleo visível, cintilam, acendem com a batida e têm um plano por cima da capa. No Android o laço de quadros religa ao aparecer na tela e a cena nativa é recriada quando a página volta.
+- **Papai Noel interativo:** segue play, pausa e troca de faixa (pulo manual gira, fim natural rege a passagem), dança com a música, acena ao passar o mouse e toca o sino com um clique ou toque.
+- **Configurações gráficas no menu principal:** Animações ligadas, Qualidade (Automática, Máxima, Equilibrada, Econômica, Parada), Partículas e quantidade, Decorações do tema, Papai Noel, Reagir à música, Reagir ao mouse/toque, tamanho da capa e do Papai Noel. Tudo vale na hora. Removidas as 11 opções que não tinham efeito.
+- **Escolher fontes das letras das músicas** também no menu principal, separado dos gráficos.
+- Detalhes, causas e limites: [docs/GRAPHICS_SETTINGS_0192.md](docs/GRAPHICS_SETTINGS_0192.md).
+
 ## 0.19.1 — 01/12/2026 (Quotas Spotify estabilizadas e Papai Noel 3D Multi-Clipes)
 
 - **Fim do bloqueio constante de 6 h → 11 h na Web API do Spotify:** eliminação do polling de `me/player` a cada 3 s em pausa no Android (substituído por eventos nativos + polling apenas quando tocando) e ajuste para 30 s/60 s/120 s no Windows; remoção das consultas `/artists/{id}` redundantes e chamadas duplicadas no catálogo; detecção real de reinicialização/suspensão no relógio monotônico do cooldown; limpeza automática do cooldown ao trocar de `Client ID`; cache de sessão com fallback `stale-while-429` para manter listas já carregadas e motor Spotify Connect utilizáveis durante bloqueios temporários; banner com horário previsto de liberação e atalho para troca de `Client ID`.

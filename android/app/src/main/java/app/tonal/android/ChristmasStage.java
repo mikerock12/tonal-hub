@@ -12,6 +12,7 @@ import android.graphics.drawable.AnimatedImageDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Process;
 import android.os.SystemClock;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -60,6 +61,11 @@ final class ChristmasStage extends FrameLayout implements Runnable {
     boolean running;
     float phase;
     LivingSceneView living;
+    // Toque no Papai Noel: sino ou giro por um instante, mesmo com a música pausada.
+    private long pokeUntilMs;
+    private int pokePose = 4, pokeCount;
+    private float downX, downY;
+    private final Runnable configListener = () -> { removeCallbacks(this); post(this); invalidate(); };
 
     ChristmasStage(Context context, ImageView cover, BooleanSupplier playing, int overhang) {
         super(context);
@@ -109,14 +115,15 @@ final class ChristmasStage extends FrameLayout implements Runnable {
     private void syncSantaClip() {
         if (!isAttachedToWindow() || !LivingConfig.current.santaEnabled) return;
         if (living == null) return;
-        int pose = living.santaPose();
-        String desired = living.isLowBudgetProfile() ? DEFAULT_CLIP : clipAssetForPose(pose);
+        boolean poked = SystemClock.uptimeMillis() < pokeUntilMs;
+        int pose = poked ? pokePose : living.santaPose();
+        String desired = living.isLowBudgetProfile() && !poked ? DEFAULT_CLIP : clipAssetForPose(pose);
         if (desired.equals(activeAsset) && santa != null) {
             pendingAsset = null;
             return;
         }
         long now = SystemClock.uptimeMillis();
-        boolean urgent = !living.isLowBudgetProfile() && isUrgentPose(pose);
+        boolean urgent = (poked || !living.isLowBudgetProfile()) && isUrgentPose(pose);
         if (urgent || santa == null || lastSwitchMs == 0L || (now - lastSwitchMs) >= AMBIENT_HOLD_MS) {
             pendingAsset = null;
             ambientPendingSinceMs = 0L;
@@ -217,10 +224,12 @@ final class ChristmasStage extends FrameLayout implements Runnable {
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        LivingConfig.listen(configListener);
         post(this);
     }
 
     @Override protected void onDetachedFromWindow() {
+        LivingConfig.unlisten(configListener);
         removeCallbacks(this);
         ChristmasLights.leave(tick);
         if (santa != null) {
@@ -245,9 +254,45 @@ final class ChristmasStage extends FrameLayout implements Runnable {
     }
 
     private boolean shouldRun() {
-        return !LivingConfig.current.decorativePaused && !LivingConfig.current.reduceMotion && playing.getAsBoolean()
-            && SeasonalDrawables.visible(this, area) && ChristmasLights.allowed(getContext());
+        LivingConfig c = LivingConfig.current;
+        boolean poked = SystemClock.uptimeMillis() < pokeUntilMs;
+        return c.animationsOn() && c.profile != LivingNative.PROFILE_STATIC && (playing.getAsBoolean() || poked)
+            && SeasonalDrawables.onScreen(this, area) && ChristmasLights.allowed(getContext());
     }
+
+    /** Área do Papai Noel no último quadro, para reconhecer o toque nele. */
+    private boolean onSanta(float x, float y) {
+        return santa != null && LivingConfig.current.santaEnabled && !target.isEmpty()
+            && target.contains(Math.round(x), Math.round(y));
+    }
+
+    @Override public boolean onInterceptTouchEvent(MotionEvent ev) {
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN && onSanta(ev.getX(), ev.getY())) {
+            downX = ev.getX(); downY = ev.getY();
+            return true;
+        }
+        return super.onInterceptTouchEvent(ev);
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent ev) {
+        int a = ev.getActionMasked();
+        if (a == MotionEvent.ACTION_DOWN) { downX = ev.getX(); downY = ev.getY(); return onSanta(downX, downY); }
+        if (a == MotionEvent.ACTION_UP && Math.abs(ev.getX() - downX) + Math.abs(ev.getY() - downY) < 24 * getResources().getDisplayMetrics().density) {
+            LivingConfig c = LivingConfig.current;
+            if (c.animationsOn() && c.profile != LivingNative.PROFILE_STATIC) {
+                pokeCount++;
+                pokePose = pokeCount % 2 == 1 ? 4 : 6; // sino, depois giro
+                pokeUntilMs = SystemClock.uptimeMillis() + 1600;
+                removeCallbacks(this);
+                post(this);
+                performClick();
+            }
+            return true;
+        }
+        return a == MotionEvent.ACTION_MOVE;
+    }
+
+    @Override public boolean performClick() { super.performClick(); return true; }
 
     @Override public void run() {
         boolean next = shouldRun();
@@ -277,7 +322,8 @@ final class ChristmasStage extends FrameLayout implements Runnable {
     private final Runnable tick = new Runnable() {
         public void run() {
             if (shouldRun()) {
-                phase += ChristmasLights.STEP;
+                // Luzes e guirlanda seguem "Decorações do tema"; o Papai Noel tem opção própria.
+                if (LivingConfig.current.decorationsAnimated()) phase += ChristmasLights.STEP;
                 syncSantaClip();
                 invalidate();
             } else {

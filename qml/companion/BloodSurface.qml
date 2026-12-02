@@ -12,10 +12,12 @@ Canvas {
     property bool showThumb: true
     property bool playing: false
     property bool animationAllowed: true
+    // Configurações gráficas: "Decorações do tema" e "Parar animações" valem para todas as telas.
+    readonly property bool decorationsAllowed: typeof livingScene === "undefined" || !livingScene || livingScene.decorationsAnimated !== false
     property color fillColor: "#c52132"
     property color endColor: "#f04b3c"
     property real phase: 0
-    readonly property bool animationRunning: visible && enabled && playing && animationAllowed && progress > 0 && (!Window.window || Window.window.active)
+    readonly property bool animationRunning: visible && enabled && playing && animationAllowed && decorationsAllowed && progress > 0 && (!Window.window || Window.window.active)
     implicitHeight: 44
     onProgressChanged: requestPaint()
     onBarHeightChanged: requestPaint()

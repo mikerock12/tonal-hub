@@ -18,6 +18,7 @@ Rectangle {
         lyricMode: ""
         playing: root.player.isPlaying
         active: root.visible && Nav.rightPanel === "nowplaying"
+        planeMask: 3
         backdropOpacity: 0.42
         scrimOpacity: 0.50
     }
@@ -74,8 +75,9 @@ Rectangle {
                 id: nowCover
                 // The panel clips, so the cover steps in to leave the strands room.
                 readonly property real inset: Theme.themeId === "natal" ? 16 : 0
-                x: inset
-                width: parent.width - 2 * inset
+                readonly property real coverScale: typeof livingScene !== "undefined" && livingScene && livingScene.settings && livingScene.settings.coverScale ? livingScene.settings.coverScale : 1.0
+                width: (parent.width - 2 * inset) * coverScale
+                x: (parent.width - width) / 2
                 height: width
                 readonly property bool christmas: Theme.themeId === "natal" && nowArt.ready
                 readonly property bool animated: root.visible && Nav.rightPanel === "nowplaying"
@@ -105,6 +107,16 @@ Rectangle {
                     x: nowCover.width - width + nowCover.width * .008
                     y: nowCover.height - height + nowCover.width * .006
                     musicPlaying: root.player.isPlaying; animationAllowed: nowCover.animated
+                }
+                Personal.LivingSceneOverlay {
+                    objectName: "nowFrontParticles"
+                    anchors.fill: parent
+                    themeId: Theme.themeId
+                    lyricMode: ""
+                    playing: root.player.isPlaying
+                    active: nowCover.animated
+                    planeMask: 4
+                    showBackdrop: false
                 }
             }
 

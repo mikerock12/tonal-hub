@@ -27,6 +27,8 @@ final class LivingConfig {
     boolean trackTransitions = true;
     boolean batterySaverRespect = true;
     int visualOffsetMs = 0;
+    boolean themeDecorations = true; // luzes, guirlanda, sangue e aros do tema animados
+    float coverScale = 1.0f;         // 0.60..1.00 do espaço da capa na página da música
 
     // 5+ alternative lyric providers enabled by default after LRCLIB.
     boolean lyricLocalSidecar = true;
@@ -38,6 +40,18 @@ final class LivingConfig {
     boolean lyricOvh = true;
 
     static volatile LivingConfig current = new LivingConfig();
+    private static final java.util.concurrent.CopyOnWriteArrayList<Runnable> LISTENERS = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    /** Telas abertas (página da música, letra em tela cheia) aplicam a mudança na hora. */
+    static void listen(Runnable r) { if (r != null) LISTENERS.addIfAbsent(r); }
+    static void unlisten(Runnable r) { LISTENERS.remove(r); }
+
+    /** Decorações do tema (luzes, guirlanda, sangue, aros) podem se mexer agora. */
+    boolean decorationsAnimated() {
+        return themeDecorations && !decorativePaused && !reduceMotion && profile != LivingNative.PROFILE_STATIC;
+    }
+    boolean animationsOn() { return !decorativePaused && !reduceMotion; }
 
     static LivingConfig load(Context ctx) {
         LivingConfig c = new LivingConfig();
@@ -71,6 +85,12 @@ final class LivingConfig {
         c.lyricQqMusic = p.getBoolean("lyricQqMusic", true);
         c.lyricMigu = p.getBoolean("lyricMigu", true);
         c.lyricOvh = p.getBoolean("lyricOvh", true);
+        c.themeDecorations = p.getBoolean("themeDecorations", true);
+        c.coverScale = Math.max(0.60f, Math.min(1.0f, p.getFloat("coverScale", 1.0f)));
+        // O menu simplificado não mostra "Reduzir movimento" nem "Alta": o efeito é mantido
+        // com as opções equivalentes, que o usuário consegue desfazer no menu novo.
+        if (c.reduceMotion) { c.reduceMotion = false; c.decorativePaused = true; }
+        if (c.profile == LivingNative.PROFILE_HIGH) c.profile = LivingNative.PROFILE_ULTRA;
         current = c;
         return c;
     }
@@ -108,8 +128,18 @@ final class LivingConfig {
             .putBoolean("lyricQqMusic", lyricQqMusic)
             .putBoolean("lyricMigu", lyricMigu)
             .putBoolean("lyricOvh", lyricOvh)
+            .putBoolean("themeDecorations", themeDecorations)
+            .putFloat("coverScale", coverScale)
             .apply();
+        notifyChanged();
     }
+
+    static void notifyChanged() {
+        Runnable post = () -> { for (Runnable r : LISTENERS) { try { r.run(); } catch (RuntimeException ignored) {} } };
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) post.run(); else MAIN.post(post);
+    }
+
+    static LivingConfig defaults() { return new LivingConfig(); }
 
     void applyToNative(long handle) {
         if (!LivingNative.READY || handle == 0) return;
