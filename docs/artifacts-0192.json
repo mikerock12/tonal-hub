@@ -26,5 +26,21 @@
   ],
   "androidCertificateSha256": "464ae7cf34f4f145541569db215f8fcdef5deda1be31921d8e366eed20aa22c2",
   "alignment16KiB": true,
-  "additionalPcToolsInstalled": []
+  "additionalPcToolsInstalled": [],
+  "productMerge": "e5105150c2f284365b368b7cd6a11785d3664c42",
+  "pullRequest": 85,
+  "ci": "4/4 (android-components na reexecução)",
+  "portal": {
+    "pullRequest": 101,
+    "merge": "9dcb7e5ae99dc5943430028559e7dc471d2372c6",
+    "workerVersion": "9d9992da-3f45-481c-a3df-071235a3a05d",
+    "verify": "62/62",
+    "productionChecked": [
+      "api versões e sha256",
+      "redirect dos downloads para v0.19.2",
+      "catálogo 0.19.2",
+      "privado 401"
+    ]
+  },
+  "privateBackupFolder": "1ye_vAsqF4Mya69pvbzH5O80FEC8i8uzO"
 }
