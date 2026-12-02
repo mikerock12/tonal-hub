@@ -90,6 +90,8 @@ struct LivingSettings {
   bool trackTransitions = true;
   bool batterySaverRespect = true;
   int visualOffsetMs = 0;           // -500..+500 ms (calibração Bluetooth)
+  bool themeDecorations = true;     // luzes, guirlanda, sangue, aros e teias do tema animados
+  float coverScale = 1.0f;          // 0.60..1.00 da área disponível para a capa da música
 };
 
 struct QualitySnapshot {
@@ -110,7 +112,11 @@ struct Particle {
   float scale = 1.0f;
   float rotation = 0.0f;
   float vrot = 0.0f;
-  float alpha = 1.0f;
+  float alpha = 1.0f;              // alpha exibido neste quadro (fade + cintilação + batida)
+  float baseAlpha = 1.0f;          // alpha de repouso definido no nascimento
+  float baseScale = 1.0f;          // escala de repouso (a batida pulsa a partir dela)
+  float drift = 1.0f;              // variação individual de velocidade (0.75..1.3)
+  float twinkle = 0.0f;            // fase própria de cintilação
   float life = 0.0f;
   float maxLife = 6.0f;
   uint8_t variant = 0;            // 0..3 sprite/cor
@@ -227,6 +233,16 @@ public:
 
   // Avança física das partículas, luzes e coreografia (dt em segundos).
   void step(float dtSec, int64_t nowMonoMs);
+
+  // Cenas secundárias (mais de uma superfície na mesma janela) reutilizam a análise
+  // feita pelo controlador principal em vez de consumir o anel PCM outra vez.
+  void adoptBeat(const BeatFeatures &beat) { m_beat = beat; }
+  // Superfícies secundárias seguem o perfil efetivo decidido pelo controlador
+  // principal (uma única decisão adaptativa por janela).
+  void mirrorQuality(QualityProfile effective, const std::string &reason) {
+    m_effectiveProfile = effective;
+    m_degradeReason = reason;
+  }
 
   const std::array<Particle, kMaxParticles> &particles() const { return m_particles; }
   size_t activeParticleCount() const { return m_activeCount; }

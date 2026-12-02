@@ -4,9 +4,11 @@ import QtQuick.Window
 Canvas {
     id: ring
     property bool animationAllowed: true
+    // Configurações gráficas: "Decorações do tema" e "Parar animações" valem para todas as telas.
+    readonly property bool decorationsAllowed: typeof livingScene === "undefined" || !livingScene || livingScene.decorationsAnimated !== false
     property real phase: 0
     property bool ownClock: true   // false when the song page drives phase
-    readonly property bool animationRunning: visible && enabled && animationAllowed && Window.window && Window.window.active
+    readonly property bool animationRunning: visible && enabled && animationAllowed && decorationsAllowed && Window.window && Window.window.active
     onPhaseChanged: requestPaint()
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()

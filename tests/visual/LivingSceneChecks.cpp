@@ -228,6 +228,50 @@ int main() {
             "pause sets Paused director state");
   }
 
+  // 7. Movimento visível: em 2 s cada tema desloca as partículas de forma perceptível.
+  //    A 0.19.x integrava a gravidade contra um arrasto alto (~0,02 tela/s) e o
+  //    cenário parecia estático; este limite reprova aquela física.
+  {
+    for (const char *t : {"tonal", "aurora", "solar", "neon", "oceano", "grafite", "halloween", "natal"}) {
+      LivingSceneEngine eng(321u);
+      LivingSettings s;
+      s.profile = QualityProfile::Balanced;
+      eng.setSettings(s);
+      eng.setTheme(t);
+      eng.onPlaybackState(1, true, false, false, 0);
+      eng.step(0.033f, 0);
+      const size_t n = eng.activeParticleCount();
+      std::vector<float> y0(n), x0(n);
+      for (size_t i = 0; i < n; ++i) { y0[i] = eng.particles()[i].y; x0[i] = eng.particles()[i].x; }
+      for (int f = 1; f <= 60; ++f)
+        eng.step(1.0f / 30.0f, f * 33);
+      double moved = 0.0;
+      size_t counted = 0;
+      for (size_t i = 0; i < n; ++i) {
+        const double d = std::hypot(double(eng.particles()[i].x - x0[i]), double(eng.particles()[i].y - y0[i]));
+        if (d < 0.5) { moved += d; ++counted; } // ignora quem renasceu do outro lado
+      }
+      const double mean = counted ? moved / double(counted) : 0.0;
+      std::printf("theme %s mean 2s displacement %.4f\n", t, mean);
+      require(mean >= 0.06, "particles travel a visible distance in 2 s");
+    }
+    // Pausa: o cenário continua vivo, porém mais calmo que tocando.
+    LivingSceneEngine playing(5u), paused(5u);
+    playing.setTheme("natal");
+    paused.setTheme("natal");
+    playing.onPlaybackState(1, true, false, false, 0);
+    paused.onPlaybackState(1, false, false, false, 0);
+    for (int f = 0; f < 40; ++f) { playing.step(0.025f, f * 25); paused.step(0.025f, f * 25); }
+    double vp = 0, vq = 0;
+    for (size_t i = 0; i < playing.activeParticleCount(); ++i) vp += std::fabs(playing.particles()[i].vy);
+    for (size_t i = 0; i < paused.activeParticleCount(); ++i) vq += std::fabs(paused.particles()[i].vy);
+    require(vq > 0.0 && vq < vp, "paused scene keeps moving, calmer than while playing");
+    bool alphaOk = true;
+    for (size_t i = 0; i < playing.activeParticleCount(); ++i)
+      if (!(playing.particles()[i].alpha >= 0.0f && playing.particles()[i].alpha <= 1.0f)) alphaOk = false;
+    require(alphaOk, "displayed alpha stays within 0..1");
+  }
+
   if (failures) {
     std::printf("%d living scene check(s) failed\n", failures);
     return 1;

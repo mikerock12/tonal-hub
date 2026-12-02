@@ -45,7 +45,7 @@ ApplicationWindow {
         playAt(playQueue.findIndex(entry => entry.provider === item.provider && entry.id === item.id))
     }
     function stopPlayback() { playQueue = []; queueIndex = -1; audio.returnToSpotify() }
-    function showPanel(name) { if(name==="music")openMusic();else if(name==="song")openMusic(true);else if(name==="statistics")openMusic(false,1);else if (name === "connections") { config.populate(); config.open() } else if (name === "effects") effects.open(); else if (name === "shows") selectedKind = "show" }
+    function showPanel(name) { if(name==="graphics"){indieGraphics.open();return}if(name==="lyric-sources"){indieLyricSources.open();return}if(name==="music")openMusic();else if(name==="song")openMusic(true);else if(name==="statistics")openMusic(false,1);else if (name === "connections") { config.populate(); config.open() } else if (name === "effects") effects.open(); else if (name === "shows") selectedKind = "show" }
     Connections { target: hub; function onError(message) { window.notice = message } }
     Connections {
         target: catalog
@@ -73,6 +73,15 @@ ApplicationWindow {
             ComboBox { objectName:"indieThemeSelector";visible: !hubMode; model: indieTheme.themes; textRole: "name"; currentIndex: Math.max(0, model.findIndex(t => t.id === indieTheme.themeId)); onActivated: indieTheme.themeId = model[index].id; Accessible.name: "Tema do IndieTonal" }
             Button { text: "Conexões"; visible: !hubMode; onClicked: { config.populate(); config.open() } }
             Button { text: "Áudio"; visible: !hubMode; onClicked: effects.open() }
+            Button {
+                id: settingsButton; objectName: "indieSettingsButton"; text: "Configurações ▾"; visible: !hubMode
+                onClicked: settingsMenu.popup(settingsButton, 0, settingsButton.height)
+                Menu {
+                    id: settingsMenu
+                    MenuItem { objectName: "indieGraphicsItem"; text: "Configurações gráficas…"; onTriggered: indieGraphics.open() }
+                    MenuItem { objectName: "indieLyricSourcesItem"; text: "Escolher fontes das letras das músicas…"; onTriggered: indieLyricSources.open() }
+                }
+            }
             Personal.ActionIcon {symbol:"chart";description:"Estatísticas";visible:!hubMode;onClicked:window.openMusic(false,1)}
             Personal.ActionIcon {symbol:"save";description:"Backup e restauração";visible:!hubMode;onClicked:{if(musicLoader.item){window.openMusic();musicLoader.item.showBackup()}else{window.backupRequested=true;window.openMusic()}}}
             Button { text: "Sua música"; visible: !hubMode; onClicked: window.openMusic() }
@@ -295,4 +304,6 @@ ApplicationWindow {
             }
         }
     }
+    Personal.GraphicsSettingsDialog { id: indieGraphics; parent: Overlay.overlay }
+    Personal.LyricSourcesDialog { id: indieLyricSources; parent: Overlay.overlay; companionController: music }
 }

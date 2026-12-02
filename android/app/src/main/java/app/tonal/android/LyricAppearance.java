@@ -152,8 +152,6 @@ final class LyricAppearance {
             changed.run();
         });
         body.addView(christmasPreset);
-        TextView providersBtn=ui.action("Living 3D & Fontes alternativas de letras",()->LivingSettingsDialog.show(a,null,changed));
-        body.addView(providersBtn);
         ScrollView scroll=new ScrollView(a);scroll.addView(body);
         // Menu previews re-read the stored style when opened, so they follow the colors just chosen.
         new AlertDialog.Builder(a).setTitle("Fontes e cores das letras").setView(scroll).setPositiveButton("Concluir",null).show();
