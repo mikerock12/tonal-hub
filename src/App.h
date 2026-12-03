@@ -4,6 +4,8 @@
 #include <QJSValue>
 #include <QIcon>
 #include <QObject>
+#include <QUrl>
+#include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
 class QJSEngine;
@@ -136,6 +138,11 @@ public:
 
     Q_INVOKABLE void copyToClipboard(const QString &text) const;
     Q_INVOKABLE QString clipboardText() const;
+    // 0.20.0: grava as playlists escolhidas em TXT/CSV, um arquivo por playlist, na pasta (URL file:///).
+    // Formato no núcleo compartilhado com o Android (src/playlist/PlaylistExport). Ver PlaylistFiles.h.
+    Q_INVOKABLE QVariantMap exportPlaylists(const QVariantList &playlists, const QUrl &folder, bool csv, bool semicolon) const;
+    // Abre a pasta no Explorador (após exportar).
+    Q_INVOKABLE void openFolder(const QUrl &folder) const;
     // Cor predominante de uma capa (para o degradê do cabeçalho, igual ao app oficial).
     // callback(colorString)
     Q_INVOKABLE void dominantColor(const QString &imageUrl, const QJSValue &callback);

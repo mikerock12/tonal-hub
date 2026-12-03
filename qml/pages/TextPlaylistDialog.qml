@@ -85,6 +85,11 @@ Dialog {
                 textFormat:Text.PlainText;wrapMode:Text.WordWrap;color:"#d7eaf3"}
         }
         ColumnLayout {visible:root.step===0;Layout.fillWidth:true;Layout.fillHeight:true
+            // 0.20.0: o caminho de volta. Exportar playlists salvas (pessoais e da conta) em TXT ou CSV.
+            RowLayout {Layout.fillWidth:true
+                Label {text:"Já tem playlists salvas? Exporte em TXT (reimportável aqui) ou CSV completo.";color:"#a8b0b7";Layout.fillWidth:true;wrapMode:Text.WordWrap}
+                Button {objectName:"exportSavedPlaylists";text:"Exportar playlists salvas…";onClicked:exportDialog.openWith([])}
+            }
             ColumnLayout {objectName:"draftsPanel";visible:root.controller.drafts.length>0;Layout.fillWidth:true;spacing:6
                 Label {text:"Continuar rascunho";color:"#ffffff";font.bold:true;font.pixelSize:16}
                 Repeater {model:root.controller.drafts
@@ -317,4 +322,5 @@ Dialog {
         Label {text:"A resposta anterior pode ter se perdido depois da criação. Só continue se conferiu a conta e deseja permitir uma nova playlist.";width:480;wrapMode:Text.WordWrap}
         onAccepted:root.controller.acknowledgeUncertainCreate()
     }
+    PlaylistExportDialog { id: exportDialog }
 }

@@ -1,5 +1,6 @@
 #include "CoreCases.hpp"
 #include "playlist/TextPlaylistImport.hpp"
+#include "playlist/PlaylistFiles.h"
 #include "companion/MusicCompanion.h"
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -317,6 +318,21 @@ int main(int argc,char **argv){QCoreApplication app(argc,argv);app.setOrganizati
         {MusicCompanion failed(nullptr,blocker.fileName());int writes=0;TextPlaylistImport importer(&failed,[&](const auto &,const auto &,const auto &,const auto &,const auto &,auto,auto){++writes;});
          QVariantMap t{{"provider","Spotify"},{"id","spotify:track:1234567890123456789012"},{"uri","spotify:track:1234567890123456789012"},{"title","Seether"}};
          auto id=failed.importPlaylist("Falha de disco","",QString(),{t});expectCore(importer.loadSaved(id),"failed-disk draft still accessible");importer.sync(false);waitFor([&]{return !importer.busy();});expectCore(writes==0,"external write occurred before durable local checkpoint");}
+        // 0.20.0: exportação TXT/CSV grava um arquivo por playlist, sem sobrescrever e com o nome saneado.
+        {QTemporaryDir out;QFile existing(out.filePath("Rock_90.csv"));expectCore(existing.open(QIODevice::WriteOnly),"export fixture");existing.write("antigo");existing.close();
+         const QVariantMap track{{"title","Seether"},{"artists",QStringList{"Veruca Salt","Convidado"}},{"album","American Thighs"},{"releaseDate","1994"},{"uri","spotify:track:1234567890123456789012"},{"provider","Spotify"},{"durationMs",196000},{"explicit",false}};
+         const QVariantList lists{QVariantMap{{"name","Rock/90"},{"source","Spotify"},{"tracks",QVariantList{track,track}}},QVariantMap{{"name","Rock/90"},{"tracks",QVariantList{track}}}};
+         auto result=tonal::playlist::writePlaylistExports(lists,out.path(),true,true,"03/12/2026 10:00");
+         const auto written=result["written"].toList();
+         expectCore(result["ok"].toBool()&&written.size()==2&&result["tracks"].toInt()==3,"export writes one CSV per playlist");
+         expectCore(QFileInfo(written[0].toString()).fileName()=="Rock_90 (2).csv"&&QFileInfo(written[1].toString()).fileName()=="Rock_90 (3).csv","export never overwrites existing names");
+         QFile first(written[0].toString());expectCore(first.open(QIODevice::ReadOnly),"export readable");const auto bytes=first.readAll();
+         expectCore(bytes.startsWith("\xEF\xBB\xBF" "posicao;musica;artistas")&&bytes.contains("1;Seether;Veruca Salt, Convidado;American Thighs;1994;3:16;196000")&&bytes.count("\r\n")==3,"export CSV with semicolons, BOM and one row per occurrence");
+         QFile old(existing.fileName());expectCore(old.open(QIODevice::ReadOnly)&&old.readAll()=="antigo","existing file preserved");
+         auto text=tonal::playlist::writePlaylistExports({lists[1]},out.path(),false,false,"03/12/2026 10:00");
+         QFile txt(text["written"].toList().value(0).toString());expectCore(txt.open(QIODevice::ReadOnly)&&txt.readAll().contains("# Rock/90\r\n# 1 música")&&txt.fileName().endsWith("Rock_90.txt"),"export TXT keeps the real name in the header");
+         auto missing=tonal::playlist::writePlaylistExports(lists,out.filePath("nao-existe"),false,false,"");
+         expectCore(!missing["ok"].toBool()&&missing["written"].toList().isEmpty(),"export refuses missing folder");}
         std::cout<<"TEXT_PLAYLIST_IMPORT_PASS native parsing, local-first, cloud transactions and interruption recovery\n";return 0;
     }catch(const std::exception &e){std::cerr<<"FAIL "<<e.what()<<'\n';return 1;}
 }
