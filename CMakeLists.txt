@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Tonal VERSION 0.19.2 LANGUAGES C CXX)
+project(Tonal VERSION 0.20.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -22,9 +22,9 @@ if(MSVC)
     target_compile_options(tonal_companion PRIVATE /utf-8 /W4)
     target_compile_options(tonal_living PRIVATE /utf-8 /W4)
 endif()
-add_library(tonal_playlist_core STATIC src/playlist/TextPlaylistCore.cpp src/playback/ListeningMixCore.cpp)
+add_library(tonal_playlist_core STATIC src/playlist/TextPlaylistCore.cpp src/playlist/PlaylistExport.cpp src/playback/ListeningMixCore.cpp)
 target_include_directories(tonal_playlist_core PUBLIC src)
-add_library(tonal_text_playlist STATIC src/playlist/TextPlaylistImport.hpp src/playlist/TextPlaylistImport.cpp)
+add_library(tonal_text_playlist STATIC src/playlist/TextPlaylistImport.hpp src/playlist/TextPlaylistImport.cpp src/playlist/PlaylistFiles.h src/playlist/PlaylistFiles.cpp)
 target_link_libraries(tonal_text_playlist PUBLIC tonal_playlist_core tonal_companion Qt6::Gui)
 if(MSVC)
     target_compile_options(tonal_playlist_core PRIVATE /utf-8 /W4)
@@ -117,6 +117,7 @@ qt_add_qml_module(Tonal
         qml/pages/LyricsPage.qml
         qml/pages/SetlistsPage.qml
         qml/pages/TextPlaylistDialog.qml
+        qml/pages/PlaylistExportDialog.qml
 )
 
 target_link_libraries(Tonal PRIVATE
@@ -250,6 +251,12 @@ if(BUILD_TESTING)
         target_compile_options(TonalTextPlaylistTests PRIVATE /utf-8)
     endif()
     add_test(NAME text_playlist_import COMMAND TonalTextPlaylistTests)
+    add_executable(TonalPlaylistExportChecks tests/playlist/ExportChecks.cpp)
+    target_link_libraries(TonalPlaylistExportChecks PRIVATE tonal_playlist_core)
+    if(MSVC)
+        target_compile_options(TonalPlaylistExportChecks PRIVATE /utf-8 /W4)
+    endif()
+    add_test(NAME playlist_export_queue_limit COMMAND TonalPlaylistExportChecks)
     add_executable(TonalCompanionTests tests/companion/CompanionTests.cpp)
     target_link_libraries(TonalCompanionTests PRIVATE tonal_companion)
     qt_add_resources(TonalCompanionTests "companion_rules" PREFIX "/companion" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES resources/music-rules.json)

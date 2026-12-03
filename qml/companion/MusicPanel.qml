@@ -265,9 +265,17 @@ Dialog {
                     Button {text:"Criar com Text to Tonalify…";onClicked:panel.textPlaylistRequested()}
                     Button {text:"Enviar / concluir no Spotify…";enabled:panel.selectedPlaylist.length>0;onClicked:panel.textPlaylistResume(panel.selectedPlaylist)}
                 }
-                Button {visible:panel.selectedPlaylist.length>0&&panel.transportPlayer!==null;text:"Adicionar esta playlist à fila";onClicked:{
-                    panel.transportPlayer.insertTracksInQueue(panel.controller.playlistTracks(panel.selectedPlaylist),2)
-                }}
+                RowLayout {visible:panel.selectedPlaylist.length>0
+                    Button {visible:panel.transportPlayer!==null;text:"Adicionar esta playlist à fila";onClicked:{
+                        panel.transportPlayer.insertTracksInQueue(panel.controller.playlistTracks(panel.selectedPlaylist),2)
+                    }}
+                    // 0.20.0: cartão personalizável; link só se a playlist já tiver cópia no Spotify.
+                    Button {objectName:"personalPlaylistShare";text:"Compartilhar cartão…";onClicked:{
+                        const d=panel.controller.playlistDetails(panel.selectedPlaylist)||{};const n=panel.controller.playlistTracks(panel.selectedPlaylist).length
+                        shareSong.presentCollection({title:d.name||"",subtitle:"Playlist pessoal · "+(n===1?"1 música":n+" músicas"),image:d.cover||"",
+                            link:/^[A-Za-z0-9]{22}$/.test(d.spotifyId||"")?"https://open.spotify.com/playlist/"+d.spotifyId:"",kind:"playlist"})
+                    }}
+                }
                 RowLayout {visible:panel.selectedPlaylist.length>0;Layout.fillWidth:true
                     property var info:{panel.revision;return panel.selectedPlaylist&&typeof panel.controller.playlistDetails==="function"?panel.controller.playlistDetails(panel.selectedPlaylist):({})}
                     Image {source:parent.info.cover || "";visible:source.toString().length>0;sourceSize.width:120;sourceSize.height:120;Layout.preferredWidth:90;Layout.preferredHeight:90;fillMode:Image.PreserveAspectFit}

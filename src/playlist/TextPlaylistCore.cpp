@@ -40,7 +40,8 @@ std::pair<std::string,bool> strip(std::string s) {
 bool ignored(const std::string &line) {
     const auto s=normalize(line);
     static const std::regex header(R"(^(set list|setlist|tracklist|track list|playlist|faixas|musicas|songs|tracks)( .*)?$)");
-    return s.empty()||std::regex_match(s,header)||line.starts_with("https://")||line.starts_with("http://")||
+    // "# " marca comentário: cabeçalho das listas exportadas pelo Tonalify (0.20.0), reimportáveis.
+    return s.empty()||line.starts_with("# ")||std::regex_match(s,header)||line.starts_with("https://")||line.starts_with("http://")||
            std::regex_search(s,std::regex(R"(^[0-9., ]+ (views|visualizacoes|subscribers|inscritos)\b)"));
 }
 bool showTitle(const std::string &s) {

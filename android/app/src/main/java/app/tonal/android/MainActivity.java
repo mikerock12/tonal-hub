@@ -388,6 +388,7 @@ public final class MainActivity extends Activity {
     enum QueuePlacement { ADDED, NEXT, LAST }
     private record QueueInsertion(JSONObject track, QueuePlacement placement) {}
     private final ArrayList<QueueInsertion> queueInsertions = new ArrayList<>();
+    private int queueRequested;
     int queueRevision(){return queueRevision;}
     private boolean queueFixture(){return BuildConfig.DEBUG&&getIntent().getBooleanExtra("queueEditorFixture",false);}
     boolean canEditQueue(){
@@ -478,29 +479,40 @@ public final class MainActivity extends Activity {
         insertTracksInQueue(Collections.singletonList(track),placement);
     }
     void insertTracksInQueue(java.util.List<JSONObject> tracks,QueuePlacement placement){
+        insertTracksInQueue(tracks,placement,tracks.size());
+    }
+    // 0.20.0: teto único da fila (PlaylistNative.queueMax, núcleo C++ compartilhado). Entra só o que
+    // cabe e o aviso diz quantas entraram. sourceTotal > tracks.size() quando a origem tinha mais
+    // músicas do que as carregadas para a fila (playlist ou álbum cortado no próprio teto).
+    void insertTracksInQueue(java.util.List<JSONObject> tracks,QueuePlacement placement,int sourceTotal){
         ArrayList<JSONObject> accepted=new ArrayList<>();
         for(JSONObject track:tracks)if(track.optString("uri").matches("spotify:track:[A-Za-z0-9]{22}"))accepted.add(track);
         if(!canEditQueue()||accepted.isEmpty()){
             notice("Inicie uma seleção no Tonalify antes de editar a fila.");
             return;
         }
-        if(queueInsertions.size()>=500){notice("A fila atingiu o limite de 500 músicas.");return;}
+        final int max=PlaylistNative.queueMax();
+        final int requested=accepted.size()+Math.max(0,sourceTotal-tracks.size());
+        if(queueInsertions.size()>=max){notice(PlaylistNative.queueLimitMessage(0,requested));return;}
         boolean start=queueInsertions.isEmpty();
-        for(JSONObject track:accepted){if(queueInsertions.size()>=500)break;queueInsertions.add(new QueueInsertion(track,placement));}
+        queueRequested+=requested;
+        for(JSONObject track:accepted){if(queueInsertions.size()>=max)break;queueInsertions.add(new QueueInsertion(track,placement));}
         if(!start)return;
         int revision=queueRevision;
         queueSnapshot(snapshot->{
             ArrayList<JSONObject> rows=snapshot.tracks();
             ArrayList<QueueInsertion> additions=new ArrayList<>(queueInsertions);
-            queueInsertions.clear();
+            int requestedAll=Math.max(queueRequested,additions.size());
+            queueInsertions.clear();queueRequested=0;
             if(snapshot.partial()){notice("A fila disponível é parcial. A ordem atual foi preservada.");return;}
             if(revision!=queueRevision||rows.isEmpty()){
                 notice("A música mudou. Tente adicionar novamente.");
                 return;
             }
+            int fits=PlaylistNative.queueFit(rows.size(),additions.size())[0];
             int added=0;
             for(QueueInsertion insertion:additions){
-                if(rows.size()>=500)break;
+                if(added>=fits||rows.size()>=max)break;
                 JSONObject item=new JSONObject();
                 for(Iterator<String> keys=insertion.track().keys();keys.hasNext();){
                     String key=keys.next();
@@ -512,9 +524,9 @@ public final class MainActivity extends Activity {
                 added++;
             }
             if(added>0&&!editQueue(rows,revision)){notice("Não foi possível editar esta fila.");return;}
-            if(added<additions.size())notice("A fila atingiu o limite de 500 músicas.");
-            else notice(added==1?"Música adicionada à fila.":added+" músicas adicionadas à fila.");
-        },error->{queueInsertions.clear();notice(error);});
+            if(added<requestedAll)notice(PlaylistNative.queueLimitMessage(added,requestedAll));
+            else notice(PlaylistNative.queueAddedMessage(added));
+        },error->{queueInsertions.clear();queueRequested=0;notice(error);});
     }
 
     void queueSnapshot(Consumer<ContextQueue.Snapshot> ready,Consumer<String> error){
@@ -564,7 +576,7 @@ public final class MainActivity extends Activity {
     // Tonalify has its own task now; leaving it returns to the Hub as before.
     private void leaveToHub(){HubActivity.open(this,HubActivity.class,"");finish();}
     private void openFile(){Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"audio/*","application/octet-stream"}).addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(intent,20);}
-    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);TextPlaylistWizard.photoResult(this,request,result,data);MusicPanel.photoResult(this,request,result,data);MusicPanel.backupResult(this,request,result,data);if(request==20&&result==RESULT_OK&&data!=null&&data.getData()!=null){Uri uri=data.getData();api.worker.execute(()->{try{
+    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);TextPlaylistWizard.photoResult(this,request,result,data);PlaylistExportDialog.folderResult(this,request,result,data);MusicPanel.photoResult(this,request,result,data);MusicPanel.backupResult(this,request,result,data);if(request==20&&result==RESULT_OK&&data!=null&&data.getData()!=null){Uri uri=data.getData();api.worker.execute(()->{try{
         File file=new File(getCacheDir(),"audio-open-"+System.nanoTime());try(InputStream input=getContentResolver().openInputStream(uri);OutputStream output=new FileOutputStream(file)){if(input==null)throw new IOException("Arquivo inacessível");byte[] bytes=new byte[65536];int n;long total=0;while((n=input.read(bytes))!=-1){total+=n;if(total>512L*1024*1024)throw new IOException("Limite desta prévia: 512 MB por arquivo");output.write(bytes,0,n);}}
         runOnUiThread(()->playLocal(file,"Arquivo local"));
     }catch(Exception error){runOnUiThread(()->status.setText(error.getMessage()));}});}}

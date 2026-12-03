@@ -1,6 +1,9 @@
 #include "App.h"
+#include "playlist/PlaylistFiles.h"
 
 #include <QClipboard>
+#include <QDateTime>
+#include <QDesktopServices>
 #include <QJsonArray>
 #include <QGuiApplication>
 #include <QJSEngine>
@@ -177,6 +180,18 @@ void App::restart()
 {
     s_restartRequested = true;
     QCoreApplication::quit();
+}
+
+QVariantMap App::exportPlaylists(const QVariantList &playlists, const QUrl &folder, bool csv, bool semicolon) const
+{
+    const auto when = QLocale(QLocale::Portuguese, QLocale::Brazil).toString(QDateTime::currentDateTime(), QStringLiteral("dd/MM/yyyy HH:mm"));
+    return tonal::playlist::writePlaylistExports(playlists, folder.toLocalFile(), csv, semicolon, when);
+}
+
+void App::openFolder(const QUrl &folder) const
+{
+    if (folder.isLocalFile())
+        QDesktopServices::openUrl(folder);
 }
 
 void App::copyToClipboard(const QString &text) const

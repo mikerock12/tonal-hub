@@ -1,0 +1,34 @@
+{
+  "version": "0.20.0",
+  "androidVersionCode": 59,
+  "recordedAtUtc": "2026-12-03T18:30:00Z",
+  "sample": "Dados sintéticos (playlists, faixas e respostas Spotify simuladas nos testes QML e C++); sem aparelho físico Android e sem Spotify autenticado ao vivo.",
+  "windows": {
+    "releaseCtestPassed": 17,
+    "releaseCtestTotal": 17,
+    "releaseCtestSeconds": 190.15,
+    "firstAttempt": "16/17: audio_ui_smoke falhou ao carregar CollectionPage porque SongShareDialog declarava a propriedade footer, que é FINAL no Dialog. Renomeada para cardFooter; a repetição passou 17/17.",
+    "playlistExportQueueLimit": "PLAYLIST_EXPORT_QUEUE_PASS 53 checagens (TXT com ida e volta pelo parser, CSV RFC 4180/BOM/;/fórmulas, nomes de arquivo, fitQueue e mensagens)",
+    "textPlaylistImport": "PASS (inclui gravação de exportações sem sobrescrever e pasta inexistente recusada)",
+    "qmlUi": {
+      "playlist": "7/7 (novo: test_export_saved_playlists com biblioteca pessoal + conta Spotify sintéticas, playlist de terceiros desabilitada, CSV com ;)",
+      "mix": "37/37 (test_playlist_added_to_current_queue cobre playlist e álbum na fila com o total da coleção)",
+      "lyrics": "9/9"
+    },
+    "themes": "THEMES_PASS 8 temas, 358 checagens",
+    "lyricStyleLists": "LYRIC_STYLE_LISTS_PASS"
+  },
+  "android": {
+    "nativeChecks": "tonal_playlist_export_checks compilado para x86_64 e arm64-v8a junto da libtonal_muse.so; no CI roda a mesma fonte com g++",
+    "javaCompile": "compilação Release pelo Gradle no build dos APKs",
+    "physicalDevice": false,
+    "spotifyAuthenticated": false
+  },
+  "notTested": [
+    "Aparelho físico Android",
+    "Spotify autenticado no Android",
+    "Mudança real de visibilidade, edição e exclusão de playlist na conta Spotify",
+    "Benchmark de fila acima de 500 entradas (o teto não foi aumentado)"
+  ],
+  "additionalPcToolsInstalled": []
+}

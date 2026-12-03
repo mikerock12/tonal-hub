@@ -394,6 +394,10 @@ Flickable {
                 onShowAllClicked: { root.showAllReleases = true; root.loadMoreReleases() }
                 onItemClicked: (c) => Nav.go("album", { id: c.id })
                 onItemPlayClicked: (c) => App.player.playContext(c.uri)
+                // 0.20.0: álbuns do artista na fila (botão ao passar o mouse ou clique direito).
+                queueable: true
+                onItemQueueClicked: (c) => Playlists.enqueueCollection("album", c.id, c.title)
+                onItemContextRequested: (c) => { releaseMenu.release = c; releaseMenu.popup() }
             }
             Button {
                 visible: !!root.releaseNext[root.releaseFilter] && root.releaseStatus[root.releaseFilter] === "ready" && root.releases.filter(r => r.type === root.releaseFilter).length < 50
@@ -401,5 +405,14 @@ Flickable {
                 onClicked: { root.showAllReleases = true; root.loadMoreReleases() }
             }
         }
+    }
+
+    DarkMenu {
+        id: releaseMenu
+        objectName: "releaseMenu"
+        property var release: ({})
+        DarkMenuItem { text: qsTr("Tocar"); onTriggered: App.player.playContext(releaseMenu.release.uri) }
+        DarkMenuItem { objectName: "releaseEnqueue"; text: qsTr("Adicionar álbum à fila"); onTriggered: Playlists.enqueueCollection("album", releaseMenu.release.id, releaseMenu.release.title) }
+        DarkMenuItem { text: qsTr("Abrir álbum"); onTriggered: Nav.go("album", { id: releaseMenu.release.id }) }
     }
 }
