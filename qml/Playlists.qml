@@ -57,25 +57,44 @@ QtObject {
     }
 
     // fields: { name, description }. A visibilidade tem a própria função (setPublic), que confere o resultado.
+    // Edição de nome/descrição: só os campos que mudaram, já limpos (App.cleanPlaylistDetails). Se o
+    // Spotify recusar com HTTP 400 um pedido que leva a descrição, tenta salvar só o nome e diz isso.
+    // callback(done, savedFields)
     function update(id, fields, callback) {
         withPermission(function() {
             App.api.call("PUT", "/playlists/" + id, {}, fields, function(status) {
-                const done = playlists.ok(status)
-                if (done) playlists.listChanged()
-                else Nav.toast(qsTr("Não consegui salvar a playlist"))
-                if (callback) callback(done)
+                if (playlists.ok(status)) {
+                    playlists.listChanged()
+                    if (callback) callback(true, fields)
+                    return
+                }
+                if (status === 400 && fields.description !== undefined && fields.name !== undefined) {
+                    App.api.call("PUT", "/playlists/" + id, {}, { name: fields.name }, function(retry) {
+                        const saved = playlists.ok(retry)
+                        if (saved) playlists.listChanged()
+                        Nav.toast(saved ? qsTr("Nome salvo. O Spotify recusou a nova descrição (HTTP 400).")
+                                        : qsTr("O Spotify recusou a edição da playlist (HTTP %1).").arg(retry))
+                        if (callback) callback(saved, saved ? { name: fields.name } : {})
+                    })
+                    return
+                }
+                Nav.toast(status === 400 && fields.description !== undefined
+                          ? qsTr("O Spotify recusou a nova descrição (HTTP 400).")
+                          : qsTr("Não consegui salvar a playlist (HTTP %1).").arg(status))
+                if (callback) callback(false, {})
             })
         })
     }
 
-    // 0.20.0: privada <-> pública. O Spotify já respondeu 200 mantendo o valor antigo (ver o comentário
-    // histórico da 0.10), então a playlist é lida de novo e o aviso diz o que o Spotify confirmou.
-    // callback(confirmado): true pública, false privada, null se não deu para conferir.
+    // 0.20.0: campo "public" da Web API. Para o Spotify ele diz só se a playlist aparece no perfil e na
+    // busca; a playlist "privada" do app do Spotify é outra configuração, que a API não lê nem altera.
+    // O Spotify já respondeu 200 mantendo o valor antigo, então a playlist é lida de novo.
+    // callback(confirmado): true no perfil, false fora do perfil, null se não deu para conferir.
     function setPublic(id, makePublic, callback) {
         withPermission(function() {
             App.api.call("PUT", "/playlists/" + id, {}, { "public": makePublic }, function(status) {
                 if (!playlists.ok(status)) {
-                    Nav.toast(qsTr("Não consegui mudar a visibilidade da playlist (HTTP %1)").arg(status))
+                    Nav.toast(qsTr("Não consegui mudar a exibição no perfil (HTTP %1)").arg(status))
                     if (callback) callback(null)
                     return
                 }
@@ -83,12 +102,13 @@ QtObject {
                     const known = check === 200 && p && (p["public"] === true || p["public"] === false)
                     const confirmed = known ? p["public"] === true : null
                     if (confirmed === makePublic)
-                        Nav.toast(makePublic ? qsTr("A playlist agora é pública") : qsTr("A playlist agora é privada"))
+                        Nav.toast(makePublic ? qsTr("A playlist agora aparece no seu perfil do Spotify")
+                                             : qsTr("A playlist saiu do seu perfil do Spotify. Para torná-la privada, use o app do Spotify."))
                     else if (confirmed === null)
-                        Nav.toast(qsTr("Pedido aceito pelo Spotify, mas a visibilidade não pôde ser conferida agora."))
+                        Nav.toast(qsTr("Pedido aceito pelo Spotify, mas não deu para conferir o perfil agora."))
                     else
-                        Nav.toast(makePublic ? qsTr("O Spotify respondeu, mas a playlist continua privada.")
-                                             : qsTr("O Spotify respondeu, mas a playlist continua pública. Tente de novo mais tarde."))
+                        Nav.toast(makePublic ? qsTr("O Spotify respondeu, mas a playlist continua fora do perfil.")
+                                             : qsTr("O Spotify respondeu, mas a playlist continua no perfil. Tente de novo mais tarde."))
                     playlists.listChanged()
                     if (callback) callback(confirmed)
                 })

@@ -236,8 +236,14 @@ final class DriveSync {
         if (!account.contains("@") || account.length() > 254) { setStatus("Informe um e-mail do Google válido."); return; }
         pendingEmail = account;
         setStatus("Confirme o acesso de " + account + " ao Google Drive…");
+        authorize(activity, account, true);
+    }
+
+    // Primeiro com a conta digitada; se ela ainda não estiver no aparelho, a tela do Google
+    // mostra as contas (e a opção de adicionar uma). O e-mail final vem do Drive em accepted().
+    private void authorize(Activity activity, String account, boolean typedAccount) {
         try {
-            Identity.getAuthorizationClient(activity).authorize(request(account))
+            Identity.getAuthorizationClient(activity).authorize(request(typedAccount ? account : null))
                 .addOnSuccessListener(result -> {
                     if (result.hasResolution() && result.getPendingIntent() != null) {
                         try {
@@ -249,7 +255,10 @@ final class DriveSync {
                         accepted(result.getAccessToken(), account);
                     }
                 })
-                .addOnFailureListener(error -> setStatus("Google Play Services não autorizou o acesso. Confira se a conta está no aparelho."));
+                .addOnFailureListener(error -> {
+                    if (typedAccount) authorize(activity, account, false);
+                    else setStatus("Google Play Services não autorizou o acesso. Confira se há uma conta Google no aparelho.");
+                });
         } catch (Exception error) {
             setStatus("Google Play Services indisponível neste aparelho.");
         }

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Tonal VERSION 0.20.0 LANGUAGES C CXX)
+project(Tonal VERSION 0.21.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -56,7 +56,7 @@ if(MSVC)
     target_compile_options(tonal_sync_core PRIVATE /utf-8 /W4)
     target_compile_options(tonal_drive_sync PRIVATE /utf-8 /W4)
 endif()
-add_library(tonal_playlist_core STATIC src/playlist/TextPlaylistCore.cpp src/playlist/PlaylistExport.cpp src/playback/ListeningMixCore.cpp)
+add_library(tonal_playlist_core STATIC src/playlist/TextPlaylistCore.cpp src/playlist/PlaylistExport.cpp src/playlist/PlaylistDetails.cpp src/playback/ListeningMixCore.cpp)
 target_include_directories(tonal_playlist_core PUBLIC src)
 add_library(tonal_text_playlist STATIC src/playlist/TextPlaylistImport.hpp src/playlist/TextPlaylistImport.cpp src/playlist/PlaylistFiles.h src/playlist/PlaylistFiles.cpp)
 target_link_libraries(tonal_text_playlist PUBLIC tonal_playlist_core tonal_companion Qt6::Gui)

@@ -86,7 +86,7 @@ jobs:
           mkdir -p out/ci-playlist
           g++ -std=c++20 -O2 -Isrc tests/playlist/CoreChecks.cpp src/playlist/TextPlaylistCore.cpp -o out/ci-playlist/core-checks
           out/ci-playlist/core-checks
-          g++ -std=c++20 -O2 -Wall -Wextra -Isrc tests/playlist/ExportChecks.cpp src/playlist/PlaylistExport.cpp src/playlist/TextPlaylistCore.cpp -o out/ci-playlist/export-checks
+          g++ -std=c++20 -O2 -Wall -Wextra -Isrc tests/playlist/ExportChecks.cpp src/playlist/PlaylistExport.cpp src/playlist/PlaylistDetails.cpp src/playlist/TextPlaylistCore.cpp -o out/ci-playlist/export-checks
           out/ci-playlist/export-checks
           g++ -std=c++20 -O2 -Wall -Wextra -Isrc tests/sync/SyncMergeChecks.cpp src/sync/SyncMerge.cpp -o out/ci-playlist/sync-merge-checks
           out/ci-playlist/sync-merge-checks

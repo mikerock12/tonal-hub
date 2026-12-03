@@ -28,6 +28,10 @@ Os pacotes incluem os avisos e licenças de Qt, librespot, FFmpeg, OpenAL Soft,
 libiamf e demais dependências em `licenses/`. No Android, esses avisos também
 estão nos assets do aplicativo. Consulte `third_party/AUDIO-NOTICES.md`.
 
+Desde a 0.21.0 o Android usa o Google Play services Auth (`com.google.android.gms:play-services-auth`
+21.3.0, com as bibliotecas AndroidX que ele traz) para pedir acesso ao Google Drive; os termos são os
+do Android SDK e das APIs do Google. O backup usa a Google Drive API v3 com o escopo `drive.appdata`.
+
 Audius, Internet Archive, Live Music Archive, a coleção Aadam Jacobs,
 MusicBrainz, Jamendo e bibliotecas OpenSubsonic mantêm a identificação de suas
 fontes. Gravações e metadados pertencem aos respectivos autores e titulares.
