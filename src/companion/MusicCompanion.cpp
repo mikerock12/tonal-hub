@@ -1,3 +1,4 @@
+#include <QBuffer>
 #include <QFileInfo>
 #include "MusicCompanion.h"
 #include "GenreNormalizer.hpp"
@@ -416,7 +417,7 @@ void MusicCompanion::requestLibraryQueue(const QString &playlist,int position,bo
 }
 
 void MusicCompanion::setHistoryEnabled(bool on){checkpoint();m_data["history"]=on;m_clock.restart();save();}
-void MusicCompanion::clearHistory(){m_data["historyEpoch"]=QUuid::createUuid().toString();m_pendingMs=0;m_sessionMs=0;m_counted=false;m_data["events"]=QJsonArray();save();}
+void MusicCompanion::clearHistory(){m_data["historyEpoch"]=QUuid::createUuid().toString();m_data["historyClearedAt"]=double(QDateTime::currentMSecsSinceEpoch());m_pendingMs=0;m_sessionMs=0;m_counted=false;m_data["events"]=QJsonArray();save();}
 void MusicCompanion::setBackground(const QString &s){if(QStringList{"Aurora","Ondas","Espectro","Capa","Foto","Sem animação","Estrelas","Chuva","Orbitas","Pulso","Grade","Halloween","Bruxas","Monstros","Vampiros","Natal","Neve","Lareira"}.contains(s)){m_data["background"]=s;save();}}
 QVariantMap MusicCompanion::lyricProviders() const{
   auto cfg=tonal::lyrics::ProviderConfig::load();
@@ -585,7 +586,7 @@ QString module(){return QCoreApplication::applicationName()=="IndieTonal"?"indie
 }
 bool MusicCompanion::exportBackup(const QUrl &target){return exportFullBackup(target);}
 bool MusicCompanion::exportFullBackup(const QUrl &target){
-  if(m_backup||!target.isLocalFile())return false;
+  if(m_backup||m_syncing||!target.isLocalFile())return false;
   const auto output=target.toLocalFile();
   const auto path=m_path;
   // Keep the managed SQLite files out of the file picker's write path.
@@ -648,10 +649,10 @@ QJsonObject MusicCompanion::validateBackup(const QJsonObject &doc,const QString 
 
   return clean;
 }
-void MusicCompanion::applyRestored(const QJsonObject &clean){m_data=clean;m_trackCache.clear();cancelLibraryPage();m_pendingMs=m_sessionMs=0;m_session=QUuid::createUuid().toString();m_playing=false;m_clock.restart();m_generation++;m_busy=false;m_lines.clear();m_lyricCache.clear();m_translationCache.clear();m_statisticsRevision=~quint64(0);m_statisticsReport={};m_insightsReport={};++m_statisticsGeneration;++m_storyRequest;m_stories->resetSummary();save();emit libraryChanged();emit lyricsChanged();emit message("Backup restaurado. Arquivos locais precisam existir neste aparelho; reconecte suas contas se necessário.");}
+void MusicCompanion::applyRestored(const QJsonObject &clean,const QString &text){m_data=clean;m_trackCache.clear();cancelLibraryPage();m_pendingMs=m_sessionMs=0;m_session=QUuid::createUuid().toString();m_playing=false;m_clock.restart();m_generation++;m_busy=false;m_lines.clear();m_lyricCache.clear();m_translationCache.clear();m_statisticsRevision=~quint64(0);m_statisticsReport={};m_insightsReport={};++m_statisticsGeneration;++m_storyRequest;m_stories->resetSummary();save();emit libraryChanged();emit lyricsChanged();emit message(text.isEmpty()?QStringLiteral("Backup restaurado. Arquivos locais precisam existir neste aparelho; reconecte suas contas se necessário."):text);}
 bool MusicCompanion::restoreBackup(const QUrl &source){return restoreFullBackup(source);}
 bool MusicCompanion::restoreFullBackup(const QUrl &source){
-  if(!source.isLocalFile()||m_backup)return false;
+  if(!source.isLocalFile()||m_backup||m_syncing)return false;
   checkpoint();
   flush();
   m_saveTimer.stop();
@@ -696,7 +697,73 @@ bool MusicCompanion::restoreFullBackup(const QUrl &source){
       if(clean.isEmpty()){
         self->m_saveTimer.start();
         emit self->message(error.isEmpty()?QStringLiteral("Backup incompatível ou falha de gravação."):error);
-      }else self->applyRestored(clean);
+      }else{
+        self->applyRestored(clean);
+        emit self->manualRestoreFinished();
+      }
+    },Qt::QueuedConnection);
+  },Qt::QueuedConnection);
+  return true;
+}
+bool MusicCompanion::syncSnapshot(SyncSnapshot done){
+  if(m_backup||m_restoring||m_syncing)return false;
+  checkpoint();
+  m_syncing=true;
+  const auto state=m_data;
+  const auto path=m_path;
+  const auto written=m_written;
+  const auto mod=module();
+  const auto revision=m_revision;
+  QPointer<MusicCompanion> self(this);
+  QMetaObject::invokeMethod(m_disk,[self,state,path,written,mod,revision,done]{
+    QString error;
+    QBuffer buffer;
+    buffer.open(QIODevice::WriteOnly);
+    bool ok=personal::save(path,state,*written);
+    if(!ok)error=personal::writeError();
+    if(ok)ok=personal::writeBackup(path,buffer,mod,error);
+    const auto data=ok?buffer.data():QByteArray();
+    QMetaObject::invokeMethod(QCoreApplication::instance(),[self,ok,data,revision,error,done]{
+      if(!self)return;
+      self->m_syncing=false;
+      done(ok,data,revision,error);
+    },Qt::QueuedConnection);
+  },Qt::QueuedConnection);
+  return true;
+}
+bool MusicCompanion::syncRestore(const QByteArray &backup,quint64 revision,std::function<void(bool,const QString &)> done){
+  if(m_backup||m_restoring||m_syncing)return false;
+  if(revision!=m_revision||m_playing||m_pendingMs>0){
+    done(false,QStringLiteral("A biblioteca mudou durante a sincronização"));
+    return true;
+  }
+  flush();
+  m_saveTimer.stop();
+  m_restoring=true;
+  m_syncing=true;
+  cancelLibraryPage();
+  const auto path=m_path,mod=module();
+  const auto written=m_written;
+  QPointer<MusicCompanion> self(this);
+  QMetaObject::invokeMethod(m_disk,[self,backup,path,mod,written,done]{
+    QString error;
+    QJsonObject clean;
+    QBuffer buffer;
+    buffer.setData(backup);
+    buffer.open(QIODevice::ReadOnly);
+    if(personal::readBackup(path,buffer,mod,error))clean=personal::load(path);
+    if(!clean.isEmpty())*written=clean;
+    QMetaObject::invokeMethod(QCoreApplication::instance(),[self,clean,error,done]{
+      if(!self)return;
+      self->m_restoring=false;
+      self->m_syncing=false;
+      if(clean.isEmpty()){
+        self->m_saveTimer.start();
+        done(false,error.isEmpty()?QStringLiteral("Falha ao gravar a biblioteca sincronizada"):error);
+        return;
+      }
+      self->applyRestored(clean,QStringLiteral("Biblioteca sincronizada com o Google Drive."));
+      done(true,{});
     },Qt::QueuedConnection);
   },Qt::QueuedConnection);
   return true;

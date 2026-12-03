@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 project(tonal_muse LANGUAGES CXX)
-add_library(tonal_muse SHARED MuseJni.cpp TextPlaylistJni.cpp LivingCoreJni.cpp ../../src/insights/TinyMusicModel.cpp ../../src/playlist/TextPlaylistCore.cpp ../../src/playlist/PlaylistExport.cpp PlaylistJni.cpp ../../src/playback/ListeningMixCore.cpp TransitionJni.cpp ../../src/playback/TransitionMixer.cpp ../../src/companion/GenreNormalizer.cpp ../../src/companion/RepertoireReport.cpp ../../src/visual/LivingSceneEngine.cpp)
+add_library(tonal_muse SHARED MuseJni.cpp TextPlaylistJni.cpp LivingCoreJni.cpp ../../src/insights/TinyMusicModel.cpp ../../src/playlist/TextPlaylistCore.cpp ../../src/playlist/PlaylistExport.cpp PlaylistJni.cpp ../../src/playback/ListeningMixCore.cpp TransitionJni.cpp ../../src/playback/TransitionMixer.cpp ../../src/companion/GenreNormalizer.cpp ../../src/companion/RepertoireReport.cpp ../../src/visual/LivingSceneEngine.cpp SyncJni.cpp ../../src/sync/SyncMerge.cpp ../../src/sync/SyncCodec.cpp ../../src/sync/SyncBackup.cpp)
 target_compile_features(tonal_muse PRIVATE cxx_std_20)
 target_include_directories(tonal_muse PRIVATE ../../src/insights ../../src)
 target_compile_options(tonal_muse PRIVATE -O2 -fvisibility=hidden)

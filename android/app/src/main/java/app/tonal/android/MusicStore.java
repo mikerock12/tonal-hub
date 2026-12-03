@@ -409,7 +409,7 @@ final class MusicStore {
         putPlaylist(id,row);
     }
     void delete(String id){JSONArray all=array(data,"playlists");for(int i=all.length()-1;i>=0;i--)if(id.equals(all.optJSONObject(i).optString("id")))all.remove(i);put(data,"playlists",all);save();}
-    void clearHistory(){put(data,"historyEpoch",UUID.randomUUID().toString());pending=total=0;put(data,"events",new JSONArray());save();}
+    void clearHistory(){put(data,"historyEpoch",UUID.randomUUID().toString());put(data,"historyClearedAt",System.currentTimeMillis());pending=total=0;put(data,"events",new JSONArray());save();}
     String exportBackup()throws Exception{checkpoint();return new JSONObject().put("format","tonal-personal-backup").put("version",1).put("module",module).put("createdAt",new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX",Locale.ROOT).format(new Date())).put("data",data).toString(2);}
     private boolean restoring;
     private static JSONObject validateBackup(String text,String module)throws Exception{
@@ -444,7 +444,7 @@ statsRevision=-1;statsGeneration++;statisticsReport=new JSONObject();insightsRep
         });
     }
     BackupOperation exportFullBackup(android.net.Uri target,java.util.function.Consumer<Boolean> done){
-        if(backupOperation!=null)return null;
+        if(backupOperation!=null||syncing)return null;
         checkpoint();
         String snapshot=data.toString();
         BackupOperation operation=new BackupOperation();
@@ -491,7 +491,7 @@ statsRevision=-1;statsGeneration++;statisticsReport=new JSONObject();insightsRep
         return fallback;
     }
     BackupOperation restoreFullBackup(android.net.Uri source,java.util.function.Consumer<Boolean> done){
-        if(backupOperation!=null)return null;
+        if(backupOperation!=null||syncing)return null;
         checkpoint();flush();main.removeCallbacks(saveTask);restoring=true;
         BackupOperation operation=new BackupOperation();
         backupOperation=operation;
@@ -533,10 +533,45 @@ statsRevision=-1;statsGeneration++;statisticsReport=new JSONObject();insightsRep
                 failure="Backup corrompido ou incompatível. A biblioteca anterior foi preservada.";
             }
             JSONObject restored=result;
-            main.post(()->{restoring=false;if(restored!=null)applyRestored(restored);else save();});
+            main.post(()->{restoring=false;if(restored!=null){applyRestored(restored);DriveSync.forgetBase(app,module);}else save();});
             finishBackup(operation,failure,0,done);
         });
         return operation;
+    }
+    // Backup no Google Drive (DriveSync): backup v2 em memória e restauração do resultado da mescla.
+    interface SyncSnapshot{void done(byte[] backup,int revision,String error);}
+    private boolean syncing;
+    String module(){return module;}
+    boolean playing(){return playing;}
+    boolean syncBusy(){return syncing||restoring||backupOperation!=null;}
+    boolean syncSnapshot(SyncSnapshot done){
+        if(syncBusy())return false;
+        checkpoint();syncing=true;
+        String snapshot=data.toString();int rev=revision;
+        disk.execute(()->{
+            byte[] out=null;String failure="";
+            try{database.write(snapshot);ByteArrayOutputStream buffer=new ByteArrayOutputStream();database.writeBackup(buffer,module,bytes->true);out=buffer.toByteArray();}
+            catch(android.database.sqlite.SQLiteFullException error){failure="Armazenamento insuficiente";}
+            catch(Exception error){failure="Falha ao ler a biblioteca local";}
+            byte[] result=out;String message=failure;
+            main.post(()->{syncing=false;done.done(result,rev,message);});
+        });
+        return true;
+    }
+    // Recusa se a biblioteca mudou desde syncSnapshot ou se está tocando: nada feito depois se perde.
+    boolean syncRestore(byte[] backup,int expected,java.util.function.Consumer<String> done){
+        if(syncBusy())return false;
+        if(expected!=revision||playing||pending>0){done.accept("A biblioteca mudou durante a sincronização");return true;}
+        flush();main.removeCallbacks(saveTask);restoring=true;syncing=true;
+        disk.execute(()->{
+            JSONObject result=null;String failure="";
+            try{result=database.readBackup(new java.io.ByteArrayInputStream(backup),module,bytes->true);}
+            catch(android.database.sqlite.SQLiteFullException error){failure="Armazenamento insuficiente";}
+            catch(Exception error){failure="Falha ao gravar a biblioteca sincronizada";}
+            JSONObject restored=result;String message=failure;
+            main.post(()->{restoring=false;syncing=false;if(restored!=null)applyRestored(restored);else save();done.accept(message);});
+        });
+        return true;
     }
     static List<Object> values(JSONArray a){ArrayList<Object> r=new ArrayList<>();for(int i=0;i<a.length();i++)r.add(a.opt(i));return r;}
     JSONObject tone(String text,String genre){JSONObject result=new JSONObject(),defs=object(rules,"tones");List<String> words=Arrays.asList(IndieCatalog.normalize(text).split(" "));Iterator<String> it=defs.keys();while(it.hasNext()){String k=it.next();JSONObject d=object(defs,k);int hits=0;HashSet<String> lex=new HashSet<>();for(Object v:values(array(d,"words")))lex.add(IndieCatalog.normalize(String.valueOf(v)));for(String w:words)if(lex.contains(w))hits++;int bonus=0;for(Object g:values(array(d,"genres")))if(IndieCatalog.normalize(genre).contains(IndieCatalog.normalize(String.valueOf(g))))bonus=1;put(result,k,Math.min(10,hits)+bonus);}return result;}
