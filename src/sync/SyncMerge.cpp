@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <utility>
 
 namespace tonal::sync {
@@ -70,7 +71,9 @@ using Key = std::pair<int, std::string>;
 std::int64_t number(const Record &r, const char *field, std::int64_t fallback) {
     auto it = r.fields.find(field);
     if (it == r.fields.end() || it->second.empty()) return fallback;
-    try { return std::stoll(it->second); } catch (...) { return fallback; }
+    char *end = nullptr;
+    const double value = std::strtod(it->second.c_str(), &end);
+    return end && *end == '\0' ? static_cast<std::int64_t>(value) : fallback;
 }
 
 // Valor JSON de texto com um sufixo antes da aspa final; outros valores ficam como estão.
@@ -190,7 +193,8 @@ Result merge(const std::vector<Record> &local, const std::vector<Record> &remote
             result.records.push_back(r);  // lápide continua para avisar os outros aparelhos
             continue;
         }
-        if (kind == Kind::Listen && cutoff > 0 && number(r, "startedAt", r.stamp.ms) < cutoff) {
+        // Escutas do backup v2 guardam o início em "at"; "startedAt" fica para outros formatos.
+        if (kind == Kind::Listen && cutoff > 0 && number(r, "at", number(r, "startedAt", r.stamp.ms)) < cutoff) {
             if (mine.count(k)) ++result.removed;
             continue;
         }
