@@ -194,7 +194,7 @@ final class PlaylistExportDialog {
                 e.uri = p.optString("uri");
                 JSONObject owner = p.optJSONObject("owner");
                 e.owner = owner == null ? "" : owner.optString("display_name", owner.optString("id"));
-                if (p.has("public") && !p.isNull("public")) e.visibility = p.optBoolean("public") ? "Pública" : "Privada";
+                if (p.has("public") && !p.isNull("public")) e.visibility = p.optBoolean("public") ? "No perfil do Spotify" : "Fora do perfil do Spotify";
                 JSONObject counts = p.optJSONObject("items") != null ? p.optJSONObject("items") : p.optJSONObject("tracks");
                 int total = counts == null ? -1 : counts.optInt("total", -1);
                 e.exportable = p.optBoolean("collaborative") || (!meId.isEmpty() && owner != null && meId.equals(owner.optString("id")));

@@ -167,8 +167,11 @@ final class CatalogScreen {
         if(mine||(!album&&collaborative)){options.add("Exportar TXT ou CSV…");actions.add(()->PlaylistExportDialog.show(host,api,"spotify:"+id));}
         if(mine){
             options.add("Editar nome e descrição…");actions.add(()->editPlaylist(id,json));
-            boolean isPublic=json.optBoolean("public");
-            options.add(isPublic?"Tornar privada":"Tornar pública");actions.add(()->setPublic(id,!isPublic));
+            // "public" na Web API = aparece no perfil e na busca; a playlist privada do app Spotify é outra
+            // configuração, que a API não lê nem altera.
+            boolean onProfile=json.optBoolean("public");
+            options.add(onProfile?"Ocultar do perfil no Spotify":"Mostrar no perfil no Spotify");actions.add(()->setPublic(id,!onProfile));
+            if(id.matches("[A-Za-z0-9]{22}")){options.add("Privacidade no app do Spotify…");actions.add(()->openInSpotify(id));}
             options.add("Excluir playlist…");actions.add(()->deletePlaylist(id,name));
         }
         new android.app.AlertDialog.Builder(host).setTitle(name).setItems(options.toArray(new String[0]),(d,i)->actions.get(i).run()).show();
@@ -176,22 +179,53 @@ final class CatalogScreen {
     private void editPlaylist(String id,JSONObject json){
         LinearLayout form=ui.column();ui.pad(form,20,8);
         EditText name=new EditText(host);name.setSingleLine();name.setHint("Nome");name.setText(json.optString("name",route.name));name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100)});name.setTag("playlist-edit-name");form.addView(name);
-        EditText description=new EditText(host);description.setHint("Descrição (opcional)");description.setText(json.optString("description").replaceAll("<[^>]*>",""));description.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(300)});description.setTag("playlist-edit-description");form.addView(description);
+        String shownDescription=PlaylistNative.cleanDetails("",json.optString("description"))[2];
+        EditText description=new EditText(host);description.setHint("Descrição (opcional)");description.setText(shownDescription);description.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(300)});description.setTag("playlist-edit-description");form.addView(description);
         new android.app.AlertDialog.Builder(host).setTitle("Editar playlist").setView(form).setNegativeButton("Cancelar",null).setPositiveButton("Salvar",(d,w)->{
-            String n=name.getText().toString().trim();if(n.isEmpty()){host.notice("O nome da playlist não pode ficar vazio.");return;}
-            JSONObject body=new JSONObject();MusicStore.put(body,"name",n);MusicStore.put(body,"description",description.getText().toString().trim());
-            api.mutate("PUT","playlists/"+id,body,r->{if(closed)return;host.notice("Playlist atualizada no Spotify.");if(route.page.equals("playlist")&&route.id.equals(id)){route=new Route("playlist",id,n,route.image,"");render();}},error->{if(!closed)host.notice("Não foi possível editar a playlist: "+error);});
+            String[] clean=PlaylistNative.cleanDetails(name.getText().toString(),description.getText().toString());
+            String n=clean[0],text=clean[1],before=PlaylistNative.cleanDetails(json.optString("name",route.name),shownDescription)[0];
+            if(n.isEmpty()){host.notice("O nome da playlist não pode ficar vazio.");return;}
+            JSONObject body=new JSONObject();
+            if(!n.equals(before))MusicStore.put(body,"name",n);
+            if(!text.equals(PlaylistNative.cleanDetails("",shownDescription)[1]))MusicStore.put(body,"description",text);
+            if(body.length()==0){host.notice("Nada mudou na playlist.");return;}
+            saveDetails(id,n,body);
         }).show();
     }
-    /** Spotify may answer 200 and keep the old visibility, so the result is read back before saying what changed. */
+    /** Só os campos alterados. Se o Spotify recusar (HTTP 400) um pedido com a descrição, tenta salvar só o nome. */
+    private void saveDetails(String id,String n,JSONObject body){
+        Runnable renamed=()->{if(body.has("name")&&route.page.equals("playlist")&&route.id.equals(id)){route=new Route("playlist",id,n,route.image,"");render();}};
+        api.mutate("PUT","playlists/"+id,body,r->{if(closed)return;host.notice("Playlist atualizada no Spotify.");renamed.run();},error->{
+            if(closed)return;
+            boolean rejected=error!=null&&error.startsWith("Spotify HTTP 400");
+            if(rejected&&body.has("description")&&body.has("name")){
+                JSONObject nameOnly=new JSONObject();MusicStore.put(nameOnly,"name",n);
+                api.mutate("PUT","playlists/"+id,nameOnly,r->{if(closed)return;host.notice("Nome salvo. O Spotify recusou a nova descrição (HTTP 400).");renamed.run();},
+                    retry->{if(!closed)host.notice("Não foi possível editar a playlist: "+retry);});
+                return;
+            }
+            host.notice(rejected&&body.has("description")?"O Spotify recusou a nova descrição (HTTP 400).":"Não foi possível editar a playlist: "+error);
+        });
+    }
+    /** "public" = aparece no perfil e na busca. O Spotify pode responder 200 e manter o valor antigo: relê antes de avisar. */
     private void setPublic(String id,boolean makePublic){
         JSONObject body=new JSONObject();MusicStore.put(body,"public",makePublic);
-        host.notice(makePublic?"Tornando a playlist pública…":"Tornando a playlist privada…");
+        host.notice(makePublic?"Mostrando a playlist no seu perfil…":"Ocultando a playlist do seu perfil…");
         api.mutate("PUT","playlists/"+id,body,r->api.getManual("playlists/"+id+"?fields=public",json->{
             if(closed)return;boolean now=json.optBoolean("public");
-            host.notice(now==makePublic?(now?"A playlist agora é pública.":"A playlist agora é privada."):"O Spotify recebeu o pedido, mas a playlist continua "+(now?"pública":"privada")+". Tente pelo app do Spotify.");
+            host.notice(now==makePublic?(now?"A playlist agora aparece no seu perfil do Spotify.":"A playlist saiu do seu perfil do Spotify. Para torná-la privada, use o app do Spotify."):"O Spotify recebeu o pedido, mas a playlist continua "+(now?"no perfil":"fora do perfil")+". Tente pelo app do Spotify.");
             if(route.page.equals("playlist")&&route.id.equals(id))render();
-        },error->{if(!closed)host.notice("Pedido enviado; não foi possível confirmar a visibilidade: "+error);},()->!closed),error->{if(!closed)host.notice("Não foi possível alterar a visibilidade: "+error);});
+        },error->{if(!closed)host.notice("Pedido enviado; não foi possível conferir o perfil: "+error);},()->!closed),error->{if(!closed)host.notice("Não foi possível mudar a exibição no perfil: "+error);});
+    }
+    // Playlist privada do app Spotify não existe na Web API: abre a playlist no app (ou no navegador).
+    private void openInSpotify(String id){
+        android.content.Intent app=new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("spotify:playlist:"+id));
+        try{host.startActivity(app);}
+        catch(android.content.ActivityNotFoundException missing){
+            try{host.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://open.spotify.com/playlist/"+id)));}
+            catch(android.content.ActivityNotFoundException none){host.notice("Nenhum app abre links do Spotify neste aparelho.");return;}
+        }
+        host.notice("No Spotify, abra o menu ⋯ da playlist para torná-la privada ou pública.");
     }
     private void deletePlaylist(String id,String name){
         new android.app.AlertDialog.Builder(host).setTitle("Excluir playlist?").setMessage("“"+name+"” sai da sua biblioteca Spotify. O Spotify permite recuperar playlists excluídas na página da conta.")

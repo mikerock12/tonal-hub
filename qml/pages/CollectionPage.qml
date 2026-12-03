@@ -7,7 +7,7 @@ Item {
     id: root
 
     property bool listShaken:false
-    // 0.20.0: visibilidade conferida no Spotify (playlists suas): true pública, false privada.
+    // Campo "public" conferido no Spotify (playlists suas): true no perfil, false fora do perfil.
     property bool isPublic:false
     property bool randomPlayback:false
     property bool discoveryPlayback:false
@@ -234,11 +234,11 @@ Item {
             root.loading = false
             if (status !== 200) { root.failLoad(status, p); return }
             // "public" é palavra reservada no modo estrito: o parser do QML não aceita p.public
-            root.typeLabel = p["public"] === false ? qsTr("Playlist privada") : qsTr("Playlist")
+            root.typeLabel = p["public"] === false ? qsTr("Playlist fora do perfil") : qsTr("Playlist")
             root.isPublic = p["public"] === true
             root.title = p.name
             root.uri = p.uri
-            root.description = (p.description || "").replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&#x27;/g, "'").replace(/&quot;/g, "\"")
+            root.description = App.cleanPlaylistDetails("", p.description || "").display
             root.imageUrl = Theme.bestImage(p.images, 300)
             root.ownerName = p.owner ? (p.owner.display_name || p.owner.id) : ""
             root.ownerId = p.owner ? p.owner.id : ""
@@ -353,10 +353,17 @@ Item {
     // ------------------------------------------------------------ edição (playlists suas)
     function saveDetails(name, description) {
         const id = itemId
-        Playlists.update(id, { name: name, description: description }, function(done) {
+        const clean = App.cleanPlaylistDetails(name, description)
+        if (clean.name === "") { Nav.toast(qsTr("O nome da playlist não pode ficar vazio.")); return }
+        const fields = {}
+        if (clean.name !== root.title) fields.name = clean.name
+        if (clean.description !== App.cleanPlaylistDetails("", root.description).description) fields.description = clean.description
+        if (Object.keys(fields).length === 0) { Nav.toast(qsTr("Nada mudou na playlist.")); return }
+        Playlists.update(id, fields, function(done, saved) {
             if (!done || id !== root.itemId) return
-            root.title = name
-            root.description = description
+            if (saved.name !== undefined) root.title = saved.name
+            if (saved.description !== undefined) root.description = saved.description
+            if (saved.description !== undefined || fields.description === undefined) Nav.toast(qsTr("Playlist atualizada no Spotify."))
         })
     }
 
@@ -496,8 +503,15 @@ Item {
         Playlists.setPublic(id, makePublic, function(confirmed) {
             if (id !== root.itemId || confirmed === null) return
             root.isPublic = confirmed
-            root.typeLabel = confirmed ? qsTr("Playlist") : qsTr("Playlist privada")
+            root.typeLabel = confirmed ? qsTr("Playlist") : qsTr("Playlist fora do perfil")
         })
+    }
+
+    function openInSpotify() {
+        const id = root.itemId
+        if (!Qt.openUrlExternally("spotify:playlist:" + id))
+            Qt.openUrlExternally("https://open.spotify.com/playlist/" + id)
+        Nav.toast(qsTr("No Spotify, abra o menu ⋯ da playlist para torná-la privada ou pública."))
     }
 
     function shareCollection() {
@@ -976,10 +990,18 @@ Item {
         }
         DarkMenuItem {
             objectName: "collectionVisibility"
-            text: root.isPublic ? qsTr("Tornar privada") : qsTr("Tornar pública")
+            text: root.isPublic ? qsTr("Ocultar do perfil no Spotify") : qsTr("Mostrar no perfil no Spotify")
             visible: root.isOwner && root.kind === "playlist"
             height: visible ? implicitHeight : 0
             onTriggered: root.setVisibility(!root.isPublic)
+        }
+        DarkMenuItem {
+            // A privacidade do app Spotify (playlist privada) não existe na Web API: abre a playlist lá.
+            objectName: "collectionPrivacy"
+            text: qsTr("Privacidade no app do Spotify…")
+            visible: root.isOwner && root.kind === "playlist" && /^[A-Za-z0-9]{22}$/.test(root.itemId)
+            height: visible ? implicitHeight : 0
+            onTriggered: root.openInSpotify()
         }
         DarkMenuItem {
             text: qsTr("Excluir")

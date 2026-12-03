@@ -674,3 +674,17 @@ agrupados por artista ou em uma busca profunda sob demanda. O importador
 mostra as consultas efetivas e mantém a lista completa após salvar um recorte.
 Android e Windows guardam o bloqueio HTTP 429 entre sessões e apresentam a
 duração em horas, minutos, segundos e dias. [Contrato e limites](docs/TEXT_SPOTIFY_QUOTAS_0185.md).
+
+## Backup no Google Drive e playlists — 0.21.0 (03/12/2026)
+
+O backup no Google Drive funciona como o do WhatsApp, com um arquivo por aparelho na pasta
+oculta do app (`drive.appdata`). A pessoa digita o e-mail e confirma na tela do Google. Windows
+usa OAuth com PKCE e loopback; o Android usa o Google Play services. A mescla em C++ compartilhado
+une escutas, favoritas, playlists e preferências; exclusões só viajam como lápide de uma ação do
+usuário. Antes de restaurar, o app grava `antes-da-sincronizacao.tonal-backup`. Ver
+[desenho](docs/GOOGLE_DRIVE_SYNC_DESIGN.md).
+
+Playlists: o campo `public` da Web API significa só "no perfil"; a privacidade do app do Spotify
+não é acessível pela API, então o menu passou a dizer "Ocultar/Mostrar no perfil" e ganhou
+"Privacidade no app do Spotify…". A edição limpa nome/descrição no núcleo C++ e tenta de novo só
+com o nome após HTTP 400. Ver [correções](docs/DRIVE_BACKUP_PLAYLIST_DETAILS_0210.md).

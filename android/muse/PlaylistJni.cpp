@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "playback/QueueLimit.hpp"
+#include "playlist/PlaylistDetails.hpp"
 #include "playlist/PlaylistExport.hpp"
 
 namespace {
@@ -149,6 +150,28 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_app_tonal_android_PlaylistNative_ex
 extern "C" JNIEXPORT jstring JNICALL Java_app_tonal_android_PlaylistNative_fileName(JNIEnv *e, jclass, jstring name, jboolean csv) {
     try {
         return text(e, ex::fileName(utf8(e, name), csv ? ex::Format::Csv : ex::Format::Text));
+    } catch (const std::exception &x) {
+        fail(e, x);
+        return nullptr;
+    }
+}
+
+// Nome e descrição de playlist limpos para o PUT /playlists/{id}: {nome, descrição, descrição exibida}.
+extern "C" JNIEXPORT jobjectArray JNICALL Java_app_tonal_android_PlaylistNative_cleanDetails(JNIEnv *e, jclass, jstring name, jstring description) {
+    namespace dt = tonal::playlist::details;
+    try {
+        const std::string desc = utf8(e, description);
+        const std::string values[3] = {dt::cleanLine(utf8(e, name), dt::kNameMax), dt::cleanLine(desc, dt::kDescriptionMax),
+                                       dt::displayText(desc)};
+        jclass cls = e->FindClass("java/lang/String");
+        jobjectArray out = e->NewObjectArray(3, cls, nullptr);
+        for (jsize i = 0; i < 3; ++i) {
+            jstring value = text(e, values[i]);
+            e->SetObjectArrayElement(out, i, value);
+            e->DeleteLocalRef(value);
+        }
+        e->DeleteLocalRef(cls);
+        return out;
     } catch (const std::exception &x) {
         fail(e, x);
         return nullptr;
