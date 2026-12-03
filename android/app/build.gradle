@@ -21,3 +21,7 @@ android {
     }
     packaging { jniLibs { useLegacyPackaging = false } }
 }
+dependencies {
+    // Backup no Google Drive: autorização oficial do Google (AuthorizationClient), escopo drive.appdata.
+    implementation 'com.google.android.gms:play-services-auth:21.3.0'
+}

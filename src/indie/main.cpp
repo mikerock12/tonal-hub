@@ -5,6 +5,7 @@
 #include "ThemeCatalog.h"
 #include "audio/AudioEngine.hpp"
 #include "companion/MusicCompanion.h"
+#include "sync/DriveSync.h"
 #include "visual/LivingSceneController.h"
 #include "visual/LivingSceneItem.h"
 #include <QCryptographicHash>
@@ -68,6 +69,12 @@ int main(int argc, char **argv) {
   CatalogService catalog(nullptr, !smoke);
   HubController hub;
   MusicCompanion music(nullptr,smoke ? QDir::tempPath()+"/TonalIndieCompanionSmoke" : QString());
+  // Backup no Google Drive só no IndieTonal de verdade: nem no modo Hub nem no teste rápido.
+  std::unique_ptr<DriveSync> drive;
+  if (!smoke && !hubMode) {
+    drive = std::make_unique<DriveSync>(&music);
+    music.setDriveSync(drive.get());
+  }
   std::unique_ptr<tonal::audio::AudioEngine> audio;
   if (!hubMode)
     audio = std::make_unique<tonal::audio::AudioEngine>(

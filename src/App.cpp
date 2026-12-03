@@ -1,5 +1,6 @@
 #include "App.h"
 #include "playlist/PlaylistFiles.h"
+#include "sync/DriveSync.h"
 
 #include <QClipboard>
 #include <QDateTime>
@@ -41,6 +42,7 @@ App::App(QObject *parent)
     , m_jam(new JamController(m_player,m_librespot,m_api,this))
     , m_catalogStats(new CatalogStats(m_librespot,this))
 {
+    m_music->setDriveSync(new DriveSync(m_music, this));
     m_api->setRequestPolicyFile(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/spotify-request-policy.json");
     m_api->setSessionCacheFile(QStandardPaths::writableLocation(QStandardPaths::CacheLocation)+"/spotify-session-cache.json");
     m_textPlaylist->setLookupTransport(
