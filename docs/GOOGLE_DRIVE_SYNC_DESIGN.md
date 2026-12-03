@@ -115,7 +115,21 @@ completas, pesos de modelos, caminhos de arquivos locais que não existam no out
 - Rede, compressão e banco no worker; nada no callback de áudio. Envio só com Wi-Fi quando
   escolhido; tamanho, SHA-256 e contagens conferidos antes de aceitar um arquivo baixado.
 
-## O que precisa do dono do projeto
+## Configuração no Google Cloud (feita em 03/12/2026)
+
+- Projeto `tonal-hub`, Google Drive API ativada.
+- Tela de consentimento: público Externo, **em produção**, escopo único `drive.appdata`
+  (não confidencial), sem logotipo (evita a verificação de marca). Página inicial
+  `https://softwares.smellsliketech.com.br/apps/tonal/`, política
+  `https://softwares.smellsliketech.com.br/privacidade/`, domínio autorizado `smellsliketech.com.br`.
+- Clientes OAuth: **Tonal Hub Windows** (app para computador) e **Tonal Hub Android**
+  (`app.tonal.android` + SHA-1 do certificado de release). IDs e o JSON do cliente de computador
+  ficam em `out/google-oauth/` (ignorado pelo Git); o segredo nunca vai ao repositório.
+- Pendente: a política de privacidade do portal ainda descreve só o portal; antes de liberar a
+  sincronização ela precisa de uma seção sobre o backup do Tonal no Drive (dados enviados, pasta
+  oculta do app, como apagar), exigida pela política de dados do usuário das APIs do Google.
+
+## O que precisa do dono do projeto (referência)
 
 1. Criar um projeto no Google Cloud, ativar a Google Drive API e configurar a tela de
    consentimento OAuth (nome do app, e-mail de suporte, escopo `drive.appdata`). Escopo não
