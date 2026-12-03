@@ -1,0 +1,48 @@
+{
+  "version": "0.20.0",
+  "androidVersionCode": 59,
+  "release": "https://github.com/mikerock12/tonal-hub/releases/tag/v0.20.0",
+  "assets": [
+    {
+      "name": "Tonal-Android-0.20.0-arm64-v8a.apk",
+      "sha256": "b26db4d77452bc32c65c7060a7d2722dc3cb53bdcac5dee51f0a365890c5941d",
+      "bytes": 30656171
+    },
+    {
+      "name": "Tonal-Android-0.20.0-local.apk",
+      "sha256": "dd2abf3ab7af57d6060cceda2b5584d987f636180c9cec59dda1c9524fa4242a",
+      "bytes": 53181562
+    },
+    {
+      "name": "Tonal-Hub-0.20.0-local.zip",
+      "sha256": "4a5f68d645105d4a50817e4a62494579b5427933aaf62ed91e52521d47b1d3a3",
+      "bytes": 125034636
+    },
+    {
+      "name": "Tonal-Hub-0.20.0.0-Windows-x64-Setup.exe",
+      "sha256": "18b3d60f6c84fe37673f3fa4d3003462633b9de32e8d32f070dac61871bc1ba8",
+      "bytes": 93369433
+    }
+  ],
+  "androidCertificateSha256": "464ae7cf34f4f145541569db215f8fcdef5deda1be31921d8e366eed20aa22c2",
+  "alignment16KiB": true,
+  "portableCheck": "TonalHub, IndieTonal e Tonalify iniciaram (exit 0), 1.450 arquivos, CRC do ZIP e executáveis idênticos ao build",
+  "additionalPcToolsInstalled": [],
+  "productMerge": "b7dcdc7dc311dfabe96d8a23a8892173e64f5d69",
+  "pullRequest": 87,
+  "privateBackupFolder": "1559XXxm_JiI6R31G93au_AuBHtjHqtq0",
+  "privateBackup": "18 arquivos (APK arm64, bundle e ZIP de fontes em partes de 7 MB, dados pessoais permitidos do PC, notas e manifesto); tamanhos conferidos, somente o proprietário tem acesso, hash remoto não fornecido pelo conector",
+  "ci": "4/4 (android-components, android-java, native-jam-transport, personal-library)",
+  "portal": {
+    "pullRequest": 108,
+    "merge": "e5134f05b55420600ab4c4677de86e97cb31bec7",
+    "workerVersion": "995bd371-faa3-469c-87c8-4c5cb0a4dace",
+    "verify": "npm test 67/67, build e wrangler dry-run",
+    "productionChecked": [
+      "api versões e sha256 v0.20.0",
+      "redirect dos downloads para v0.20.0",
+      "catálogo 0.20.0",
+      "privado 401"
+    ]
+  }
+}

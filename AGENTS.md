@@ -797,3 +797,9 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
 - Visibilidade: reler `GET /playlists/{id}?fields=public` após o PUT e só afirmar o que o Spotify confirmou.
 - Validação: CTest `playlist_export_queue_limit`, QML playlist (exportação) e mix (álbum na fila). Sem teste físico,
   Spotify autenticado no Android ou escrita real de visibilidade nesta entrega.
+- Entrega 0.20.0 (03/12/2026): PR87 merge `b7dcdc7dc311dfabe96d8a23a8892173e64f5d69` (CI 4/4), código de produto
+  `c8bcad8`, release v0.20.0 com Windows, ZIP, APKs (versionCode 59) e `SHA256SUMS.txt` (digests remotos iguais).
+  Portal PR108 merge `e5134f0`, Worker `995bd371-faa3-469c-87c8-4c5cb0a4dace` (npm test 67/67; API, hashes,
+  redirects, catálogo e privado 401 conferidos). Backup privado `1559XXxm_JiI6R31G93au_AuBHtjHqtq0` (18 arquivos,
+  partes de 7 MB, somente proprietário). Evidências: docs/release-0200-tests.json e docs/artifacts-0200.json.
+  Commits documentais posteriores não significam rebuild.
