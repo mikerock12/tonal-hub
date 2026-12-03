@@ -64,6 +64,16 @@ if(MSVC)
 endif()
 add_test(NAME playlist_export_queue_limit COMMAND TonalPlaylistExportChecks)
 
+foreach(sync_check SyncMergeChecks SyncCodecChecks)
+ add_executable(Tonal${sync_check} ../sync/${sync_check}.cpp "${ROOT}/src/sync/SyncMerge.cpp" "${ROOT}/src/sync/SyncCodec.cpp")
+ target_include_directories(Tonal${sync_check} PRIVATE "${ROOT}/src")
+ if(MSVC)
+  target_compile_options(Tonal${sync_check} PRIVATE /utf-8 /W4)
+ endif()
+endforeach()
+add_test(NAME sync_merge COMMAND TonalSyncMergeChecks)
+add_test(NAME sync_codec COMMAND TonalSyncCodecChecks)
+
 add_executable(TonalDiscoveryEnrichmentChecks ../mix/EnrichmentChecks.cpp
     "${ROOT}/src/playback/DiscoveryLyrics.cpp" "${ROOT}/src/insights/TinyMusicModel.cpp")
 target_include_directories(TonalDiscoveryEnrichmentChecks PRIVATE "${ROOT}/src")
