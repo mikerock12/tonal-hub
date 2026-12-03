@@ -6,13 +6,21 @@ import QtQuick.Dialogs
 Dialog {
     id: share
     property var track: ({})
-    readonly property string link: /^spotify:track:[A-Za-z0-9]{22}$/.test(track.uri||track.id||"")?"https://open.spotify.com/track/"+(track.uri||track.id).slice(14):""
+    // 0.20.0: o mesmo cartão serve para playlists e álbuns (presentCollection), com frase opcional.
+    property string kind: "música"
+    property string customLink: ""
+    property bool collection: false
+    property string caption: ""
+    readonly property string link: collection?customLink:(/^spotify:track:[A-Za-z0-9]{22}$/.test(track.uri||track.id||"")?"https://open.spotify.com/track/"+(track.uri||track.id).slice(14):"")
+    readonly property string cardFooter: link.length>0?"Tonalify · Ouvir no Spotify":"Tonalify · Playlist pessoal"
     property color cardColor: "#9299B0"
     property int style: 0
     property bool includeCover: true
     property string message: ""
-    function present(current){track=Object.assign({},current);message="";open()}
-    title: "Compartilhar música"
+    function present(current){collection=false;kind="música";customLink="";caption="";captionInput.text="";track=Object.assign({},current);message="";open()}
+    // info: { title, subtitle, image, link (vazio para playlist pessoal), kind: "playlist" | "álbum" }
+    function presentCollection(info){collection=true;kind=info.kind||"playlist";customLink=/^https:\/\/open\.spotify\.com\/(playlist|album)\/[A-Za-z0-9]{22}$/.test(info.link||"")?info.link:"";caption="";captionInput.text="";track={title:info.title||"",artist:info.subtitle||"",image:info.image||""};message="";open()}
+    title: "Compartilhar "+kind
     modal:true; anchors.centerIn:parent; width:Math.min(650,parent.width-32);height:Math.min(820,parent.height-32)
     palette.window:"#141517";palette.windowText:"#f5f5f5";palette.text:"#f5f5f5";palette.base:"#20252d";palette.button:"#263440";palette.buttonText:"#f5f5f5"
     background:Rectangle{color:"#141517";radius:18}
@@ -36,7 +44,8 @@ Dialog {
                         }
                         Label{x:25;y:530;width:460;text:share.track.title||"";textFormat:Text.PlainText;color:share.style===2?"#111111":"white";font.pixelSize:31;font.bold:true;wrapMode:Text.Wrap;maximumLineCount:2;elide:Text.ElideRight}
                         Label{x:25;y:645;width:460;text:share.track.artist||"";textFormat:Text.PlainText;color:share.style===2?"#111111":"#D2D7DF";font.pixelSize:24;wrapMode:Text.Wrap;maximumLineCount:2;elide:Text.ElideRight}
-                        Label{x:25;y:730;width:460;text:"Tonalify · Ouvir no Spotify";color:share.style===2?"#111111":"white";font.pixelSize:20}
+                        Label{objectName:"shareCaption";x:25;y:712;width:460;visible:text.length>0;text:share.caption;textFormat:Text.PlainText;color:share.style===2?"#333333":"#E8ECF2";font.pixelSize:20;font.italic:true;wrapMode:Text.Wrap;maximumLineCount:2;elide:Text.ElideRight}
+                        Label{x:25;y:770;width:460;text:share.cardFooter;color:share.style===2?"#111111":"white";font.pixelSize:20}
                     }
                 }
             }
@@ -46,13 +55,14 @@ Dialog {
             TextField{id:colorInput;text:"#9299B0";placeholderText:"#RRGGBB";maximumLength:7;Layout.preferredWidth:110;onTextChanged:if(/^#[A-Fa-f0-9]{6}$/.test(text))share.cardColor=text}
         }
         RowLayout{Layout.alignment:Qt.AlignHCenter;ComboBox{currentIndex:share.style;model:["Cor sólida","Degradê","Papel / polaroid"];onActivated:share.style=currentIndex}CheckBox{text:"Incluir capa";checked:true;onToggled:share.includeCover=checked}}
-        Label{text:share.link||"Esta gravação não forneceu um link Spotify de faixa.";Layout.fillWidth:true;wrapMode:Text.Wrap;color:"#A5A8AD"}
+        TextField{id:captionInput;objectName:"shareCaptionInput";Layout.fillWidth:true;maximumLength:90;placeholderText:"Frase do cartão (opcional)";onTextChanged:share.caption=text}
+        Label{text:share.link||(share.collection?"Playlist pessoal sem cópia no Spotify: envie só o cartão.":"Esta gravação não forneceu um link Spotify de faixa.");Layout.fillWidth:true;wrapMode:Text.Wrap;color:"#A5A8AD"}
         Label{text:share.message;visible:text.length>0;Layout.fillWidth:true;wrapMode:Text.Wrap}
         RowLayout{Layout.alignment:Qt.AlignHCenter
             Button{text:"Copiar link";enabled:share.link.length>0;onClicked:{copyField.text=share.link;copyField.selectAll();copyField.copy();share.message="Link copiado"}}
-            Button{text:"Salvar cartão PNG…";enabled:share.link.length>0&&cover.status!==Image.Loading;onClicked:save.open()}
+            Button{text:"Salvar cartão PNG…";enabled:(share.link.length>0||share.collection)&&cover.status!==Image.Loading;onClicked:save.open()}
         }
         TextEdit{id:copyField;visible:false}
     }
-    FileDialog{id:save;title:"Salvar cartão da música";fileMode:FileDialog.SaveFile;defaultSuffix:"png";nameFilters:["Imagem PNG (*.png)"];onAccepted:{let address=selectedFile.toString();if(address.startsWith("file:///")){let path=decodeURIComponent(address.slice(Qt.platform.os==="windows"?8:7));card.grabToImage(function(result){share.message=result.saveToFile(path)?"Cartão salvo. Envie a imagem e o link copiado pelo aplicativo que preferir.":"Não foi possível salvar o cartão."},Qt.size(600,1066))}}}
+    FileDialog{id:save;title:"Salvar cartão d"+(share.kind==="música"?"a ":"o ")+share.kind;fileMode:FileDialog.SaveFile;defaultSuffix:"png";nameFilters:["Imagem PNG (*.png)"];onAccepted:{let address=selectedFile.toString();if(address.startsWith("file:///")){let path=decodeURIComponent(address.slice(Qt.platform.os==="windows"?8:7));card.grabToImage(function(result){share.message=result.saveToFile(path)?"Cartão salvo. Envie a imagem e o link copiado pelo aplicativo que preferir.":"Não foi possível salvar o cartão."},Qt.size(600,1066))}}}
 }

@@ -31,6 +31,7 @@ add_test(NAME personal_library COMMAND TonalCompanionChecks)
 add_executable(TonalTextPlaylistChecks ../playlist/ImportChecks.cpp
     "${ROOT}/src/playlist/TextPlaylistCore.cpp" "${ROOT}/src/playlist/TextPlaylistImport.cpp"
     "${ROOT}/src/playlist/TextPlaylistImport.hpp"
+    "${ROOT}/src/playlist/PlaylistExport.cpp" "${ROOT}/src/playlist/PlaylistFiles.h" "${ROOT}/src/playlist/PlaylistFiles.cpp"
     "${ROOT}/src/LyricsProviders.cpp" "${ROOT}/src/companion/GenreNormalizer.cpp" "${ROOT}/src/companion/RepertoireReport.cpp"
     "${ROOT}/src/companion/MusicCompanion.cpp" "${ROOT}/src/companion/ArtistNotes.cpp" "${ROOT}/src/companion/LocalStories.h" "${ROOT}/src/companion/LocalStories.cpp" "${ROOT}/src/companion/MusicCompanion.h"
     "${ROOT}/src/companion/PersonalDatabase.cpp" "${ROOT}/src/companion/PersonalInsights.cpp"
@@ -55,6 +56,13 @@ if(MSVC)
  target_compile_options(TonalMixCoreChecks PRIVATE /utf-8)
 endif()
 add_test(NAME listening_mix_core COMMAND TonalMixCoreChecks)
+
+add_executable(TonalPlaylistExportChecks ../playlist/ExportChecks.cpp "${ROOT}/src/playlist/PlaylistExport.cpp" "${ROOT}/src/playlist/TextPlaylistCore.cpp")
+target_include_directories(TonalPlaylistExportChecks PRIVATE "${ROOT}/src")
+if(MSVC)
+ target_compile_options(TonalPlaylistExportChecks PRIVATE /utf-8 /W4)
+endif()
+add_test(NAME playlist_export_queue_limit COMMAND TonalPlaylistExportChecks)
 
 add_executable(TonalDiscoveryEnrichmentChecks ../mix/EnrichmentChecks.cpp
     "${ROOT}/src/playback/DiscoveryLyrics.cpp" "${ROOT}/src/insights/TinyMusicModel.cpp")

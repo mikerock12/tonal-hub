@@ -110,10 +110,21 @@ final class MusicPanel {
                     }).show()));
             if(activity instanceof MainActivity)list.addView(ui.action("Adicionar esta playlist à fila",()->{
                 int serial=++libraryPlayRequest;
-                store.requestLibraryQueue(playlist,0,false,0,1000,rows->{
+                // 0.20.0: the whole playlist is read; MainActivity fits it to the queue ceiling and says how many entered.
+                store.requestLibraryQueue(playlist,0,false,0,20000,rows->{
                     if(!closed&&tab==0&&serial==libraryPlayRequest)((MainActivity)activity).insertPersonalInQueue(rows);
                 });
             }));
+            // 0.20.0: customizable card; the link exists only when the playlist already has a Spotify copy.
+            list.addView(ui.action("Compartilhar cartão…",()->{
+                String cloud=selected.optString("spotifyId");
+                store.requestLibraryQueue(playlist,0,false,0,20000,rows->{
+                    if(closed)return;int n=rows.length();
+                    SongShare.showCollection(activity,"playlist",selected.optString("name"),"Playlist pessoal · "+(n==1?"1 música":n+" músicas"),selected.optString("cover"),
+                            cloud.matches("[A-Za-z0-9]{22}")?"https://open.spotify.com/playlist/"+cloud:"");
+                });
+            }));
+            if(activity instanceof MainActivity)list.addView(ui.action("Exportar TXT ou CSV…",()->PlaylistExportDialog.show((MainActivity)activity,spotify,"personal:"+playlist)));
         }
         if(!allLibrary){
             LinearLayout mix=ui.row();

@@ -158,6 +158,10 @@ public:
   Q_INVOKABLE void addToQueue(const QString &uri);
   Q_INVOKABLE void insertInQueue(const QVariantMap &track,int placement);
   Q_INVOKABLE void insertTracksInQueue(const QVariantList &tracks,int placement);
+  // sourceTotal: músicas da playlist/álbum de origem (pode passar do que foi carregado para a fila).
+  Q_INVOKABLE void insertTracksInQueueFrom(const QVariantList &tracks,int placement,int sourceTotal);
+  // 0.20.0: teto da fila (tonal::playback::kQueueMaxEntries, inclui a atual).
+  Q_INVOKABLE int queueMaxEntries() const;
   Q_INVOKABLE bool editQueue(const QString &token,const QVariantList &order);
   Q_INVOKABLE bool playQueueEntry(const QString &token, int index);
   QString queueEditToken() const;
@@ -237,6 +241,7 @@ private:
   QVariantList m_orderedRows;
   QString m_orderedQueueDevice;
   QList<QPair<QVariantMap,int>> m_queueInsertions;
+  int m_queueRequested = 0;
   bool m_queueEditPending=false;
   quint64 m_queueEditSerial=0, m_queueEditInFlight=0;
   QStringList m_sentQueueUris;

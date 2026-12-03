@@ -11,9 +11,13 @@ Item {
     property bool round: false
     property bool isCurrent: false   // é o contexto que está tocando agora
     property bool isPlaying: false
+    // 0.20.0: álbuns/playlists mostram "Adicionar à fila" ao passar o mouse e no clique direito.
+    property bool queueable: false
 
     signal clicked()
     signal playClicked()
+    signal queueClicked()
+    signal contextRequested()
 
     implicitWidth: 180
     implicitHeight: width + 76
@@ -28,6 +32,7 @@ Item {
     // HoverHandler é passivo: continua "hovered" mesmo com o mouse sobre o botão de play.
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
     TapHandler { onTapped: root.clicked() }
+    TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.contextRequested() }
 
     Column {
         anchors.fill: parent
@@ -62,6 +67,21 @@ Item {
                 Behavior on y { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                 onClicked: root.playClicked()
                 HoverHandler { id: playHover }
+            }
+
+            IconButton {
+                objectName: "cardQueueButton"
+                visible: root.queueable && (hover.hovered || hovered)
+                anchors.left: parent.left
+                anchors.bottom: parent.bottom
+                anchors.margins: 8
+                circle: true
+                background: Qt.rgba(0, 0, 0, 0.62)
+                backgroundHover: Qt.rgba(0, 0, 0, 0.82)
+                baseColor: Theme.textPrimary
+                strokePath: Icons.queueS
+                tooltip: qsTr("Adicionar à fila")
+                onClicked: root.queueClicked()
             }
         }
 

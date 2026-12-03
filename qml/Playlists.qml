@@ -56,8 +56,7 @@ QtObject {
         })
     }
 
-    // fields: { name, description }. Sem "public": a API aceita tornar pública, mas ignora (com 200) o
-    // caminho de volta, então o Tonal não oferece a troca. As playlists nascem privadas.
+    // fields: { name, description }. A visibilidade tem a própria função (setPublic), que confere o resultado.
     function update(id, fields, callback) {
         withPermission(function() {
             App.api.call("PUT", "/playlists/" + id, {}, fields, function(status) {
@@ -67,6 +66,79 @@ QtObject {
                 if (callback) callback(done)
             })
         })
+    }
+
+    // 0.20.0: privada <-> pública. O Spotify já respondeu 200 mantendo o valor antigo (ver o comentário
+    // histórico da 0.10), então a playlist é lida de novo e o aviso diz o que o Spotify confirmou.
+    // callback(confirmado): true pública, false privada, null se não deu para conferir.
+    function setPublic(id, makePublic, callback) {
+        withPermission(function() {
+            App.api.call("PUT", "/playlists/" + id, {}, { "public": makePublic }, function(status) {
+                if (!playlists.ok(status)) {
+                    Nav.toast(qsTr("Não consegui mudar a visibilidade da playlist (HTTP %1)").arg(status))
+                    if (callback) callback(null)
+                    return
+                }
+                App.api.call("GET", "/playlists/" + id, { fields: "public" }, null, function(check, p) {
+                    const known = check === 200 && p && (p["public"] === true || p["public"] === false)
+                    const confirmed = known ? p["public"] === true : null
+                    if (confirmed === makePublic)
+                        Nav.toast(makePublic ? qsTr("A playlist agora é pública") : qsTr("A playlist agora é privada"))
+                    else if (confirmed === null)
+                        Nav.toast(qsTr("Pedido aceito pelo Spotify, mas a visibilidade não pôde ser conferida agora."))
+                    else
+                        Nav.toast(makePublic ? qsTr("O Spotify respondeu, mas a playlist continua privada.")
+                                             : qsTr("O Spotify respondeu, mas a playlist continua pública. Tente de novo mais tarde."))
+                    playlists.listChanged()
+                    if (callback) callback(confirmed)
+                })
+            })
+        })
+    }
+
+    // 0.20.0: põe um álbum ou uma playlist inteira na fila, sem trocar a música atual. Carrega as páginas
+    // só até o teto da fila (App.player.queueMaxEntries()); o Player adiciona o que cabe e avisa quantas.
+    property int queueLoadSerial: 0
+    function enqueueCollection(kind, id, name) {
+        if (!id || (kind !== "album" && kind !== "playlist")) return
+        const serial = ++queueLoadSerial
+        const max = App.player.queueMaxEntries()
+        const rows = []
+        let total = -1
+        let albumInfo = null
+        Nav.toast(kind === "album" ? qsTr("Carregando as músicas do álbum…") : qsTr("Carregando as músicas da playlist…"))
+        function done(more) {
+            if (!rows.length) { Nav.toast(qsTr("Nenhuma música disponível para a fila em %1.").arg(name || "")); return }
+            const cut = more && rows.length >= max
+            App.player.insertTracksInQueueFrom(rows, 2, cut ? Math.max(total, rows.length + 1) : rows.length)
+        }
+        function take(items, wrapped) {
+            for (const e of (items || [])) {
+                if (rows.length >= max) break
+                const t = wrapped ? (e && (e.item || e.track)) : e
+                if (!t || !t.uri || t.uri.indexOf("spotify:track:") !== 0) continue
+                if (!t.album && albumInfo) t.album = albumInfo
+                rows.push(t)
+            }
+        }
+        function page(path, query, wrapped) {
+            App.api.call("GET", path, query, null, function(status, data) {
+                if (serial !== playlists.queueLoadSerial) return
+                if (status !== 200 || !data) { Nav.toast(qsTr("Não consegui carregar as músicas (HTTP %1).").arg(status)); return }
+                if (kind === "album" && data.tracks) {          // GET /albums/{id}: álbum com a 1ª página
+                    albumInfo = { id: data.id, name: data.name, images: data.images, release_date: data.release_date }
+                    total = data.tracks.total !== undefined ? data.tracks.total : (data.total_tracks || -1)
+                    data = data.tracks
+                } else if (data.total !== undefined) {
+                    total = data.total
+                }
+                take(data.items, wrapped)
+                if (data.next && rows.length < max) page(data.next, {}, wrapped)
+                else done(!!data.next)
+            })
+        }
+        if (kind === "album") page("/albums/" + id, {}, false)
+        else page("/playlists/" + id + "/items", { limit: 50 }, true)
     }
 
     // Excluir a própria playlist é tirá-la da biblioteca, como no app oficial.

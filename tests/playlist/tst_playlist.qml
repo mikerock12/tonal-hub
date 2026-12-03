@@ -64,6 +64,32 @@ Item {
         function saveLocal(name,description,dedup){savedId="local-fixture";details={name:name,description:description,cover:"",tracks:["uri"],appendMode:targetId.length>0,spotifyId:targetId};status="Playlist salva no Tonalify. Deseja salvar também no Spotify?";return true}
         function sync(pub){spotifyWrites++;status="Playlist salva no Tonalify e no Spotify."}
     }
+    // 0.20.0: fontes sintéticas do diálogo de exportação (biblioteca pessoal + conta Spotify).
+    QtObject {
+        id:exportApp
+        property var exported:null
+        property bool csv:false
+        property bool semicolon:false
+        property QtObject music: QtObject {
+            property var playlists:[{id:"p1",name:"Rock pessoal"}]
+            function playlistDetails(id){return {description:"Minhas",spotifyId:""}}
+            function playlistTracks(id){return [{title:"Seether",artist:"Veruca Salt",album:"Eight Arms",uri:"spotify:track:aaaaaaaaaaaaaaaaaaaaaa",provider:"Spotify",durationMs:196000},
+                                                {title:"Shove",artist:"L7",album:"Bricks",uri:"",provider:"Arquivo local",durationMs:-1}]}
+        }
+        property QtObject auth: QtObject { property bool authenticated:true }
+        property QtObject api: QtObject {
+            function call(method,path,query,body,done){
+                if(path==="/me/playlists")done(200,{items:[{id:"mine",name:"Minha Spotify",owner:{id:"me1",display_name:"Eu"},"public":false,items:{total:1}},
+                                                          {id:"other",name:"Editorial",owner:{id:"spotify",display_name:"Spotify"},"public":true,items:{total:50}}],next:null})
+                else if(path==="/playlists/mine/items")done(200,{items:[{added_at:"2026-12-01T10:00:00Z",item:{name:"Come as You Are",artists:[{name:"Nirvana"}],
+                                                          album:{name:"Nevermind",release_date:"1991-09-24"},uri:"spotify:track:bbbbbbbbbbbbbbbbbbbbbb",duration_ms:219000}}],next:null})
+                else done(404,null)
+            }
+        }
+        function exportPlaylists(list,folder,asCsv,semi){exportApp.exported=list;exportApp.csv=asCsv;exportApp.semicolon=semi
+            return {ok:true,written:list.map(p=>p.name+".csv"),failed:[],tracks:list.reduce((n,p)=>n+p.tracks.length,0)}}
+        function openFolder(folder){}
+    }
     TextPlaylistDialog {id:wizard;controller:mock;parent:host}
     TestCase {
         name:"TextPlaylistScreen";when:windowShown
@@ -147,6 +173,27 @@ Item {
             mouseClick(next);tryCompare(wizard,"step",3);compare(mock.targetId,"abcdefghijklmnopqrstuv");compare(mock.details.appendMode,true);compare(mock.spotifyWrites,0)
             compare(findChild(host,"playlistSendSpotify").text,"Adicionar músicas à playlist");mouseClick(findChild(host,"playlistSendSpotify"));compare(mock.spotifyWrites,1)
             wizard.close();wizard.playlistTargets=[]
+        }
+        function test_export_saved_playlists(){
+            wizard.fresh();tryCompare(wizard,"opened",true)
+            const dialog=findChild(host,"playlistExportDialog");verify(dialog!==null)
+            dialog.app=exportApp;dialog.nav={me:{id:"me1"}}
+            mouseClick(findChild(host,"exportSavedPlaylists"));tryCompare(dialog,"opened",true)
+            compare(dialog.entries.length,3)
+            verify(dialog.entries[1].exportable);verify(!dialog.entries[2].exportable)
+            verify(dialog.entries[2].reason.includes("suas ou colaborativas"))
+            dialog.setChecked("personal:p1",true);dialog.setChecked("spotify:mine",true);dialog.setChecked("spotify:other",true)
+            compare(dialog.checkedCount,2)
+            findChild(host,"exportCsv").checked=true
+            dialog.start("file:///C:/exportacao-sintetica")
+            tryVerify(()=>exportApp.exported!==null)
+            compare(exportApp.exported.length,2);compare(exportApp.exported[0].tracks.length,2)
+            compare(exportApp.exported[0].source,"Biblioteca pessoal")
+            compare(exportApp.exported[1].tracks[0].artists[0],"Nirvana");compare(exportApp.exported[1].tracks[0].addedAt,"2026-12-01T10:00:00Z")
+            compare(exportApp.exported[1].visibility,"Privada");verify(exportApp.csv);verify(exportApp.semicolon)
+            const status=findChild(host,"exportStatus").text
+            verify(status.includes("2 arquivos salvos"),status);verify(status.includes("3 músicas"),status)
+            dialog.close();tryCompare(dialog,"opened",false);wizard.close()
         }
     }
 }
