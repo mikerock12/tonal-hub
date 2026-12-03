@@ -13,6 +13,9 @@ Column {
     property bool showAll: false   // true = quebra em várias linhas (página "Mostrar tudo")
     signal itemClicked(var item)
     signal itemPlayClicked(var item)
+    signal itemQueueClicked(var item)          // 0.20.0: "Adicionar à fila" (álbuns e playlists)
+    signal itemContextRequested(var item)
+    property bool queueable: false
     signal showAllClicked()
 
     readonly property int perRow: Math.max(1, Math.floor((width + 8) / (minCardWidth + 8)))
@@ -49,6 +52,9 @@ Column {
                 isPlaying: App.player.isPlaying
                 onClicked: root.itemClicked(modelData)
                 onPlayClicked: root.itemPlayClicked(modelData)
+                queueable: root.queueable && (modelData.kind === "album" || modelData.kind === "playlist")
+                onQueueClicked: root.itemQueueClicked(modelData)
+                onContextRequested: root.itemContextRequested(modelData)
             }
         }
     }

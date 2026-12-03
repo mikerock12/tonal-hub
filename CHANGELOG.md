@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.20.0 — 03/12/2026 (Exportar playlists, ações de playlist e limite da fila)
+
+- **Exportar playlists salvas em TXT ou CSV:** no Text to Tonalify (e no menu de cada playlist) escolha playlists da biblioteca pessoal e da conta Spotify. TXT tem uma linha `Artista - Música` e pode ser colado de volta; CSV traz álbum, lançamento, duração, data de inclusão, link e as demais colunas, com `;` para o Excel em português. Mesmo formato no Windows e no Android (núcleo C++ compartilhado). Nada muda na conta.
+- **Ações das playlists:** editar nome e descrição, tornar pública ou privada (o app relê o Spotify e diz o que ele confirmou), excluir com confirmação, compartilhar link e cartão com frase opcional e adicionar a playlist inteira à fila. Playlists pessoais ganham cartão e exportação.
+- **Álbuns na fila:** "Adicionar álbum à fila" na página do álbum, nos álbuns do artista (Windows: botão ao passar o mouse e clique direito; Android: ícone em cada linha).
+- **Limite da fila de 500 músicas:** o teto que o motor já usava passa a valer para tudo o que é adicionado. Se não couber, entram as músicas até o limite e o aviso diz quantas entraram e pede para remover músicas ou limpar a fila.
+- Detalhes e limites: [docs/PLAYLIST_EXPORT_QUEUE_0200.md](docs/PLAYLIST_EXPORT_QUEUE_0200.md).
+
 ## 0.19.2 — 01/12/2026 (Animações que se mexem e Configurações gráficas)
 
 - **Animações de volta:** partículas atravessam a cena em segundos (antes ~0,02 da tela por segundo), ficam maiores, com núcleo visível, cintilam, acendem com a batida e têm um plano por cima da capa. No Android o laço de quadros religa ao aparecer na tela e a cena nativa é recriada quando a página volta.

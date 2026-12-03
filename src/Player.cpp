@@ -1,5 +1,6 @@
 #include "Player.h"
 #include "playback/TransitionMixer.hpp"
+#include "playback/QueueLimit.hpp"
 #include <QRandomGenerator>
 
 #include "AuthManager.h"
@@ -1643,7 +1644,7 @@ bool Player::playQueueEntry(const QString &token, int index) {
 
 bool Player::commitQueueEdit(const QVariantList &rows) {
   static const QRegularExpression valid("^spotify:track:[A-Za-z0-9]{22}$");
-  if (!queueEditingAvailable() || m_queueCapacityExceeded || rows.isEmpty() || rows.size() > 500 || rows.first().toMap().value("uri") != m_trackUri)
+  if (!queueEditingAvailable() || m_queueCapacityExceeded || rows.isEmpty() || rows.size() > tonal::playback::kQueueMaxEntries || rows.first().toMap().value("uri") != m_trackUri)
     return false;
   for (const auto &row : rows) {
     if (!valid.match(row.toMap().value("uri").toString()).hasMatch()) {
@@ -1746,11 +1747,21 @@ qint64 queueInsertionMarker(const QVariantList &rows, int placement) {
 }
 } // namespace
 
+int Player::queueMaxEntries() const { return tonal::playback::kQueueMaxEntries; }
+
 void Player::insertInQueue(const QVariantMap &track, int placement) {
   insertTracksInQueue({track}, placement);
 }
 
 void Player::insertTracksInQueue(const QVariantList &tracks, int placement) {
+  insertTracksInQueueFrom(tracks, placement, int(tracks.size()));
+}
+
+// 0.20.0: teto único da fila (tonal::playback::kQueueMaxEntries, compartilhado com o Android).
+// Entra só o que cabe e o aviso diz quantas entraram. sourceTotal > tracks.size() quando a origem
+// (playlist/álbum) tinha mais músicas do que as carregadas, cortadas no próprio teto.
+void Player::insertTracksInQueueFrom(const QVariantList &tracks, int placement, int sourceTotal) {
+  using tonal::playback::kQueueMaxEntries;
   if (!queueEditingAvailable()) {
     emit message(tr("A edição da fila requer o motor local do Tonalify."));
     return;
@@ -1771,13 +1782,15 @@ void Player::insertTracksInQueue(const QVariantList &tracks, int placement) {
     emit message(tr("A fila do Jam excede 500 músicas. Aguarde espaço para editar."));
     return;
   }
-  if (m_queueInsertions.size() >= 500) {
-    emit message(tr("A fila atingiu o limite de 500 músicas."));
+  const int requested = int(accepted.size()) + qMax(0, sourceTotal - int(tracks.size()));
+  if (m_queueInsertions.size() >= kQueueMaxEntries) {
+    emit message(QString::fromStdString(tonal::playback::queueLimitMessage(0, requested)));
     return;
   }
   const bool start = m_queueInsertions.isEmpty();
+  m_queueRequested += requested;
   for (const auto &value : accepted) {
-    if (m_queueInsertions.size() >= 500)
+    if (m_queueInsertions.size() >= kQueueMaxEntries)
       break;
     m_queueInsertions.append({value.toMap(), placement});
   }
@@ -1788,6 +1801,7 @@ void Player::insertTracksInQueue(const QVariantList &tracks, int placement) {
   *link = connect(this, &Player::queueRefreshFinished, this, [this,link,anchor,device](int status) {
     disconnect(*link);
     const auto insertions = std::exchange(m_queueInsertions, {});
+    const int requestedAll = qMax(std::exchange(m_queueRequested, 0), int(insertions.size()));
     if (status != 200 || anchor != m_trackUri || device != targetDeviceForPlay() || localPlayback()) {
       emit message(tr("Não foi possível carregar a fila desta música. Tente novamente."));
       return;
@@ -1798,8 +1812,9 @@ void Player::insertTracksInQueue(const QVariantList &tracks, int placement) {
     }
     auto rows = queueForEditing();
     const auto initialSize = rows.size();
+    const int fits = tonal::playback::fitQueue(int(rows.size()), int(insertions.size())).accepted;
     for (const auto &[track, placement] : insertions) {
-      if (rows.size() >= 500)
+      if (rows.size() - initialSize >= fits || rows.size() >= kQueueMaxEntries)
         break;
       const auto json = QJsonObject::fromVariantMap(track);
       auto row = json.value("album").isObject() ? simplifyItem(json) : track;
@@ -1818,16 +1833,20 @@ void Player::insertTracksInQueue(const QVariantList &tracks, int placement) {
       row["queueAdded"] = queueInsertionMarker(rows, placement);
       rows.insert(at, row);
     }
-    const auto inserted = rows.size() - initialSize;
-    if (inserted > 0 && commitQueueEdit(rows) && m_isPlaying)
-      emit message(inserted == 1 ? tr("Música adicionada à fila.")
-                                 : tr("%1 músicas adicionadas à fila.").arg(inserted));
-    if (inserted < insertions.size())
-      emit message(tr("A fila atingiu o limite de 500 músicas."));
+    const auto inserted = int(rows.size() - initialSize);
+    // commitQueueEdit só devolve true se a edição ficou pendente (outra em voo); a recusa do motor
+    // chega depois por finishQueueEdit, com a própria mensagem.
+    if (inserted > 0)
+      commitQueueEdit(rows);
+    if (inserted < requestedAll)
+      emit message(QString::fromStdString(tonal::playback::queueLimitMessage(inserted, requestedAll)));
+    else if (inserted > 0)
+      emit message(QString::fromStdString(tonal::playback::queueAddedMessage(inserted)));
   });
   QTimer::singleShot(10000, this, [this,link] {
     if (disconnect(*link)) {
       m_queueInsertions.clear();
+      m_queueRequested = 0;
       emit message(tr("Não foi possível carregar a fila a tempo."));
     }
   });

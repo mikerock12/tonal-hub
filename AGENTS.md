@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 01/12/2026, Windows 0.19.2 e Android 0.19.2, versionCode 58. Para Living Sound 3D, Repertório V2 e fontes alternativas de letras, consulte a seção ao final. As seções anteriores são históricas.
+Estado atual: 03/12/2026, Windows 0.20.0 e Android 0.20.0, versionCode 59. Para Living Sound 3D, Repertório V2 e fontes alternativas de letras, consulte a seção ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -785,3 +785,15 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
 - "Decorações do tema" desliga luzes/guirlanda/sangue/aros; o Papai Noel tem interruptor próprio e reage a mouse/clique/toque por 1,6 s. Fontes das letras ficam em diálogo separado.
 - Validação 0.19.2: docs/release-0192-tests.json e docs/artifacts-0192.json. Capturas de teste e AVD sem GPU não medem custo em aparelho; sem teste físico ou Spotify ao vivo.
 - Entrega 0.19.2 (02/12/2026): PR85 merge `e5105150c2f284365b368b7cd6a11785d3664c42` (CI 4/4; o job android-components passou na reexecução, a primeira tentativa falhou por foco roubado pelo aviso "System UI isn't responding" do emulador, reproduzido e explicado na AVD local), release v0.19.2 com Windows, ZIP, APKs e `SHA256SUMS.txt` (digests remotos iguais). Portal PR101 merge `9dcb7e5`, Worker `9d9992da-3f45-481c-a3df-071235a3a05d` (verify 62/62; API, hashes, redirects, catálogo e privado 401 conferidos). Backup privado `1ye_vAsqF4Mya69pvbzH5O80FEC8i8uzO` (partes de 7 MB, somente proprietário). Commits documentais posteriores não significam rebuild.
+
+## Exportar playlists, ações e limite da fila — 0.20.0 (03/12/2026)
+
+- Ler docs/PLAYLIST_EXPORT_QUEUE_0200.md. Formato TXT/CSV só no núcleo C++ `src/playlist/PlaylistExport.{hpp,cpp}`
+  (Windows direto, Android via `PlaylistJni.cpp`/`PlaylistNative`); não duplicar regras de formato em QML/Java.
+  TXT começa com linhas `# ` que o parser ignora (reimportável). CSV com BOM, CRLF, `;` opcional e proteção contra fórmulas.
+- Arquivos nunca sobrescrevem (" (2)"…). Exportar é só GET; Spotify Dev Mode só entrega itens de playlists suas ou colaborativas.
+- Teto da fila: `tonal::playback::kQueueMaxEntries` (500 com a atual). Toda inserção passa por `fitQueue`; quando corta,
+  mensagem de limite excedido com "X de Y". Carregar coleções para de paginar no teto. Não aumentar sem medição.
+- Visibilidade: reler `GET /playlists/{id}?fields=public` após o PUT e só afirmar o que o Spotify confirmou.
+- Validação: CTest `playlist_export_queue_limit`, QML playlist (exportação) e mix (álbum na fila). Sem teste físico,
+  Spotify autenticado no Android ou escrita real de visibilidade nesta entrega.

@@ -7,6 +7,8 @@ Item {
     id: root
 
     property bool listShaken:false
+    // 0.20.0: visibilidade conferida no Spotify (playlists suas): true pública, false privada.
+    property bool isPublic:false
     property bool randomPlayback:false
     property bool discoveryPlayback:false
     property bool mixTouched:false
@@ -233,6 +235,7 @@ Item {
             if (status !== 200) { root.failLoad(status, p); return }
             // "public" é palavra reservada no modo estrito: o parser do QML não aceita p.public
             root.typeLabel = p["public"] === false ? qsTr("Playlist privada") : qsTr("Playlist")
+            root.isPublic = p["public"] === true
             root.title = p.name
             root.uri = p.uri
             root.description = (p.description || "").replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&#x27;/g, "'").replace(/&quot;/g, "\"")
@@ -478,8 +481,35 @@ Item {
         else if (playUri !== "") App.player.playContext(playUri)
     }
 
+    // Playlist, curtidas ou álbum inteiro na fila (0.20.0: também álbuns). O carregamento para no teto
+    // da fila; sourceTotal diz ao Player quantas a coleção tinha, para o aviso de limite excedido.
     function addPlaylistToQueue() {
-        ensureMix(function() { App.player.insertTracksInQueue(root.mixRows(), 2) })
+        ensureMix(function() {
+            const rows = root.mixRows()
+            const more = root.nextUrl !== ""
+            App.player.insertTracksInQueueFrom(rows, 2, more ? Math.max(root.totalTracks, rows.length + 1) : rows.length)
+        })
+    }
+
+    function setVisibility(makePublic) {
+        const id = itemId
+        Playlists.setPublic(id, makePublic, function(confirmed) {
+            if (id !== root.itemId || confirmed === null) return
+            root.isPublic = confirmed
+            root.typeLabel = confirmed ? qsTr("Playlist") : qsTr("Playlist privada")
+        })
+    }
+
+    function shareCollection() {
+        const count = root.totalTracks >= 0 ? (root.totalTracks === 1 ? qsTr("1 música") : qsTr("%1 músicas").arg(root.totalTracks)) : ""
+        const by = root.ownerName !== "" ? root.ownerName : ""
+        collectionShare.presentCollection({
+            title: root.title,
+            subtitle: [by, count].filter(x => x !== "").join(" · "),
+            image: root.imageUrl,
+            link: root.kind === "liked" ? "" : "https://open.spotify.com/" + root.kind + "/" + root.itemId,
+            kind: root.kind === "album" ? qsTr("álbum") : qsTr("playlist")
+        })
     }
 
     function titleSize() {
@@ -931,8 +961,9 @@ Item {
         id: pageMenu
 
         DarkMenuItem {
-            text: qsTr("Adicionar playlist à fila")
-            visible: (root.kind === "playlist" || root.kind === "liked") && root.contentsAvailable
+            objectName: "collectionEnqueue"
+            text: root.kind === "album" ? qsTr("Adicionar álbum à fila") : qsTr("Adicionar playlist à fila")
+            visible: (root.kind === "playlist" || root.kind === "liked" || root.kind === "album") && root.contentsAvailable
             height: visible ? implicitHeight : 0
             enabled: !root.loading && !root.loadingMix && trackModel.count > 0
             onTriggered: root.addPlaylistToQueue()
@@ -944,10 +975,31 @@ Item {
             onTriggered: detailsDialog.openFor(root.title, root.description)
         }
         DarkMenuItem {
+            objectName: "collectionVisibility"
+            text: root.isPublic ? qsTr("Tornar privada") : qsTr("Tornar pública")
+            visible: root.isOwner && root.kind === "playlist"
+            height: visible ? implicitHeight : 0
+            onTriggered: root.setVisibility(!root.isPublic)
+        }
+        DarkMenuItem {
             text: qsTr("Excluir")
             visible: root.isOwner
             height: visible ? implicitHeight : 0
             onTriggered: deleteDialog.open()
+        }
+        DarkMenuItem {
+            objectName: "collectionShare"
+            text: qsTr("Compartilhar link e cartão…")
+            visible: root.kind === "playlist" || root.kind === "album"
+            height: visible ? implicitHeight : 0
+            onTriggered: root.shareCollection()
+        }
+        DarkMenuItem {
+            objectName: "collectionExport"
+            text: qsTr("Exportar TXT ou CSV…")
+            visible: root.kind === "playlist" && root.owned && root.contentsAvailable
+            height: visible ? implicitHeight : 0
+            onTriggered: exportDialog.openWith(["spotify:" + root.itemId])
         }
         DarkMenuItem {
             text: qsTr("Copiar link")
@@ -1027,6 +1079,9 @@ Item {
             }
         ]
     }
+
+    Personal.SongShareDialog { id: collectionShare; objectName: "collectionShareDialog"; parent: Overlay.overlay }
+    PlaylistExportDialog { id: exportDialog }
 
     ModalDialog {
         id: deleteDialog
