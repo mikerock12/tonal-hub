@@ -395,9 +395,13 @@ final class CatalogScreen {
         if(pager.sortButton!=null){pager.sortButton.setText("↕  Ordenar: "+TrackSort.label(chosen,descending));ui.rounded(pager.sortButton,chosen.equals("original")?Ui.CARD:Ui.TEXT,24);pager.sortButton.setTextColor(chosen.equals("original")?Ui.TEXT:Ui.BG);}
         if(mode.equals("albumFavorites"))host.notice("O Spotify não informa o total de favoritos dos álbuns; itens sem dado ficam no fim.");
         // Sorting a collection that is playing now also reorders the upcoming queue.
-        boolean playing=false;for(JSONObject track:pager.original)if(host.isCurrentTrack(track.optString("uri"))){playing=true;break;}
-        boolean applyQueue=playing;
-        TrackSort.whenReady(api,pager.original,mode,()->!closed&&ticket==generation&&route==target,()->{pager.refreshRows();if(applyQueue&&!chosen.equals("original"))host.sortQueue(chosen,descending);},host::notice);
+        // 0.22.0: a ordenação usa a coleção inteira (até Pager.FULL_MAX), não só as páginas exibidas.
+        Runnable apply=()->{
+            boolean playing=false;for(JSONObject track:pager.original)if(host.isCurrentTrack(track.optString("uri"))){playing=true;break;}
+            boolean applyQueue=playing;
+            TrackSort.whenReady(api,pager.original,mode,()->!closed&&ticket==generation&&route==target,()->{pager.refreshRows();if(applyQueue&&!chosen.equals("original"))host.sortQueue(chosen,descending);},host::notice);
+        };
+        if(chosen.equals("original"))apply.run();else pager.loadAll(apply);
     }
     static JSONObject albumMetadata(JSONObject full){JSONObject small=new JSONObject();for(String key:new String[]{"id","name","images","artists","release_date","total_tracks"})if(full.has(key))MusicStore.put(small,key,full.opt(key));return small;}
     private void renderCollection(){
@@ -451,28 +455,36 @@ final class CatalogScreen {
         final LinearLayout target;final String kind,wrapper,context;final boolean search;
         final ArrayList<JSONObject> items=new ArrayList<>();final Set<String> seen=new HashSet<>();
         String next,artistId="",fallbackImage="";JSONObject albumContext;TextView sortButton;boolean busy,queueLoading;int sourceOffset;TextView control;ImageButton[] modeButtons;int visibleLimit=100,total=-1;final ArrayList<JSONObject> original=new ArrayList<>();boolean capped;
+        // Coleções (playlist, álbum, curtidas) guardam até FULL_MAX faixas para ordenar/filtrar por inteiro.
+        // Tocar e enfileirar continuam no teto da fila (500, PlaylistNative.queueMax()).
+        static final int FULL_MAX=10000;Runnable fullLoad;
+        void loadAll(Runnable then){if(next.isEmpty()||capped){then.run();return;}fullLoad=then;if(!busy)load();else progress();}
+        void progress(){if(control!=null)target.removeView(control);control=message(target,"Carregando a seleção inteira para ordenar: "+original.size()+(total>0?" de "+Math.min(total,FULL_MAX):"")+" músicas…");}
+        private boolean wantsAll(){return fullLoad!=null||queueLoading||route.shaken||route.random||route.discovery||route.touched;}
         void play(){if(busy){host.notice("Carregando a seleção…");return;}if(!items.isEmpty()){if(route.shaken||route.random||route.discovery||route.touched)host.playMix(items,route.random?new java.security.SecureRandom().nextInt(items.size()):0,route.random,route.discovery,route.page.equals("album"));else host.playTracks(items,0,context,items.get(0),!capped&&next.isEmpty());}else host.notice("Aguarde as músicas carregarem.");}
         void enqueueAll(){
             if(queueLoading)return;
             queueLoading=true;
-            if(!next.isEmpty()&&!capped&&original.size()<500){host.notice(route.page.equals("album")?"Carregando as músicas do álbum…":"Carregando as músicas da playlist…");if(!busy)load();return;}
+            if(!next.isEmpty()&&!capped&&original.size()<PlaylistNative.queueMax()){host.notice(route.page.equals("album")?"Carregando as músicas do álbum…":"Carregando as músicas da playlist…");if(!busy)load();return;}
             queueLoading=false;
             if(original.isEmpty())host.notice(route.page.equals("album")?"Este álbum não tem músicas disponíveis.":"Esta playlist não tem músicas disponíveis.");
-            else host.insertTracksInQueue(new ArrayList<>(original),MainActivity.QueuePlacement.ADDED,sourceTotal());
+            else host.insertTracksInQueue(queueWindow(),MainActivity.QueuePlacement.ADDED,sourceTotal());
         }
-        int sourceTotal(){return capped?Math.max(total,original.size()+1):original.size();}
+        int sourceTotal(){return capped||!next.isEmpty()?Math.max(total,original.size()+1):original.size();}
         private void sortItems(){items.addAll(TrackSort.sorted(original,t->t,route.sort,route.sortDescending,MusicStore.get(host)));}
+        // Só o que cabe na fila vai para ela; a coleção inteira fica para ordenar e mostrar.
+        ArrayList<JSONObject> queueWindow(){return new ArrayList<>(original.subList(0,Math.min(original.size(),PlaylistNative.queueMax())));}
         void refreshRows(){if(modeButtons==null)return;items.clear();if(route.shaken){for(int i:ListeningMixNative.order(original.size(),route.shakeSeed))items.add(original.get(i));}else sortItems();target.removeAllViews();boolean[] active={route.shaken,route.random,route.discovery};String[] icons={"shake","random","discover"};for(int i=0;i<3;i++){modeButtons[i].setImageDrawable(new Ui.Symbol(icons[i],active[i]?Ui.BLUE:Ui.TEXT));modeButtons[i].setSelected(active[i]);}
-            if(route.shaken||route.random||route.discovery||route.touched){message(target,"Ordem temporária • Reproduzir aplica os modos selecionados. A playlist salva permanece na ordem original."+(capped?" Limite: primeiras 500 músicas.":""));}
+            if(route.shaken||route.random||route.discovery||route.touched){message(target,"Ordem temporária • Reproduzir aplica os modos selecionados. A playlist salva permanece na ordem original."+(capped?" Ordenação limitada às primeiras "+FULL_MAX+" músicas.":"")+(items.size()>PlaylistNative.queueMax()?" A fila recebe até "+PlaylistNative.queueMax()+" músicas a partir da escolhida.":""));}
             for(int i=0;i<Math.min(visibleLimit,items.size());i++)song(target,items.get(i),items,context,i,fallbackImage,!capped&&next.isEmpty());if(items.size()>visibleLimit)target.addView(ui.action("Mostrar mais músicas",()->{visibleLimit+=100;refreshRows();}));
-            if(!next.isEmpty()&&!capped){control=ui.action("Carregar mais",this::load);target.addView(control);if(route.shaken||route.random||route.discovery||route.touched)load();}}
+            if(!next.isEmpty()&&!capped){control=ui.action("Carregar mais",this::load);target.addView(control);if(wantsAll())load();}}
 
         Pager(LinearLayout target,String url,String kind,String wrapper,boolean search,String context){this.target=target;next=url;this.kind=kind;this.wrapper=wrapper;this.search=search;this.context=context;}
         Runnable settled;
         void settle(){Runnable done=settled;settled=null;if(done!=null)done.run();}
-        void beginExternalLoad(){busy=true;if(control!=null)target.removeView(control);control=message(target,"Carregando…");}
+        void beginExternalLoad(){busy=true;if(modeButtons!=null&&fullLoad!=null){progress();return;}if(control!=null)target.removeView(control);control=message(target,"Carregando…");}
         void failExternal(String error,Runnable retry){
-            busy=false;queueLoading=false;if(control!=null)target.removeView(control);
+            busy=false;queueLoading=false;if(fullLoad!=null){fullLoad=null;host.notice("A ordenação precisa da seleção inteira; o carregamento parou. Tente de novo.");}if(control!=null)target.removeView(control);
             control=ui.action(error.contains("403")?"Atualizar autorização da biblioteca":error+" • Tentar novamente",error.contains("403")?host::login:retry);
             target.addView(control);settle();
         }
@@ -481,10 +493,10 @@ final class CatalogScreen {
             JSONObject group=search?json.optJSONObject(kind+"s"):kind.equals("artist")&&json.optJSONObject("artists")!=null?json.optJSONObject("artists"):json;
             JSONArray array=group==null?null:group.optJSONArray("items");
             if(group!=null&&total<0)total=group.optInt("total",-1);
-            if(array!=null)for(int i=0;i<array.length();i++){int sourceIndex=sourceOffset++;JSONObject item=array.optJSONObject(i);if(item==null)continue;if(modeButtons!=null&&original.size()>=500){capped=true;break;}if(!wrapper.isEmpty()){JSONObject nested=item.optJSONObject(wrapper);if(nested==null&&kind.equals("track"))nested=item.optJSONObject("track");if(nested==null)nested=item.optJSONObject("item");if(nested==null)continue;item=nested;}if(!artistId.isEmpty()&&!hasArtist(item,artistId))continue;if(albumContext!=null&&!item.has("album"))MusicStore.put(item,"album",albumContext);String key=item.optString("uri",item.optString("id"));if((context.isEmpty()||!kind.equals("track"))&&!seen.add(key))continue;if(!context.isEmpty())try{item.put("_contextIndex",sourceIndex);}catch(JSONException ignored){}int index=items.size();items.add(item);if(modeButtons!=null)original.add(item);if(kind.equals("track"))song(target,item,items,context,index,fallbackImage);else entityRow(target,item,kind);}
+            if(array!=null)for(int i=0;i<array.length();i++){int sourceIndex=sourceOffset++;JSONObject item=array.optJSONObject(i);if(item==null)continue;if(modeButtons!=null&&original.size()>=FULL_MAX){capped=true;break;}if(!wrapper.isEmpty()){JSONObject nested=item.optJSONObject(wrapper);if(nested==null&&kind.equals("track"))nested=item.optJSONObject("track");if(nested==null)nested=item.optJSONObject("item");if(nested==null)continue;item=nested;}if(!artistId.isEmpty()&&!hasArtist(item,artistId))continue;if(albumContext!=null&&!item.has("album"))MusicStore.put(item,"album",albumContext);String key=item.optString("uri",item.optString("id"));if((context.isEmpty()||!kind.equals("track"))&&!seen.add(key))continue;if(!context.isEmpty())try{item.put("_contextIndex",sourceIndex);}catch(JSONException ignored){}if(modeButtons!=null)slim(item);int index=items.size();items.add(item);if(modeButtons!=null)original.add(item);if(kind.equals("track"))song(target,item,items,context,index,fallbackImage);else entityRow(target,item,kind);}
             next=group==null?"":safe(group,"next");
             if(kind.equals("track")){if(route.page.equals("album"))PlayCounts.get().requestAlbums(Collections.singleton(route.id));else PlayCounts.get().requestAlbums(PlayCounts.albumIds(items));}
-            if(modeButtons!=null){capped=capped||(original.size()>=500&&!next.isEmpty());if(!capped&&!next.isEmpty()&&(queueLoading||route.shaken||route.random||route.discovery||route.touched)){load();return;}refreshRows();if(queueLoading){queueLoading=false;host.insertTracksInQueue(new ArrayList<>(original),MainActivity.QueuePlacement.ADDED,sourceTotal());}return;}
+            if(modeButtons!=null){capped=capped||(original.size()>=FULL_MAX&&!next.isEmpty());boolean queueFull=queueLoading&&fullLoad==null&&original.size()>=PlaylistNative.queueMax()&&!(route.shaken||route.random||route.discovery||route.touched);if(!capped&&!next.isEmpty()&&!queueFull&&wantsAll()){if(fullLoad!=null)progress();load();return;}refreshRows();if(queueLoading){queueLoading=false;host.insertTracksInQueue(queueWindow(),MainActivity.QueuePlacement.ADDED,sourceTotal());}if(fullLoad!=null){Runnable then=fullLoad;fullLoad=null;then.run();}return;}
             if(items.isEmpty())message(target,"Nenhum item disponível.");
             if(!next.isEmpty()){control=ui.action("Carregar mais",this::load);target.addView(control);}
             settle();
@@ -498,6 +510,15 @@ final class CatalogScreen {
             if(manual)requestManual(path,this::consume,this::showError);
             else request(path,this::consume,this::showError);
         }
+    }
+    // Campos grandes que a tela não usa (países de venda, links) saem da cópia guardada: 10.000 faixas
+    // precisam caber na memória sem pesar no player.
+    private static void slim(JSONObject track){
+        for(String key:new String[]{"available_markets","external_urls","href","preview_url"})track.remove(key);
+        JSONObject album=track.optJSONObject("album");
+        if(album!=null)for(String key:new String[]{"available_markets","external_urls","href"})album.remove(key);
+        JSONArray artists=track.optJSONArray("artists");
+        if(artists!=null)for(int i=0;i<artists.length();i++){JSONObject a=artists.optJSONObject(i);if(a!=null){a.remove("external_urls");a.remove("href");}}
     }
     private static boolean hasArtist(JSONObject track,String id){JSONArray list=track.optJSONArray("artists");if(list!=null)for(int i=0;i<list.length();i++){JSONObject a=list.optJSONObject(i);if(a!=null&&id.equals(a.optString("id")))return true;}return false;}
 }

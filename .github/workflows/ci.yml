@@ -88,6 +88,8 @@ jobs:
           out/ci-playlist/core-checks
           g++ -std=c++20 -O2 -Wall -Wextra -Isrc tests/playlist/ExportChecks.cpp src/playlist/PlaylistExport.cpp src/playlist/PlaylistDetails.cpp src/playlist/TextPlaylistCore.cpp -o out/ci-playlist/export-checks
           out/ci-playlist/export-checks
+          g++ -std=c++20 -O2 -Wall -Wextra -Isrc tests/queue/QueueSearchChecks.cpp src/queue/QueueSearch.cpp -o out/ci-playlist/queue-search-checks
+          out/ci-playlist/queue-search-checks
           g++ -std=c++20 -O2 -Wall -Wextra -Isrc tests/sync/SyncMergeChecks.cpp src/sync/SyncMerge.cpp -o out/ci-playlist/sync-merge-checks
           out/ci-playlist/sync-merge-checks
           g++ -std=c++20 -O2 -Wall -Wextra -Isrc tests/sync/SyncCodecChecks.cpp src/sync/SyncCodec.cpp src/sync/SyncMerge.cpp -o out/ci-playlist/sync-codec-checks

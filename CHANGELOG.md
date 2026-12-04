@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.22.0 — 04/12/2026 (Pesquisa na fila e ordenação da playlist inteira)
+
+- **Ordenar vê a playlist inteira:** antes, a ordenação usava só as páginas carregadas (no Android, páginas de 50 e parada em 500; no Windows, até 500). Agora a tela carrega todas as páginas antes de ordenar, com progresso, até 10.000 músicas. Gêneros, seguidores e plays também vêm para as últimas páginas. Tocar e enfileirar continuam no limite da fila (500, a partir da música escolhida). A playlist salva no Spotify não muda.
+- **Pesquisa na fila:** campo **Pesquisar na fila** com resultado enquanto digita (sem Enter), por música, artista, álbum, gênero, cidade e país de origem. Exemplos: "Nirvana", "Nevermind", "Los Angeles", "Japão" (também "Japan", "EUA", "Tóquio"). Acentos e caixa não importam.
+  - **Tocar** toca o resultado agora; ele sai da fila e as demais músicas ficam como estavam.
+  - **Fila só com esta busca** deixa nas próximas só os resultados; a música atual continua.
+- **Origem dos artistas:** cidade, país e gênero vêm do MusicBrainz (link do Spotify ou nome único, sem adivinhar homônimos), um artista por vez no limite de 1,25 s. Ficam num cache privado e descartável de até 5.000 artistas, fora do backup.
+- O índice da pesquisa é C++ compartilhado (`src/queue/QueueSearch`), usado no Windows e no Android (JNI). Nada roda no áudio.
+- **Teste da fila longa no Android:** o fixture simulava a falha do catálogo com um temporizador fixo de 3,5 s, que corria contra a primeira leitura numa AVD lenta. A simulação agora começa só depois da última página entregue.
+- Windows e Android em 0.22.0 (versionCode 63). Detalhes e limites: [docs/QUEUE_SEARCH_FULL_SORT_0220.md](docs/QUEUE_SEARCH_FULL_SORT_0220.md).
+
 ## 0.21.2 — 04/12/2026 (Natal vermelho e dourado, ícone com gorro e perfil das playlists)
 
 - **Text to Tonalify — playlists que apareciam públicas:** a API do Spotify só decide se a playlist aparece no seu perfil e pode ignorar o pedido na criação. O app agora confere depois de enviar, corrige uma vez se o Spotify não seguiu a escolha e diz o que ficou valendo. A opção virou **Fora do meu perfil / No meu perfil**. Para ninguém abrir pelo link, use **Tornar privada** no app do Spotify: o novo botão **Abrir no Spotify** leva até a playlist. Playlists já criadas precisam ser ajustadas no app do Spotify.

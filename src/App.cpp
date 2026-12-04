@@ -43,6 +43,11 @@ App::App(QObject *parent)
     , m_theme(new ThemeCatalog(this))
     , m_jam(new JamController(m_player,m_librespot,m_api,this))
     , m_catalogStats(new CatalogStats(m_librespot,this))
+    // 0.22.0: origem e gênero dos artistas da fila (MusicBrainz, throttle comum) para a pesquisa da fila.
+    , m_artistOrigins(new ArtistOrigins([this](const QUrl &u,std::function<void(int,const QJsonDocument &)> done,std::function<bool()> active){
+          m_music->musicBrainz(u,std::move(done),std::move(active));},
+          QStandardPaths::writableLocation(QStandardPaths::CacheLocation)+"/artist-origins.json",this))
+    , m_queueSearch(new QueueSearchModel(m_artistOrigins,this))
 {
     m_music->setDriveSync(new DriveSync(m_music, this));
     m_api->setRequestPolicyFile(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/spotify-request-policy.json");
