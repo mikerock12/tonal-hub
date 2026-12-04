@@ -1,0 +1,41 @@
+{
+  "version": "0.21.1",
+  "androidVersionCode": 61,
+  "recordedAtUtc": "2026-12-04T12:00:00Z",
+  "sample": "Dados sintéticos e janelas reais dos três executáveis Windows neste PC; sem Spotify ao vivo, sem conta Google real e sem aparelho físico Android.",
+  "userReports": {
+    "backupMenuHoverUnreadable": "Causa: o estilo Basic pinta o item realçado com palette.light (quase branco) e o texto com palette.windowText (claro). Paletas de Main.qml, IndieMain.qml e MusicPanel.qml ganharam light/midlight do tema.",
+    "backupOpensOtherPanels": "Backup passou a ser só o submenu Backup do menu principal (BackupActions.qml), sem abrir Sua música e sem ícone separado no cabeçalho.",
+    "windowChromeAndMemory": "Barra de título própria nas cores do app (WindowTitleBar.qml + src/WindowFrame.h) e WindowMemory.qml para reabrir como foi fechado."
+  },
+  "windows": {
+    "releaseCtestPassed": 21,
+    "releaseCtestTotal": 21,
+    "releaseCtestSeconds": 193.41,
+    "qmlUi": {
+      "mix": "39/39 (novos: backup só no menu principal; ações abrem só as janelas de backup; sem ícone globalBackup)",
+      "playlist": "7/7",
+      "lyrics": "9/9"
+    },
+    "themes": "THEMES_PASS 8 temas, 358 checagens",
+    "qmlWarnings": "Tonal, IndieTonal e TonalHub iniciam sem aviso novo; permanece o aviso antigo de QueueEditor.qml:472 (MouseArea com anchors em layout), não alterado nesta entrega",
+    "windowStates": "Win32 (GetWindowRect/IsZoomed/GetClientRect) nos três executáveis, área de trabalho 1600x860: maximizar = área de trabalho exata (barra de tarefas livre); fechar maximizada e reabrir = maximizada; restaurar = último tamanho normal; mover para 140,110 1100x720 e reabrir = mesma geometria; fechar minimizada e reabrir = normal; segunda instância com janela maximizada e minimizada = volta maximizada",
+    "titleBarVisual": "Capturas da barra nas cores do Tonalify, IndieTonal e Tonal Hub; fechar vermelho no hover; clique no fechar encerra o Tonalify",
+    "portable": "Tonal-Hub-0.21.1-local.zip: TonalHub, IndieTonal e Tonalify iniciaram (exit 0), 1.450 arquivos, CRC do ZIP e executáveis idênticos ao build"
+  },
+  "android": {
+    "apk": "Tonal-Android-0.21.1-local.apk e -arm64-v8a.apk, versionCode 61, mesmo certificado (SHA-256 464ae7cf…22c2), zipalign 16 KiB, verify_apk aprovado; sem mudança funcional, só a versão igualada à do Windows",
+    "avd": "Tonal_Local_20261015: Tonal-Android-0.21.1-local.apk instalado por cima (adb install -r) da versão que estava na AVD (0.15.9-local, versionCode 29) sem desinstalar; versionName 0.21.1/versionCode 61 confirmados; Tonal Hub aberto em primeiro plano; 0 FATAL EXCEPTION no logcat",
+    "physicalDevice": false,
+    "spotifyAuthenticated": false
+  },
+  "portal": "npm test 67/67 com nota 0.21.1",
+  "notTested": [
+    "Dois monitores físicos e DPI diferente entre monitores",
+    "Windows 11 (Snap Layouts no botão maximizar)",
+    "Aparelho físico Android",
+    "Spotify ao vivo e conta Google real",
+    "Benchmark novo"
+  ],
+  "additionalPcToolsInstalled": []
+}

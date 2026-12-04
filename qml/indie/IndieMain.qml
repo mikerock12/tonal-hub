@@ -7,15 +7,22 @@ import QtQuick.Dialogs
 ApplicationWindow {
     AboutUpdate { id: updates }
     Personal.GraphicsNotice {}
+    // Backup só pelo menu Configurações: janelas próprias, sem abrir o painel Sua música.
+    Personal.BackupActions { id: indieBackup; controller: music }
     id: window
     width: 1180; height: 820; minimumWidth: 800; minimumHeight: 600
-    visible: true; title: hubMode ? "Tonal Hub" : "IndieTonal"
+    visible: false; title: hubMode ? "Tonal Hub" : "IndieTonal"
+    flags: Qt.Window | Qt.FramelessWindowHint
+    // Moldura própria (src/WindowFrame.h) e janela que reabre como foi fechada.
+    menuBar: Personal.WindowTitleBar { window: window; color: window.color; ink: "#f4f6f8" }
+    Personal.WindowMemory { window: window }
     readonly property bool halloween: indieTheme.themeId === "halloween"
     color: halloween ? indieTheme.current.bg : "#101316"
     palette.window: halloween ? indieTheme.current.panel : "#171c22"; palette.base: halloween ? indieTheme.current.card : "#202731"; palette.text: "#f4f6f8"
     palette.windowText: "#f4f6f8"; palette.button: halloween ? indieTheme.current.card : "#263240"; palette.buttonText: "#f4f6f8"
     palette.highlight: halloween ? indieTheme.current.accent : "#11afd1"; palette.highlightedText: "#081318"
     palette.placeholderText: "#9aaebb"
+    palette.light: Qt.rgba(1, 1, 1, 0.12); palette.midlight: Qt.rgba(1, 1, 1, 0.2)
     property string selectedProvider: "all"
     property string selectedKind: "all"
     property string notice: ""
@@ -25,8 +32,7 @@ ApplicationWindow {
     property bool songRequested: false
     property int musicRevision: 0
     function openMusic(song=false,section=0){songRequested=song;if(musicLoader.item){if(song)musicLoader.item.showSong();else{musicLoader.item.section=section;musicLoader.item.open()}}else musicLoader.setSource("qrc:/companion/qml/companion/MusicPanel.qml",{controller:music,audioEngine:audio,section:song?2:section})}
-    property bool backupRequested:false
-    Loader { id: musicLoader; onLoaded: {if(window.songRequested)item.showSong();else item.open();if(window.backupRequested){item.showBackup();window.backupRequested=false}} }
+    Loader { id: musicLoader; onLoaded: {if(window.songRequested)item.showSong();else item.open()} }
     Binding { target: musicLoader.item; property:"themeTokens"; value:indieTheme.current; when:!!musicLoader.item }
     Binding { target: musicLoader.item; property:"position"; value:audio ? audio.positionMs : 0; when:!!musicLoader.item }
     Binding { target: musicLoader.item; property:"playing"; value:audio ? audio.localPlaying : false; when:!!musicLoader.item }
@@ -80,10 +86,17 @@ ApplicationWindow {
                     id: settingsMenu
                     MenuItem { objectName: "indieGraphicsItem"; text: "Configurações gráficas…"; onTriggered: indieGraphics.open() }
                     MenuItem { objectName: "indieLyricSourcesItem"; text: "Escolher fontes das letras das músicas…"; onTriggered: indieLyricSources.open() }
+                    Menu {
+                        objectName: "indieBackupMenu"
+                        title: "Backup"
+                        MenuItem { objectName: "indieBackupSync"; text: "Fazer backup e sincronizar agora"; onTriggered: indieBackup.run("sync") }
+                        MenuItem { objectName: "indieBackupConfigure"; text: "Configurar backup no Google Drive…"; onTriggered: indieBackup.run("configure") }
+                        MenuItem { objectName: "indieBackupExport"; text: "Exportar backup para arquivo…"; onTriggered: indieBackup.run("export") }
+                        MenuItem { objectName: "indieBackupRestore"; text: "Restaurar backup de arquivo…"; onTriggered: indieBackup.run("restore") }
+                    }
                 }
             }
             Personal.ActionIcon {symbol:"chart";description:"Estatísticas";visible:!hubMode;onClicked:window.openMusic(false,1)}
-            Personal.ActionIcon {symbol:"save";description:"Backup e restauração";visible:!hubMode;onClicked:{if(musicLoader.item){window.openMusic();musicLoader.item.showBackup()}else{window.backupRequested=true;window.openMusic()}}}
             Button { text: "Sua música"; visible: !hubMode; onClicked: window.openMusic() }
             Button { text: "Arquivo"; visible: !hubMode; onClicked: filePicker.open() }
             Button { text: "Sobre"; onClicked: updates.open() }

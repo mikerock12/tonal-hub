@@ -1,6 +1,7 @@
 import QtCore
 import QtQuick
 import QtQuick.Controls
+import "qrc:/companion/qml/companion" as Personal
 
 ApplicationWindow {
     id: window
@@ -10,14 +11,15 @@ ApplicationWindow {
     Loader{parent:Overlay.overlay;width:Math.min(420,window.width-48);height:item?item.height:0;anchors.left:parent.left;anchors.leftMargin:24;anchors.bottom:parent.bottom;anchors.bottomMargin:118;z:1000;Component.onCompleted:setSource("qrc:/companion/qml/companion/JamToast.qml",{controller:App.jam})}
     function openMusic(){if(musicLoader.item)musicLoader.item.open();else musicLoader.setSource("qrc:/companion/qml/companion/MusicPanel.qml",{controller:App.music,audioEngine:App.audio,textPlaylistAvailable:true,mixController:App.listeningMix,transportPlayer:App.player})}
     function openStatistics(){window.openMusic();if(musicLoader.item)musicLoader.item.section=1;else pendingMusicAction="stats"}
-    function openBackup(){window.openMusic();if(musicLoader.item)musicLoader.item.showBackup();else pendingMusicAction="backup"}
+    // Backup só pelo menu principal: janelas próprias, sem abrir o painel Sua música.
+    Personal.BackupActions { id: backupActions; controller: App.music }
     property string pendingMusicAction:""
     property string pendingTextPlaylistId:""
     function openTextPlaylist(id){pendingTextPlaylistId=id || "";if(!textPlaylistLoader.active)textPlaylistLoader.active=true;else if(textPlaylistLoader.item){if(pendingTextPlaylistId)textPlaylistLoader.item.resume(pendingTextPlaylistId);else textPlaylistLoader.item.fresh()}}
     Loader {id:textPlaylistLoader;active:false;sourceComponent:Component {TextPlaylistDialog {controller:App.textPlaylist}} onLoaded:{if(window.pendingTextPlaylistId)item.resume(window.pendingTextPlaylistId);else item.fresh()}}
     Connections {target:textPlaylistLoader.item;function onAuthorizationRequested(){App.auth.login()}function onLocalPlaylistRequested(id){window.openMusic();if(musicLoader.item){musicLoader.item.section=0;musicLoader.item.selectLibrary(id)}}}
     Connections {target:App.textPlaylist;function onSpotifyChanged(){Playlists.listChanged()}}
-    Loader { id: musicLoader; onLoaded: {item.open();if(window.pendingMusicAction==="stats")item.section=1;else if(window.pendingMusicAction==="backup")item.showBackup();window.pendingMusicAction=""} }
+    Loader { id: musicLoader; onLoaded: {item.open();if(window.pendingMusicAction==="stats")item.section=1;window.pendingMusicAction=""} }
     Binding { target: musicLoader.item; property: "position"; value: App.player.positionMs; when: !!musicLoader.item }
     Binding { target: musicLoader.item; property: "playing"; value: App.player.isPlaying && App.player.playingHere; when: !!musicLoader.item }
     Binding { target: musicLoader.item; property: "themeTokens"; value: Theme.palette; when: !!musicLoader.item }
@@ -27,8 +29,13 @@ ApplicationWindow {
     height: 820
     minimumWidth: 900
     minimumHeight: 600
-    visible: true
+    // Fica oculta até WindowMemory restaurar posição, tamanho e estado (maximizada ou não).
+    visible: false
+    flags: Qt.Window | Qt.FramelessWindowHint
     color: Theme.windowBg
+    // Moldura própria (src/WindowFrame.h) e janela que reabre como foi fechada.
+    menuBar: Personal.WindowTitleBar { window: window; color: Theme.windowBg; ink: Theme.textPrimary; hover: Theme.rowHover; pressed: Theme.tileHover }
+    Personal.WindowMemory { window: window }
     title: App.player.hasTrack && App.player.isPlaying
            ? App.player.trackName + " • " + App.player.artistsText
            : "Tonalify"
@@ -42,15 +49,14 @@ ApplicationWindow {
     palette.base: Theme.elevated
     palette.highlight: Theme.accent
     palette.highlightedText: Theme.textOnAccent
+    // Itens de menu do estilo Basic: o fundo em foco usa light/midlight (o padrão é quase branco).
+    palette.light: Theme.rowHover
+    palette.midlight: Theme.tileHover
     palette.placeholderText: Theme.textMuted
 
     Settings {
         id: settings
         category: "window"
-        property alias x: window.x
-        property alias y: window.y
-        property alias width: window.width
-        property alias height: window.height
         property real libraryWidth: 320
     }
 
@@ -85,7 +91,7 @@ ApplicationWindow {
             anchors.top: parent.top
             height: Theme.topBarHeight
             onStatisticsRequested: window.openStatistics()
-            onBackupRequested: window.openBackup()
+            onBackupActionRequested: (action) => backupActions.run(action)
             onAboutRequested: aboutDialog.open()
             onAudioSettingsRequested: audioPanel.open()
             onMusicRequested:{window.openMusic();if(musicLoader.item)musicLoader.item.section=0}

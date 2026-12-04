@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 03/12/2026, Windows 0.21.0 e Android 0.21.0, versionCode 60. Para Living Sound 3D, Repertório V2 e fontes alternativas de letras, consulte a seção ao final. As seções anteriores são históricas.
+Estado atual: 04/12/2026, Windows 0.21.1 e Android 0.21.1, versionCode 61. Para Living Sound 3D, Repertório V2 e fontes alternativas de letras, consulte a seção ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -826,3 +826,17 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
   redirects, catálogo e seção /privacidade/#tonal-google-drive conferidos). Backup privado
   `1IUtsnZ1wLtWQRBV68WUHdxOImioBNs-V` (19 arquivos, partes de 7 MB, somente proprietário). Evidências:
   docs/release-0210-tests.json e docs/artifacts-0210.json. Commits documentais posteriores não significam rebuild.
+
+## Janela própria e menu Backup — 0.21.1 (04/12/2026)
+
+- Ler docs/WINDOW_CHROME_BACKUP_MENU_0211.md. Windows e Android sempre com a mesma versão
+  (pedido do usuário, 04/12); 0.21.1 / versionCode 61, Android sem mudança funcional.
+- Janelas principais sem moldura (`Qt.FramelessWindowHint`) + `src/WindowFrame.h` (estilos
+  nativos, WM_NCCALCSIZE limitado a rcWork quando maximizada, WM_NCHITTEST nas bordas, sombra
+  DWM). Barra `qml/companion/WindowTitleBar.qml` some em tela cheia. Nunca voltar a `showNormal()`
+  na ativação da segunda instância: usar `WindowFrame::bringToFront`.
+- `qml/companion/WindowMemory.qml`: janela começa `visible: false`; grava normal + maximizada com
+  400 ms de espera; área fora das telas → centraliza; minimizada conta como o estado anterior.
+- Backup só no submenu Backup do menu principal (`BackupActions.qml`), sem abrir Sua música nem
+  ícone separado. Menus Basic precisam de `palette.light`/`midlight` do tema.
+- Sem teste com dois monitores, DPI misto, Windows 11 Snap Layouts, aparelho físico ou contas reais.

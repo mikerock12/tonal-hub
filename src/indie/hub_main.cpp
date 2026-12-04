@@ -1,6 +1,7 @@
 #include "HubController.h"
 #include "DesktopUpdate.h"
 #include "../GraphicsSafety.h"
+#include "../WindowFrame.h"
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFont>
@@ -53,6 +54,7 @@ int main(int argc, char **argv) {
       &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
       [] { QCoreApplication::exit(2); }, Qt::QueuedConnection);
   engine.load(QUrl("qrc:/indie/HubMain.qml"));
+  tonal::WindowFrame::install(qobject_cast<QWindow *>(engine.rootObjects().value(0)));
   graphics.watch(engine);
   if (!smoke)
     QTimer::singleShot(1800, &desktopUpdate, [&desktopUpdate]{ desktopUpdate.check(true); });
@@ -65,8 +67,7 @@ int main(int argc, char **argv) {
         socket->read(128);
         if (auto *window =
                 qobject_cast<QWindow *>(engine.rootObjects().value(0))) {
-          window->showNormal();
-          window->requestActivate();
+          tonal::WindowFrame::bringToFront(window);
         }
         socket->disconnectFromServer();
       };

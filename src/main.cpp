@@ -20,6 +20,7 @@
 
 #include "App.h"
 #include "GraphicsSafety.h"
+#include "WindowFrame.h"
 #include "DesktopUpdate.h"
 #include "MediaControls.h"
 #include "NetworkFactory.h"
@@ -141,6 +142,7 @@ int main(int argc, char *argv[])
         QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed,
                          &app, [] { QCoreApplication::exit(-1); }, Qt::QueuedConnection);
         engine.loadFromModule("Tonal", "Main");
+        tonal::WindowFrame::install(qobject_cast<QWindow *>(engine.rootObjects().value(0)));
         graphics.watch(engine);
         if (!isolated)
             QTimer::singleShot(1800, &desktopUpdate, [&desktopUpdate]{ desktopUpdate.check(true); });
@@ -153,7 +155,7 @@ int main(int argc, char *argv[])
                     auto doc=QJsonDocument::fromJson(*buffer);if(!doc.isObject())return;
                     socket->setProperty("handled",true);
                     if(doc.object()["action"]=="pause"){backend.player()->pause();}
-                    else if(auto *window=qobject_cast<QWindow*>(engine.rootObjects().value(0))){window->showNormal();window->requestActivate();}
+                    else if(auto *window=qobject_cast<QWindow*>(engine.rootObjects().value(0))){tonal::WindowFrame::bringToFront(window);}
                     socket->disconnectFromServer();
                 };
                 QObject::connect(socket,&QLocalSocket::readyRead,&app,handle);

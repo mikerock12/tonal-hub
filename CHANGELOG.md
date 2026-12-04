@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.21.1 — 04/12/2026 (Janela no estilo do app e menu Backup)
+
+- **Barra de título do app:** minimizar, maximizar/restaurar e fechar nas cores de cada app (Tonalify, IndieTonal e Tonal Hub). Arrastar, duplo clique, encaixe nas bordas, Win+setas e redimensionar continuam como no Windows. Maximizado, o app ocupa a área de trabalho sem cobrir a barra de tarefas.
+- **Abre como foi fechado:** mesmo lugar e tamanho, maximizado ou restaurado. Se aquela área não existir mais (monitor removido), abre centralizado. Abrir o app de novo com ele já aberto não desmaximiza mais a janela.
+- **Backup só no menu principal:** submenu **Backup** com sincronizar agora, configurar o Google Drive, exportar e restaurar arquivo. As ações abrem só as janelas de backup, sem o painel Sua música; sai o ícone de backup do cabeçalho.
+- **Menus legíveis:** o item sob o mouse não fica mais com texto claro sobre fundo claro.
+- Android passa a 0.21.1 (versionCode 61) só para manter a mesma versão; sem mudança de comportamento.
+- Detalhes e limites: [docs/WINDOW_CHROME_BACKUP_MENU_0211.md](docs/WINDOW_CHROME_BACKUP_MENU_0211.md).
+
 ## 0.20.0 — 03/12/2026 (Exportar playlists, ações de playlist e limite da fila)
 
 - **Exportar playlists salvas em TXT ou CSV:** no Text to Tonalify (e no menu de cada playlist) escolha playlists da biblioteca pessoal e da conta Spotify. TXT tem uma linha `Artista - Música` e pode ser colado de volta; CSV traz álbum, lançamento, duração, data de inclusão, link e as demais colunas, com `;` para o Excel em português. Mesmo formato no Windows e no Android (núcleo C++ compartilhado). Nada muda na conta.
