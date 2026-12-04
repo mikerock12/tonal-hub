@@ -21,6 +21,8 @@ final class PlaylistNative {
     static native String queueAddedMessage(int added);
     static native byte[] export(String[] header, String[] trackFields, boolean csv, char separator, boolean bom, String exportedAt);
     static native String fileName(String playlistName, boolean csv);
+    /** {nome, descrição} limpos para o Spotify e a descrição recebida pronta para exibir (PlaylistDetails.cpp). */
+    static native String[] cleanDetails(String name, String description);
 
     /** A playlist ready to export: header fields and the tracks in their saved order. */
     static final class Export {

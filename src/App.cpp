@@ -1,5 +1,7 @@
 #include "App.h"
 #include "playlist/PlaylistFiles.h"
+#include "playlist/PlaylistDetails.hpp"
+#include "sync/DriveSync.h"
 
 #include <QClipboard>
 #include <QDateTime>
@@ -41,6 +43,7 @@ App::App(QObject *parent)
     , m_jam(new JamController(m_player,m_librespot,m_api,this))
     , m_catalogStats(new CatalogStats(m_librespot,this))
 {
+    m_music->setDriveSync(new DriveSync(m_music, this));
     m_api->setRequestPolicyFile(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/spotify-request-policy.json");
     m_api->setSessionCacheFile(QStandardPaths::writableLocation(QStandardPaths::CacheLocation)+"/spotify-session-cache.json");
     m_textPlaylist->setLookupTransport(
@@ -186,6 +189,18 @@ QVariantMap App::exportPlaylists(const QVariantList &playlists, const QUrl &fold
 {
     const auto when = QLocale(QLocale::Portuguese, QLocale::Brazil).toString(QDateTime::currentDateTime(), QStringLiteral("dd/MM/yyyy HH:mm"));
     return tonal::playlist::writePlaylistExports(playlists, folder.toLocalFile(), csv, semicolon, when);
+}
+
+QVariantMap App::cleanPlaylistDetails(const QString &name, const QString &description) const
+{
+    namespace details = tonal::playlist::details;
+    const auto text = [](const std::string &value) { return QString::fromStdString(value); };
+    const QByteArray rawName = name.toUtf8(), rawDescription = description.toUtf8();
+    const std::string_view nameView(rawName.constData(), std::size_t(rawName.size()));
+    const std::string_view descriptionView(rawDescription.constData(), std::size_t(rawDescription.size()));
+    return {{QStringLiteral("name"), text(details::cleanLine(nameView, details::kNameMax))},
+            {QStringLiteral("description"), text(details::cleanLine(descriptionView, details::kDescriptionMax))},
+            {QStringLiteral("display"), text(details::displayText(descriptionView))}};
 }
 
 void App::openFolder(const QUrl &folder) const

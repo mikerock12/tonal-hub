@@ -122,6 +122,46 @@ class SpotifyRecoveryTests {
 public:
   // One request per route for diagnosis. No engine, playback commands, names,
   // playlist IDs, response bodies or credentials are written to the report.
+  // Diagnóstico só de leitura: visibilidade e descrição das playlists da própria conta (nada é gravado).
+  static QJsonObject playlistDetailsReadOnly() {
+    QJsonObject report{{"read_only",true},{"playback_commands",0},{"credentials_logged",false}};
+    CatalogReadNetwork network;
+    AuthManager auth(&network);
+    if (!auth.isAuthenticated()) { report["skipped"]="No saved Web API session"; return report; }
+    if (!spin([&]{return auth.hasValidAccessToken() || !auth.isRefreshing();},25000) || !auth.hasValidAccessToken()) {
+      report["skipped"]="Saved session could not be refreshed"; return report;
+    }
+    auto read=[&](const QString &path,int &status){
+      QNetworkRequest request(QUrl("https://api.spotify.com/v1/"+path));
+      request.setRawHeader("Authorization","Bearer "+auth.accessToken().toUtf8());
+      request.setTransferTimeout(12000);
+      auto *reply=network.get(request);bool done=false;
+      QObject::connect(reply,&QNetworkReply::finished,&network,[&]{done=true;});
+      spin([&]{return done;},16000);
+      status=reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+      const auto doc=QJsonDocument::fromJson(reply->readAll()).object();reply->deleteLater();return doc;
+    };
+    int status=0;
+    const auto me=read("me",status);report["me_http"]=status;
+    const auto lists=read("me/playlists?limit=50",status);report["playlists_http"]=status;
+    QJsonArray owned;int details=0;
+    for(const auto value:lists["items"].toArray()){
+      const auto p=value.toObject();
+      if(p["owner"].toObject()["id"].toString()!=me["id"].toString())continue;
+      QJsonObject row{{"index",owned.size()},{"list_public",p["public"]},{"list_collaborative",p["collaborative"]}};
+      if(details<4){
+        ++details;int s=0;
+        const auto d=read("playlists/"+p["id"].toString()+"?fields=public,collaborative,description",s);
+        const auto text=d["description"].toString();
+        row["detail_http"]=s;row["detail_public"]=d["public"];row["detail_collaborative"]=d["collaborative"];
+        row["description_length"]=text.size();row["description_has_newline"]=text.contains(QChar(10))||text.contains(QChar(13));
+        row["description_has_entity"]=text.contains('&');row["description_has_tag"]=text.contains('<');
+      }
+      owned.append(row);
+    }
+    report["owned"]=owned;
+    return report;
+  }
   static QJsonObject catalogReadOnly() {
     QJsonObject report{{"read_only",true},{"playback_commands",0},{"credentials_logged",false}};
     CatalogReadNetwork network;
@@ -1983,7 +2023,8 @@ int main(int argc, char **argv) {
                     app.arguments().contains("--ready-only") ||
                     app.arguments().contains("--discovery-readonly") ||
                     app.arguments().contains("--text-lookup-readonly") ||
-                    app.arguments().contains("--catalog-readonly");
+                    app.arguments().contains("--catalog-readonly") ||
+                    app.arguments().contains("--playlist-details-readonly");
   app.setOrganizationName(live ? "Tonal" : "TonalRecoveryTests");
   app.setApplicationName(live ? "Tonal" : "Playback");
   if (app.arguments().contains("--name"))
@@ -1994,7 +2035,9 @@ int main(int argc, char **argv) {
   if (!live)
     qputenv("RUST_LOG", "warn");
   QJsonObject report;
-  if (app.arguments().contains("--catalog-readonly"))
+  if (app.arguments().contains("--playlist-details-readonly"))
+    report = SpotifyRecoveryTests::playlistDetailsReadOnly();
+  else if (app.arguments().contains("--catalog-readonly"))
     report = SpotifyRecoveryTests::catalogReadOnly();
   else if (app.arguments().contains("--discovery-readonly"))
     report = SpotifyRecoveryTests::discoveryReadOnly();

@@ -1,0 +1,46 @@
+{
+  "version": "0.21.0",
+  "androidVersionCode": 60,
+  "recordedAtUtc": "2026-12-03T23:40:00Z",
+  "sample": "Dados sintéticos (bibliotecas, playlists, Drive simulado por servidor HTTP local e respostas Spotify simuladas); sem conta Google real, sem Spotify autenticado ao vivo e sem aparelho físico Android.",
+  "userReports": {
+    "playlistAlwaysOfferedPrivate": "Causa: o campo public da Web API indica só perfil/busca; a privacidade do app do Spotify não é exposta pela API. Rótulos trocados para Ocultar/Mostrar no perfil e nova opção Privacidade no app do Spotify.",
+    "playlistEditHttp400": "Não reproduzido ao vivo (sem sessão Web API salva no PC). Mitigação: nome/descrição limpos no núcleo C++, só campos alterados e nova tentativa só com o nome após HTTP 400."
+  },
+  "windows": {
+    "releaseCtestPassed": 21,
+    "releaseCtestTotal": 21,
+    "releaseCtestSeconds": 96.61,
+    "earlierAttempts": "Durante o desenvolvimento library_v4 (0xc0000374) e companion_unit (0xc0000005) falharam em execuções intermediárias; com o código final passaram 3/3 isolados e na suíte completa. Causa das falhas intermediárias não estabelecida.",
+    "syncMerge": "SYNC_MERGE_PASS 53 checagens",
+    "syncCodec": "SYNC_CODEC_PASS 37 checagens",
+    "syncBackup": "SYNC_BACKUP_PASS 79 checagens",
+    "driveSyncCycle": "33/33 checagens do ciclo do Drive (Drive simulado: envio, segundo aparelho, mescla nos dois sentidos, envio pulado sem mudanças, exclusão como lápide, falha com nova tentativa, reinstalação, .z truncado/curto/acima do limite)",
+    "playlistExportQueueLimit": "PLAYLIST_EXPORT_QUEUE_PASS 62 checagens (inclui limpeza de nome/descrição: entidades, tags, quebras de linha, limites por ponto de código)",
+    "qmlUi": {
+      "playlist": "7/7 (exportação com rótulo Fora do perfil do Spotify; primeira execução 5/7 pelo rótulo antigo no teste e pelo assistente deixado aberto pela falha anterior)",
+      "mix": "37/37 (primeira execução 34/37: stub App sem cleanPlaylistDetails)",
+      "lyrics": "9/9"
+    },
+    "themes": "THEMES_PASS 8 temas, 358 checagens",
+    "lyricStyleLists": "LYRIC_STYLE_LISTS_PASS 12 fontes, 12 efeitos, 16 cores"
+  },
+  "android": {
+    "apk": "Tonal-Android-0.21.0-local.apk versionCode 60, mesmo certificado das releases anteriores (SHA-256 464ae7cf…22c2), sem novas permissões; verify_apk sem token de sessão nem arquivo privado",
+    "javaCompile": "Release, Benchmark, Comparison e automation compilados pelo Gradle",
+    "avd": "Tonal_Local_20261015: instalação por cima da 0.18.5 sem desinstalar; diálogo Backup no Google Drive aberto pelo IndieTonal; Confirmar com conta inexistente abre o seletor de contas do Google e, cancelado, mostra 'Acesso ao Google Drive não concedido'; 0 FATAL EXCEPTION. A AVD mostrou uma vez o aviso System UI isn't responding (tocado Wait).",
+    "physicalDevice": false,
+    "spotifyAuthenticated": false
+  },
+  "portal": "npm test 67/67 com nota 0.21.0 e seção de privacidade do backup no Google Drive",
+  "notTested": [
+    "Login com conta Google real e envio real ao Google Drive (depende da confirmação do usuário)",
+    "Dois aparelhos reais (Windows + Android) mesclando pela mesma conta",
+    "Edição real de playlist no Spotify (HTTP 400 relatado) e mudança real de perfil/privacidade",
+    "Aparelho físico Android",
+    "Benchmark novo"
+  ],
+  "additionalPcToolsInstalled": [
+    "Dependência Gradle com.google.android.gms:play-services-auth 21.3.0 e AndroidX transitivos baixados para o cache do Gradle no build do APK (componente do produto Android, não ferramenta do PC)"
+  ]
+}
