@@ -24,7 +24,7 @@
     "physicalAudio": false
   },
   "android": {
-    "apk": "APK_RESULT",
+    "apk": "Tonal-Android-0.22.0-local.apk e -arm64-v8a.apk, versionCode 63, mesmo certificado (SHA-256 464ae7cf…22c2), zipalign 16 KiB, verify_apk aprovado",
     "nativeQueueSearch": "tonal_queue_search_checks na AVD x86_64: 31 verificações aprovadas (reset 1,29 ms; 0,073 ms por tecla na AVD)",
     "queueEditorSmoke": "tests/android/queue_editor_smoke.py 8/8 na AVD: 499 próximas retidas após falha do catálogo, recuperação pelo estado do player, janela de 20 não verificada bloqueada, pesquisa + Tocar, Fila só com esta busca mantendo a atual e só os resultados",
     "physicalDevice": false,
