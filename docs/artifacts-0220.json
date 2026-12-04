@@ -2,7 +2,7 @@
   "version": "0.22.0",
   "androidVersionCode": 63,
   "release": "https://github.com/mikerock12/tonal-hub/releases/tag/v0.22.0",
-  "productCommit": "ver productMerge",
+  "productCommit": "22c1bae",
   "assets": [
     {
       "name": "Tonal-Android-0.22.0-arm64-v8a.apk",
@@ -30,5 +30,22 @@
   "verifyApk": "verify_apk.py aprovado nos dois APKs: bibliotecas alinhadas a 16 KiB, sem semente privada nem token de sessão",
   "portableCheck": "TonalHub, IndieTonal e Tonalify iniciaram (exit 0), 1.450 arquivos, CRC do ZIP e executáveis idênticos ao build",
   "additionalPcToolsInstalled": [],
-  "androidRebuild": "APKs reconstruídos após ocultar modos/letras durante a pesquisa (tela pequena); o pacote Windows não mudou."
+  "androidRebuild": "APKs reconstruídos após ocultar modos/letras durante a pesquisa (tela pequena); o pacote Windows não mudou.",
+  "productMerge": "bf4beeb7a869701d0744b884ca54ed1e2b577234",
+  "pullRequest": 97,
+  "remoteDigestsMatch": true,
+  "ci": "4/4 (android-components, android-java, native-jam-transport, personal-library) na terceira rodada; as duas anteriores estão em release-0220-tests.json",
+  "portal": {
+    "pullRequest": 115,
+    "merge": "1e45b1c8ada45a5a9e8cfe6ed86ca4af7d496cea",
+    "workerVersion": "f1657d3d-4d24-43ef-9cb2-00348cc6b80c",
+    "verify": "npm run verify (npm test 68/68, build e dry-run) e wrangler deploy; o repositório do portal não tem checks no GitHub",
+    "productionChecked": [
+      "/api/releases/tonal-windows e tonal-android: v0.22.0 com SHA-256 iguais aos da release e nota 0.22.0",
+      "/download/tonal-windows e tonal-android: 302 para os assets v0.22.0",
+      "catalog.json com a nota 0.22.0"
+    ]
+  },
+  "privateBackupFolder": "1DsIZZ8yt3fxpEdL1DJptez0pER0nJJYP",
+  "privateBackup": "18 arquivos (APK arm64, bundle e ZIP de fontes em partes de 7 MB na subpasta parts, dados pessoais permitidos do PC, documentação, evidências e manifesto); tamanhos conferidos, remontagem local verificada, bundle verificado e clonado, ZIP de fontes sem arquivos sensíveis, somente o proprietário tem acesso, hash remoto não fornecido pelo conector. A cópia de artifacts-0220.json no Drive foi gerada antes destes campos."
 }
