@@ -704,3 +704,6 @@ muda de comportamento. No Windows:
 - O realce dos menus volta a ser legível.
 
 Ver [docs/WINDOW_CHROME_BACKUP_MENU_0211.md](docs/WINDOW_CHROME_BACKUP_MENU_0211.md).
+
+Entrega 0.21.1: PR #91 (merge `8f1a469`), release v0.21.1, portal PR #112 e backup privado no Drive.
+Registro em [docs/artifacts-0211.json](docs/artifacts-0211.json).
