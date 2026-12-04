@@ -886,3 +886,14 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
   inventar origem.
 - Fixture da fila longa Android: a falha simulada do catálogo começa após a última página, não por
   temporizador. Sem Spotify real, aparelho físico ou playlist real de 10.000 músicas.
+- Android: modos e letras saem da janela Fila enquanto há pesquisa (tela pequena com teclado
+  escondia os resultados). O job android-components compila `libtonal_muse` do commit: as
+  bibliotecas da 0.15.4 não têm o JNI novo. Não voltar a usar só os `.so` antigos.
+- Entrega 0.22.0 (04/12/2026): PR97 merge `bf4beeb7a869701d0744b884ca54ed1e2b577234` (CI 4/4 na
+  terceira rodada; as duas primeiras falharam no android-components, registradas em
+  docs/release-0220-tests.json), release v0.22.0 com Windows, ZIP, APKs (versionCode 63) e
+  `SHA256SUMS.txt` (digests remotos iguais). Portal PR115 merge `1e45b1c`, Worker
+  `f1657d3d-4d24-43ef-9cb2-00348cc6b80c` (npm run verify 68/68; API, hashes, redirects e catálogo
+  conferidos). Backup privado `1DsIZZ8yt3fxpEdL1DJptez0pER0nJJYP` (18 arquivos, partes de 7 MB,
+  somente proprietário). Evidências: docs/release-0220-tests.json e docs/artifacts-0220.json.
+  Commits documentais posteriores não significam rebuild.
