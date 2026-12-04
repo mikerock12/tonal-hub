@@ -857,3 +857,9 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
   pelo usuário: `packaging/generate-theme-icons.py` gera as densidades Android e remove o vetor;
   Windows lê o PNG dos recursos Qt em `App::themedIcon`. `check_themes.py` confere tudo.
 - Sem aparelho físico, Spotify ao vivo ou escrita real em playlist nesta entrega.
+- Entrega 0.21.2 (04/12/2026): PR93 merge `fc2c648c1e741b6448dcca57b068baba777af418` (CI 4/4), código de
+  produto `53bb59e`, release v0.21.2 com Windows, ZIP, APKs (versionCode 62) e `SHA256SUMS.txt` (digests remotos
+  iguais). Portal PR113 merge `c4cf41b`, Worker `37594626-0491-4098-a69f-95608eefbb59` (npm run verify 68/68; API,
+  hashes, redirects e catálogo conferidos). Backup privado `1gWi-sLeM72TWqfT3GX8TpohVSR7Qcyg_` (19 arquivos, partes de
+  7 MB, somente proprietário, inclui o ZIP original dos recortes do ícone). Evidências: docs/release-0212-tests.json e
+  docs/artifacts-0212.json. Commits documentais posteriores não significam rebuild.
