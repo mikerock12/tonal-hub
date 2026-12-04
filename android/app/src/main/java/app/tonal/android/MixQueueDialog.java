@@ -466,6 +466,7 @@ final class MixQueueDialog {
         if(on&&!origin.isEmpty())text+="\n"+origin;
         searchStatus.setText(text);
         searchStatus.setVisibility(text.isEmpty()?View.GONE:View.VISIBLE);
+        modeActions.setVisibility(editing||on?View.GONE:View.VISIBLE);
     }
 
     private static String fieldsText(int fields){
@@ -554,7 +555,9 @@ final class MixQueueDialog {
         title.setText(editing?"Editar fila":preview?"Prévia da fila":"Fila");
         edit.setText(editing?"Concluir":"Editar");
         editActions.setVisibility(editing?View.VISIBLE:View.GONE);
-        modeActions.setVisibility(editing?View.GONE:View.VISIBLE);
+        // Modos e letras saem durante a pesquisa: com o teclado aberto numa tela pequena eles
+        // ocupavam a altura toda e a lista de resultados sumia.
+        modeActions.setVisibility(editing||searching()?View.GONE:View.VISIBLE);
         boolean enabled=editingAvailable&&!entries.isEmpty()&&dragFrom<0;
         clear.setVisibility(preview||editing?View.GONE:View.VISIBLE);
         edit.setVisibility(preview?View.GONE:View.VISIBLE);
