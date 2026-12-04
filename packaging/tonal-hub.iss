@@ -51,6 +51,10 @@ Name: "{group}\Tonalify"; Filename: "{app}\Tonalify.exe"; WorkingDir: "{app}"; A
 Name: "{group}\IndieTonal"; Filename: "{app}\IndieTonal.exe"; WorkingDir: "{app}"
 Name: "{autodesktop}\Tonal Hub"; Filename: "{app}\TonalHub.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
+[UninstallDelete]
+; Theme icons written by the apps for the shortcuts (src/ThemeIcon.cpp).
+Type: filesandordirs; Name: "{localappdata}\Tonal\theme-icons"
+
 [Run]
 Filename: "{app}\TonalHub.exe"; Description: "{cm:LaunchProgram,Tonal Hub}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\Tonalify.exe"; WorkingDir: "{app}"; Flags: nowait skipifnotsilent; Check: RestartTonalify

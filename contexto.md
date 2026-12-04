@@ -695,6 +695,12 @@ backup no Google Drive e backup privado no Drive. Registro em [docs/artifacts-02
 ## Natal vermelho e dourado, ícone com gorro e perfil das playlists — 0.21.2 (04/12/2026)
 
 Windows e Android em 0.21.2 (versionCode 62).
+
+Correção Windows com a mesma numeração (pedido do usuário): o ícone do tema não aparecia na barra
+de tarefas nem nos atalhos, que usam o ícone fixo do `.exe`. `src/ThemeIcon` grava o `.ico` do tema em
+`%LOCALAPPDATA%/Tonal/theme-icons` e atualiza só os `.lnk` do usuário que apontam para os programas
+desta instalação (Menu Iniciar, Área de Trabalho, `User Pinned`). Tonal Hub segue o tema do Tonalify.
+Ver docs/NATAL_ICON_PLAYLIST_PROFILE_0212.md.
 - O `public` da Web API só controla perfil e busca, e o Spotify pode ignorá-lo na criação. O
   Text to Tonalify relê, corrige uma vez com `PUT` e informa o valor confirmado. A privacidade
   pelo link (Tornar privada) só existe no app do Spotify; o app oferece **Abrir no Spotify**.

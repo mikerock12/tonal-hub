@@ -1,5 +1,6 @@
 #include "HubController.h"
 #include "DesktopUpdate.h"
+#include "../ThemeIcon.h"
 #include "../GraphicsSafety.h"
 #include "../WindowFrame.h"
 #include <QCryptographicHash>
@@ -44,6 +45,9 @@ int main(int argc, char **argv) {
   QLocalServer::removeServer(name);
   if (!server.listen(name))
     return 3;
+  // O Hub não tem tema próprio: usa o ícone do tema do Tonalify, gravado por ele (src/ThemeIcon).
+  if (const QString icon = tonal::themeicon::savedShortcutIcon(); !icon.isEmpty())
+    QGuiApplication::setWindowIcon(QIcon(icon));
   HubController hub;
   DesktopUpdate desktopUpdate;
   QQmlApplicationEngine engine;

@@ -3,6 +3,7 @@
 #include "DesktopUpdate.h"
 #include "HubController.h"
 #include "ThemeCatalog.h"
+#include "ThemeIcon.h"
 #include "audio/AudioEngine.hpp"
 #include "companion/MusicCompanion.h"
 #include "sync/DriveSync.h"
@@ -102,6 +103,14 @@ int main(int argc, char **argv) {
       music.setBackground("Halloween");
     }
   }
+  // Ícone da janela e dos atalhos do IndieTonal com o tema dele (src/ThemeIcon).
+  auto themeIcon = [&theme, smoke] {
+    QGuiApplication::setWindowIcon(tonal::themeicon::icon(theme.current()));
+    if (!smoke)
+      tonal::themeicon::applyToShortcuts(theme.current(), {QCoreApplication::applicationFilePath()}, false);
+  };
+  themeIcon();
+  QObject::connect(&theme, &ThemeCatalog::changed, &app, themeIcon);
   DesktopUpdate desktopUpdate;
   LivingSceneController livingScene;
   qmlRegisterType<LivingSceneItem>("TonalLiving", 1, 0, "LivingSceneCanvas");

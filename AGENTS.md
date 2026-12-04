@@ -857,6 +857,10 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
   pelo usuário: `packaging/generate-theme-icons.py` gera as densidades Android e remove o vetor;
   Windows lê o PNG dos recursos Qt em `App::themedIcon`. `check_themes.py` confere tudo.
 - Sem aparelho físico, Spotify ao vivo ou escrita real em playlist nesta entrega.
+- Windows: barra de tarefas e atalhos mostram o ícone do `.lnk`, não o da janela. `src/ThemeIcon`
+  aponta os atalhos do usuário para `%LOCALAPPDATA%/Tonal/theme-icons/<tema>-<hash>.ico`, somente os
+  que apontam para programas desta instalação; nunca em testes. Correção saiu como 0.21.2 (pedido
+  do usuário: mesma numeração, binários Windows substituídos, nota de correção).
 - Entrega 0.21.2 (04/12/2026): PR93 merge `fc2c648c1e741b6448dcca57b068baba777af418` (CI 4/4), código de
   produto `53bb59e`, release v0.21.2 com Windows, ZIP, APKs (versionCode 62) e `SHA256SUMS.txt` (digests remotos
   iguais). Portal PR113 merge `c4cf41b`, Worker `37594626-0491-4098-a69f-95608eefbb59` (npm run verify 68/68; API,
