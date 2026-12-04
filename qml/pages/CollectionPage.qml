@@ -14,6 +14,12 @@ Item {
     property bool mixTouched:false
     property bool loadingMix:false
     property var pendingMix:null
+    // 0.22.0: ordenar vê a coleção inteira, não só as páginas já exibidas. Antes de ordenar, todas as
+    // páginas são carregadas (até fullLoadMax faixas, com progresso); tocar/enfileirar continua no
+    // limite da fila (500).
+    property bool loadingAll:false
+    property var pendingAll:null
+    readonly property int fullLoadMax:10000
     property var originalOrder:[]
     property var sourceRows:[]
     property string sortMode:"original"
@@ -63,7 +69,7 @@ Item {
         trackModel.clear();for (let row of rows) trackModel.append(row)
     }
     function chooseSort(mode) {
-        ensureMix(function() {
+        ensureAll(function() {
             if (sortMode===mode && mode!=="original") sortDescending=!sortDescending
             else { sortMode=mode; sortDescending=["plays","albumFavorites","followers"].indexOf(mode)>=0 }
             listShaken=false;originalOrder=[];mixTouched=mode!=="original"||randomPlayback||discoveryPlayback
@@ -94,7 +100,10 @@ Item {
     }
     function likedAt(index){const t=personalRow(index);return!!t.uri&&App.music.liked(t)}
     function favoriteAt(index){const t=personalRow(index);if(t.uri)App.music.favorite(t)}
-    function ensureMix(action){if(loadError!==""){Nav.toast(loadError);return}if(loading||loadingMix){Nav.toast("Aguarde o carregamento da seleção.");return}if(nextUrl!==""&&trackModel.count<500){pendingMix=action;loadingMix=true;loadMore()}else action()}
+    function fullLoadText(){return qsTr("Carregando a seleção inteira para ordenar: %1 de %2 músicas…").arg(trackModel.count).arg(totalTracks>0?Math.min(totalTracks,fullLoadMax):"?")}
+    function ensureAll(action){if(loadError!==""){Nav.toast(loadError);return}if(loading||loadingMix||loadingAll){Nav.toast(qsTr("Aguarde o carregamento da seleção."));return}if(nextUrl!==""&&trackModel.count<fullLoadMax){pendingAll=action;loadingAll=true;sortStatus=fullLoadText();loadMore()}else action()}
+    function finishLoadAll(){loadingAll=false;const action=pendingAll;pendingAll=null;sortStatus="";if(nextUrl!=="")Nav.toast(qsTr("Ordenação limitada às primeiras %1 músicas.").arg(fullLoadMax));if(action)action()}
+    function ensureMix(action){if(loadError!==""){Nav.toast(loadError);return}if(loading||loadingMix||loadingAll){Nav.toast("Aguarde o carregamento da seleção.");return}if(nextUrl!==""&&trackModel.count<500){pendingMix=action;loadingMix=true;loadMore()}else action()}
     // Quando esta coleção é a que toca, os modos valem na hora para a fila
     // atual, a partir da música que toca; senão, valem no próximo Reproduzir.
     function playingHere(){const u=App.player.trackUri||"";if(!App.player.hasTrack||App.player.localPlayback||!u.startsWith("spotify:track:"))return false;for(let i=0;i<trackModel.count;i++)if(trackModel.get(i).uri===u)return true;return false}
@@ -156,7 +165,7 @@ Item {
     // ------------------------------------------------------------ dados
     function reset() {
         serial++
-        listShaken=false;randomPlayback=false;discoveryPlayback=false;mixTouched=false;loadingMix=false;pendingMix=null;originalOrder=[];sourceRows=[];sortMode="original";sortDescending=false;waitingPlays=false;sortStatus=""
+        listShaken=false;randomPlayback=false;discoveryPlayback=false;mixTouched=false;loadingMix=false;pendingMix=null;loadingAll=false;pendingAll=null;originalOrder=[];sourceRows=[];sortMode="original";sortDescending=false;waitingPlays=false;sortStatus=""
         trackModel.clear()
         // Depois de clear() + append() o ListView põe currentIndex em 0 sozinho, e a primeira
         // faixa aparecia selecionada sem ninguém clicar nela.
@@ -172,6 +181,7 @@ Item {
 
     function failLoad(status, data) {
         loading = false; loadingMix = false; pendingMix = null
+        if (loadingAll) { loadingAll = false; pendingAll = null; sortStatus = qsTr("A ordenação precisa da seleção inteira; o carregamento parou. Tente de novo.") }
         if (status === 429)
             loadError = data && data.error && data.error.message ? data.error.message : qsTr("O Spotify limitou esta consulta. Aguarde e tente novamente.")
         else if (status === 401) loadError = qsTr("A sessão Spotify expirou. Entre novamente em Conta.")
@@ -275,6 +285,7 @@ Item {
                 root.appendPlaylistEntries(data.items)
             }
             root.nextUrl = data.next || ""
+            if(root.loadingAll){if(root.nextUrl!==""&&trackModel.count<root.fullLoadMax){root.sortStatus=root.fullLoadText();root.loadMore()}else root.finishLoadAll()}
             if(root.loadingMix){if(root.nextUrl!==""&&trackModel.count<500)root.loadMore();else{root.loadingMix=false;let action=root.pendingMix;root.pendingMix=null;if(root.nextUrl!=="")Nav.toast("Mix limitado às primeiras 500 músicas carregadas.");if(action)action()}}
         })
     }
@@ -286,21 +297,25 @@ Item {
 
     // Entradas de playlist / curtidas: { added_at, item|track }
     function appendPlaylistEntries(entries) {
+        const rows = []
         for (let i = 0; i < entries.length; ++i) {
             const e = entries[i]
             const t = e.item || e.track
             if (!t || !t.uri) continue
-            addRow(t, t.album, e.added_at || "")
+            rows.push(makeRow(t, t.album, e.added_at || ""))
         }
+        addRows(rows)
     }
 
     // Faixas de álbum (sem objeto album embutido)
     function appendTracks(items, album) {
+        const rows = []
         for (let i = 0; i < items.length; ++i)
-            addRow(items[i], items[i].album || album, "")
+            rows.push(makeRow(items[i], items[i].album || album, ""))
+        addRows(rows)
     }
 
-    function addRow(t, album, addedAt) {
+    function makeRow(t, album, addedAt) {
         const artists = t.artists || (t.show ? [{ name: t.show.name, id: "" }] : [])
         const row = {
             uri: t.uri,
@@ -323,10 +338,15 @@ Item {
             genre: t.genre || "",
             artistMetadata: false
         }
-        sourceRows = sourceRows.concat([row])
-        if (sortMode !== "original") rebuildSorted(); else trackModel.append(row)
+        return row
+    }
+    // Uma página por vez: uma cópia de sourceRows e, se ordenado, uma reordenação por página.
+    function addRows(rows) {
+        if (!rows.length) return
+        sourceRows = sourceRows.concat(rows)
+        if (sortMode !== "original" && !loadingAll) rebuildSorted(); else for (const row of rows) trackModel.append(row)
         Qt.callLater(requestPlays)
-        totalDurationMs += t.duration_ms || 0
+        for (const row of rows) totalDurationMs += row.durationMs
     }
 
     function updateTint() {

@@ -27,6 +27,8 @@ class QQmlEngine;
 #include "ThemeCatalog.h"
 #include "jam/JamController.h"
 #include "jam/CatalogStats.h"
+#include "queue/ArtistOrigins.h"
+#include "queue/QueueSearchModel.h"
 
 // Registro dos tipos C++ que o QML enxerga (sem criação pelo QML).
 struct AuthManagerForeign {
@@ -45,6 +47,8 @@ struct MusicCompanionForeign { Q_GADGET QML_FOREIGN(MusicCompanion) QML_ANONYMOU
 struct ListeningMixForeign { Q_GADGET QML_FOREIGN(ListeningMix) QML_ANONYMOUS };
 struct JamForeign { Q_GADGET QML_FOREIGN(JamController) QML_ANONYMOUS };
 struct CatalogStatsForeign { Q_GADGET QML_FOREIGN(CatalogStats) QML_ANONYMOUS };
+struct ArtistOriginsForeign { Q_GADGET QML_FOREIGN(ArtistOrigins) QML_ANONYMOUS };
+struct QueueSearchForeign { Q_GADGET QML_FOREIGN(QueueSearchModel) QML_ANONYMOUS };
 struct TextPlaylistForeign { Q_GADGET QML_FOREIGN(TextPlaylistImport) QML_ANONYMOUS };
 struct SpotifyApiForeign {
     Q_GADGET
@@ -96,6 +100,7 @@ class App : public QObject
     Q_PROPERTY(ThemeCatalog *theme READ theme CONSTANT)
     Q_PROPERTY(JamController *jam READ jam CONSTANT)
     Q_PROPERTY(CatalogStats *catalogStats READ catalogStats CONSTANT)
+    Q_PROPERTY(QueueSearchModel *queueSearch READ queueSearch CONSTANT)
     // Idioma em uso nesta execução: "pt" ou "en".
     Q_PROPERTY(QString language READ language CONSTANT)
 
@@ -125,6 +130,7 @@ public:
     ThemeCatalog *theme() const { return m_theme; }
     JamController *jam() const {return m_jam;}
     CatalogStats *catalogStats() const {return m_catalogStats;}
+    QueueSearchModel *queueSearch() const { return m_queueSearch; }
     QString language() const;
 
     // Idioma do próximo início: o salvo no menu ou, sem escolha, o do Windows (português ou, senão, inglês).
@@ -175,4 +181,6 @@ private:
     ThemeCatalog *m_theme;
     JamController *m_jam;
     CatalogStats *m_catalogStats;
+    ArtistOrigins *m_artistOrigins;
+    QueueSearchModel *m_queueSearch;
 };

@@ -611,6 +611,7 @@ Dialog {
                 tone: panel.tone
                 catalog: typeof App !== "undefined" && App.catalogStats ? App.catalogStats : null
                 api: typeof App !== "undefined" && App.api ? App.api : null
+                search: typeof App !== "undefined" && App.queueSearch ? App.queueSearch : null
             }
             ListView{visible:panel.queueEdited||!panel.transportPlayer||typeof panel.transportPlayer.editQueue!=="function";Layout.fillWidth:true;Layout.fillHeight:true;clip:true;model:panel.queuedRows;spacing:8;ScrollBar.vertical:ScrollBar{}
                 delegate:Column{required property var modelData;required property int index;width:ListView.view.width;spacing:3

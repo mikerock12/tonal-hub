@@ -27,6 +27,64 @@ ColumnLayout {
     property var artistMeta: ({})
     property var waitingAlbums: []
     property var pendingSort: null
+    // 0.22.0: pesquisa instantânea (App.queueSearch, núcleo C++ src/queue/QueueSearch). null desliga.
+    property var search: null
+    property string query: ""
+    property var results: []
+    property bool onlyApplied: false
+    property string searchStatus: ""
+    readonly property bool searching: query.trim() !== "" && !!search
+    readonly property var fieldNames: [[1,qsTr("música")],[2,qsTr("artista")],[4,qsTr("álbum")],[8,qsTr("gênero")],[16,qsTr("cidade")],[32,qsTr("país")]]
+    function fieldsText(fields) {
+        const names = fieldNames.filter(f => fields & f[0]).map(f => f[1])
+        return names.length ? qsTr("Encontrada por %1").arg(names.join(", ")) : ""
+    }
+    function searchRows() {
+        const out = []
+        for (let i = 0; i < entries.count; ++i) {
+            const e = entries.get(i)
+            out.push({title: e.queueName, artists: e.artist, album: e.album, artistId: e.artistId,
+                      genre: (artistMeta[e.artistId] || {}).genre || ""})
+        }
+        return out
+    }
+    // A fila inteira (até 500) vai ao índice; origem dos artistas é pedida em segundo plano.
+    function updateSearch() {
+        if (!search || !visible) return
+        search.setEntries(searchRows(), true)
+        runSearch()
+    }
+    function runSearch() { results = searching ? search.search(query, 500) : [] }
+    function playResult(index) {
+        if (!available || index < 0 || index >= entries.count) return
+        searchStatus = ""
+        player.playQueueEntry(loadedToken, index)
+    }
+    // "Fila só com esta busca": as próximas passam a ser só os resultados, na ordem atual da fila.
+    function keepOnlyResults() {
+        if (!available || !results.length) return
+        const order = results.map(r => entries.get(r.index).ordinal)
+        const total = entries.count
+        applying = true
+        const accepted = player.editQueue(loadedToken, order)
+        applying = false
+        reload()
+        if (!accepted) { onlyApplied = false; searchStatus = qsTr("A fila mudou antes de aplicar. Confira a busca e marque de novo."); return }
+        onlyApplied = true
+        searchStatus = qsTr("Fila com %1 de %2 músicas: só os resultados de \u201c%3\u201d.").arg(order.length).arg(total).arg(query.trim())
+    }
+    function setQuery(text) {
+        if (text === query) return
+        query = text
+        onlyApplied = false
+        searchStatus = ""
+        runSearch()
+    }
+    Connections {
+        target: editor.search
+        ignoreUnknownSignals: true
+        function onChanged() { editor.runSearch() }
+    }
     readonly property var sortModes: [
         {id:"original",label:qsTr("Ordem anterior")},{id:"title",label:qsTr("Título A–Z")},
         {id:"duration",label:qsTr("Duração")},{id:"artist",label:qsTr("Artista A–Z")},
@@ -146,6 +204,7 @@ ColumnLayout {
         if (catalog && tracks.length) catalog.requestAlbums([...new Set(tracks.map(t => t.albumId).filter(id => id))])
         markedCount = 0
         if (!tracks.length || partial) editing = false
+        updateSearch()
     }
 
     function summary(tracks) {
@@ -195,6 +254,7 @@ ColumnLayout {
         loadedToken = player.queueEditToken
         for (let i = 0; i < entries.count; ++i) entries.setProperty(i, "ordinal", i)
         if (!entries.count) stopEditing()
+        updateSearch()
     }
     function moveMarked(step) {
         let changed = false
@@ -284,7 +344,7 @@ ColumnLayout {
         Button {
             text: editor.editing ? qsTr("Concluir") : qsTr("Editar")
             Layout.fillWidth: parent.columns === 3
-            enabled: editor.available && entries.count > 0 && editor.dragIndex < 0
+            enabled: editor.available && entries.count > 0 && editor.dragIndex < 0 && !editor.searching
             onClicked: { if (editor.editing) editor.stopEditing(); else editor.editing = true }
         }
         Button {
@@ -319,6 +379,65 @@ ColumnLayout {
         wrapMode: Text.WordWrap
     }
 
+    RowLayout {
+        Layout.fillWidth: true
+        visible: !!editor.search
+        TextField {
+            id: searchField
+            objectName: "queueSearchField"
+            Layout.fillWidth: true
+            placeholderText: qsTr("Pesquisar na fila: música, artista, álbum, gênero, cidade ou país")
+            enabled: !editor.editing && editor.dragIndex < 0
+            selectByMouse: true
+            leftPadding: 10
+            color: editor.tone.text
+            placeholderTextColor: editor.tone.textSecondary
+            background: Rectangle {
+                radius: 4
+                color: Qt.rgba(1, 1, 1, 0.07)
+                border.width: searchField.activeFocus ? 1 : 0
+                border.color: editor.tone.textSecondary
+            }
+            onTextChanged: editor.setQuery(text)
+            Keys.onEscapePressed: text = ""
+        }
+        ToolButton {
+            visible: searchField.text !== ""
+            text: "×"
+            font.pixelSize: 18
+            palette.buttonText: editor.tone.text
+            Accessible.name: qsTr("Limpar pesquisa")
+            onClicked: searchField.text = ""
+        }
+    }
+    CheckBox {
+        objectName: "queueOnlySearch"
+        Layout.fillWidth: true
+        visible: editor.searching
+        text: qsTr("Fila só com esta busca (%1 músicas)").arg(editor.results.length)
+        palette.windowText: editor.tone.text
+        checked: editor.onlyApplied
+        enabled: editor.available && editor.results.length > 0 && !editor.onlyApplied && !editor.editing
+        onToggled: { if (checked) editor.keepOnlyResults(); checked = Qt.binding(() => editor.onlyApplied) }
+    }
+    Label {
+        objectName: "queueSearchStatus"
+        Layout.fillWidth: true
+        visible: editor.searching || (editor.search && editor.search.originStatus !== "" && editor.query !== "")
+        text: {
+            const parts = []
+            if (editor.searchStatus) parts.push(editor.searchStatus)
+            else if (editor.searching) parts.push(editor.results.length
+                ? qsTr("%1 de %2 músicas da fila. Use Tocar para ouvir uma delas; as demais continuam na fila.").arg(editor.results.length).arg(entries.count)
+                : qsTr("Nenhuma música da fila corresponde a \u201c%1\u201d.").arg(editor.query.trim()))
+            if (editor.search && editor.search.originStatus) parts.push(editor.search.originStatus)
+            return parts.join("\n")
+        }
+        color: editor.tone.textSecondary
+        font.pixelSize: 12
+        wrapMode: Text.WordWrap
+    }
+
     QueueTrack {
         Layout.fillWidth: true
         visible: !!editor.player && !!editor.player.hasTrack
@@ -341,15 +460,40 @@ ColumnLayout {
 
     Label {
         Layout.fillWidth: true
-        visible: entries.count === 0
+        visible: entries.count === 0 && !editor.searching
         color: editor.tone.textSecondary
         text: editor.available ? qsTr("Nenhuma próxima música.") : qsTr("Fila indisponível para edição.")
         wrapMode: Text.WordWrap
     }
 
     ListView {
+        id: resultsList
+        objectName: "queueSearchResults"
+        visible: editor.searching
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        model: editor.results
+        ScrollBar.vertical: ScrollBar {}
+        delegate: QueueTrack {
+            required property var modelData
+            readonly property var row: modelData.index < entries.count ? entries.get(modelData.index) : null
+            width: resultsList.width
+            name: row ? row.queueName : ""
+            cover: row ? row.queueCover : ""
+            byline: row ? [row.artist, row.album].filter(s => s).join(" · ") + (row.external ? qsTr(" · Descoberta") : "") : ""
+            note: [modelData.detail, editor.fieldsText(modelData.fields)].filter(s => s).join(" — ")
+            showPlay: true
+            canPlay: editor.available && !editor.editing
+            onPlayRequested: editor.playResult(modelData.index)
+        }
+    }
+
+    ListView {
         id: list
         objectName: "editableQueueList"
+        visible: !editor.searching
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
@@ -422,6 +566,8 @@ ColumnLayout {
         property string name: ""
         property string byline: ""
         property string cover: ""
+        property string note: ""
+        property bool showPlay: false
         property bool highlighted: false
         property bool current: false
         property bool selectable: false
@@ -433,7 +579,7 @@ ColumnLayout {
         signal dragMove(real x, real y)
         signal dragFinish(bool canceled)
 
-        implicitHeight: editor.rowHeight
+        implicitHeight: note ? editor.rowHeight + 16 : editor.rowHeight
         height: implicitHeight
         radius: 6
         color: highlighted ? editor.tone.accentDeep : "transparent"
@@ -476,12 +622,22 @@ ColumnLayout {
                         textFormat: Text.PlainText
                     }
                     Label { Layout.fillWidth: true; text: track.byline; color: editor.tone.textSecondary; elide: Text.ElideRight; textFormat: Text.PlainText }
+                    Label { Layout.fillWidth: true; visible: track.note !== ""; text: track.note; color: editor.tone.accentText; font.pixelSize: 11; elide: Text.ElideRight; textFormat: Text.PlainText }
                 }
                 MouseArea {
                     anchors.fill: parent
                     enabled: track.canPlay
                     onDoubleClicked: track.playRequested()
                 }
+            }
+            ToolButton {
+                objectName: "queueResultPlay"
+                visible: track.showPlay
+                enabled: track.canPlay
+                text: qsTr("Tocar")
+                palette.buttonText: editor.tone.text
+                Accessible.name: qsTr("Tocar %1").arg(track.name)
+                onClicked: track.playRequested()
             }
             Label {
                 visible: track.canDrag

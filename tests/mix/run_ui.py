@@ -43,7 +43,8 @@ QtObject {
   property var catalogPending:[]
   property bool catalogDeferred:false
   function catalogReply(callback, group){if(catalogStatus!==200){callback(catalogStatus,{error:{message:"Aguarde 7200 s"},retry_after:7200});return}callback(200,{items:[{id:group,uri:"spotify:album:"+group,name:"Synthetic "+group,album_type:group,release_date:"2026",images:[]}],next:catalogNext||null})}
-  function call(method,path,query,body,callback){if((path.indexOf("/albums/")===0||path.indexOf("/playlists/")===0)&&collectionStatus!==200){callback(collectionStatus,{error:{message:"O Spotify limitou esta consulta. Aguarde 7200 s para tentar novamente."},retry_after:7200});return}if(path.indexOf("/artists/")>=0&&path.indexOf("/albums")>0){catalogReads++;if(catalogDeferred)catalogPending=catalogPending.concat([{callback:callback,group:query.include_groups}]);else catalogReply(callback,query.include_groups||"album");return}if(path.indexOf("/artists/")===0){callback(200,{name:"Fixture Band",uri:"spotify:artist:test",images:[],genres:[]});return}if(path==="/search"&&query.type==="track"){callback(200,{tracks:{items:[]}});return}if(method!=="GET")writes++;let items=[];for(let i=0;i<6;i++)items.push({uri:"spotify:track:fixture"+i,id:"fixture"+i,name:"Fixture song "+i,duration_ms:180000,artists:[{id:"artist",name:"Test Band"}],album:{id:"album",name:"Test Album",images:[]}});if(path.indexOf("/albums/")===0&&path.indexOf("/tracks")>0){callback(200,{items:items,next:null,total:12});return}if(path.indexOf("/playlists/")===0){callback(200,{name:"Fixture Playlist",uri:"spotify:playlist:list",images:[],owner:{id:"user",display_name:"Synthetic owner"},items:{items:items.map(t=>({item:t})),total:6,next:null}});return}if(path.indexOf("/albums/")===0)callback(200,{id:"album",uri:"spotify:album:album",name:"Test Album",release_date:"1994-01-01",artists:[{id:"artist",name:"Test Band"}],images:[],total_tracks:6,tracks:{items:items,next:null}});else callback(200,{items:[],next:null});}
+  property int pagedReads:0
+  function call(method,path,query,body,callback){if((path.indexOf("/albums/")===0||path.indexOf("/playlists/")===0)&&collectionStatus!==200){callback(collectionStatus,{error:{message:"O Spotify limitou esta consulta. Aguarde 7200 s para tentar novamente."},retry_after:7200});return}if(path.indexOf("/artists/")>=0&&path.indexOf("/albums")>0){catalogReads++;if(catalogDeferred)catalogPending=catalogPending.concat([{callback:callback,group:query.include_groups}]);else catalogReply(callback,query.include_groups||"album");return}if(path.indexOf("/artists/")===0){callback(200,{name:"Fixture Band",uri:"spotify:artist:test",images:[],genres:[]});return}if(path==="/search"&&query.type==="track"){callback(200,{tracks:{items:[]}});return}if(path.indexOf("/paged/")===0){const n=parseInt(path.substring(7));const its=[];for(let i=0;i<100;i++)its.push({uri:"spotify:track:p"+n+"_"+i,name:(n===6&&i===99?"AAA última página":"Z página "+n+" "+i),duration_ms:1000,artists:[{id:"a",name:"Banda"}],album:{id:"al",name:"Album",images:[]}});pagedReads++;callback(200,{items:its,next:n<6?"/paged/"+(n+1):null});return}if(method!=="GET")writes++;let items=[];for(let i=0;i<6;i++)items.push({uri:"spotify:track:fixture"+i,id:"fixture"+i,name:"Fixture song "+i,duration_ms:180000,artists:[{id:"artist",name:"Test Band"}],album:{id:"album",name:"Test Album",images:[]}});if(path.indexOf("/albums/")===0&&path.indexOf("/tracks")>0){callback(200,{items:items,next:null,total:12});return}if(path.indexOf("/playlists/")===0){callback(200,{name:"Fixture Playlist",uri:"spotify:playlist:list",images:[],owner:{id:"user",display_name:"Synthetic owner"},items:{items:items.map(t=>({item:t})),total:6,next:null}});return}if(path.indexOf("/albums/")===0)callback(200,{id:"album",uri:"spotify:album:album",name:"Test Album",release_date:"1994-01-01",artists:[{id:"artist",name:"Test Band"}],images:[],total_tracks:6,tracks:{items:items,next:null}});else callback(200,{items:[],next:null});}
  }
 }
 ''',encoding='utf-8')
@@ -78,6 +79,13 @@ Pane {id:harness;width:1000;height:800;padding:0;palette.button:"#263440";palett
    anchors.margins:10
    tone:App.theme.current
    catalog:App.catalogStats
+   search:QtObject {
+    property string originStatus:""
+    property var rows:[]
+    signal changed()
+    function setEntries(r,fetch){rows=r;changed()}
+    function search(q,limit){const k=q.trim().toLowerCase();const out=[];rows.forEach((r,i)=>{if((r.title+" "+r.artists+" "+r.album).toLowerCase().indexOf(k)>=0)out.push({index:i,fields:2,detail:i===2?"Tóquio · Japão":""})});return out.slice(0,limit)}
+   }
    player:QtObject {
     property bool hasTrack:true
     property string trackName:"Entre Estações"
@@ -323,6 +331,38 @@ Pane {id:harness;width:1000;height:800;padding:0;palette.button:"#263440";palett
    wait(80);captureSong(card,"desktop-fila-ordenar-0181.png")
    card.destroy()
   }
+  function test_queue_search_play_and_keep_only(){
+   const card=queueFixture.createObject(harness)
+   const editor=findChild(card,"fixtureQueueEditor")
+   const field=findChild(editor,"queueSearchField")
+   verify(field.visible)
+   field.text="sete luas"
+   compare(editor.results.length,2)
+   const results=findChild(editor,"queueSearchResults")
+   verify(results.visible)
+   verify(!findChild(editor,"editableQueueList").visible)
+   tryCompare(results,"count",2)
+   tryVerify(()=>results.itemAtIndex(1)!==null)
+   compare(results.itemAtIndex(0).name,"Órbita")
+   verify(results.itemAtIndex(0).note.indexOf("Japão")>=0)
+   verify(findChild(editor,"queueSearchStatus").text.indexOf("2 de 5")===0)
+   wait(80);captureSong(card,"desktop-fila-pesquisa-0220.png")
+   mouseClick(findChild(results.itemAtIndex(1),"queueResultPlay"))
+   compare(editor.player.playedEntry,3)
+   const only=findChild(editor,"queueOnlySearch")
+   verify(only.visible&&only.enabled)
+   mouseClick(only)
+   compare(editor.player.queue.map(t=>t.name).join("|"),"Órbita|A Última Rua")
+   verify(editor.onlyApplied)
+   verify(!only.enabled)
+   field.text="nada disso"
+   compare(editor.results.length,0)
+   verify(!editor.onlyApplied)
+   field.text=""
+   verify(!editor.searching)
+   verify(findChild(editor,"editableQueueList").visible)
+   card.destroy()
+  }
   function test_collection_sort_button_and_compact_plays(){
    tryCompare(page,"totalTracks",6)
    const button=findChild(page,"collectionSort")
@@ -335,6 +375,23 @@ Pane {id:harness;width:1000;height:800;padding:0;palette.button:"#263440";palett
    page.chooseSort("original")
    compare(page.rawRows()[0].uri,"spotify:track:fixture0")
    compare(App.api.writes,0)
+  }
+  function test_collection_sort_loads_every_page(){
+   tryCompare(page,"totalTracks",6)
+   // Antes da 0.22.0 a ordenação parava em 500 faixas; a música da última página (606) ficava fora.
+   App.api.pagedReads=0;page.nextUrl="/paged/1";page.totalTracks=606
+   page.chooseSort("title")
+   tryCompare(page,"loadingAll",false)
+   compare(App.api.pagedReads,6)
+   compare(page.rawRows().length,606)
+   compare(page.rawRows()[0].name,"AAA última página")
+   compare(page.nextUrl,"")
+   compare(page.sortStatus,"")
+   page.chooseSort("original")
+   compare(page.rawRows()[0].uri,"spotify:track:fixture0")
+   compare(App.api.writes,0)
+   page.load()
+   tryCompare(page,"totalTracks",6)
   }
   function test_visual_order_and_playback_are_independent(){
    tryCompare(page,"totalTracks",6);let original=page.mixRows();compare(original.length,6);compare(original[0].uri,"spotify:track:fixture0");compare(original[0].artist,"Test Band");compare(original[0].year,1994)
