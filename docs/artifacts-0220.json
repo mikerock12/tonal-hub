@@ -2,16 +2,16 @@
   "version": "0.22.0",
   "androidVersionCode": 63,
   "release": "https://github.com/mikerock12/tonal-hub/releases/tag/v0.22.0",
-  "productCommit": "a4dab9c",
+  "productCommit": "ver productMerge",
   "assets": [
     {
       "name": "Tonal-Android-0.22.0-arm64-v8a.apk",
-      "sha256": "b46e2e8bd82b51f53afcd01a174be6e2e830e6c4ed46e1912fda6061e3cc7943",
+      "sha256": "cb0bb96397c8cb069c2c78c0ff39cb3e1a0a8b0c8118ba02fc98b78a4619b78c",
       "bytes": 36547972
     },
     {
       "name": "Tonal-Android-0.22.0-local.apk",
-      "sha256": "0038d1beddadb75487e642377d068ffdd2101eee1059192d9617601079d7162d",
+      "sha256": "ae09f6e6eddc371ad9298d4681499fc813b1b95cc1b234c867fce291020d0f19",
       "bytes": 59267443
     },
     {
@@ -29,5 +29,6 @@
   "alignment16KiB": true,
   "verifyApk": "verify_apk.py aprovado nos dois APKs: bibliotecas alinhadas a 16 KiB, sem semente privada nem token de sessão",
   "portableCheck": "TonalHub, IndieTonal e Tonalify iniciaram (exit 0), 1.450 arquivos, CRC do ZIP e executáveis idênticos ao build",
-  "additionalPcToolsInstalled": []
+  "additionalPcToolsInstalled": [],
+  "androidRebuild": "APKs reconstruídos após ocultar modos/letras durante a pesquisa (tela pequena); o pacote Windows não mudou."
 }

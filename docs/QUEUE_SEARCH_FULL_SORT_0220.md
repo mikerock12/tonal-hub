@@ -53,6 +53,9 @@ Windows e Android na mesma versão 0.22.0 (versionCode 63).
   - "acdc" acha "AC/DC".
   - Várias palavras podem estar em campos diferentes ("nirvana lithium").
   - Os resultados ficam na ordem da fila.
+- No Android, enquanto há texto na pesquisa, os controles de modo (Shake, Aleatório, Descoberta,
+  Ordenar) e de letras ficam ocultos. Numa tela pequena com o teclado aberto eles ocupavam toda
+  a altura e os resultados sumiam (visto na tela 320×640 do emulador do CI).
 - Cada resultado mostra artista e álbum, a origem conhecida (cidade · país · gênero) e por qual
   campo foi encontrado.
 - **Tocar** toca aquela música agora. A música sai da fila e as demais continuam como estavam.

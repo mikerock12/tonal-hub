@@ -61,8 +61,22 @@ def screenshot(filename):
 
 
 def assert_order(nodes, *titles):
-    heights = [int(center(nodes, title)[1]) for title in titles]
-    assert heights == sorted(heights), (titles, heights)
+    """The rows must reach this top-to-bottom order; re-dump while a drag or edit settles."""
+    deadline = time.monotonic() + 8
+    while True:
+        try:
+            heights = [int(center(nodes, title)[1]) for title in titles]
+        except StopIteration:
+            heights = None
+        if heights is not None and heights == sorted(heights):
+            return
+        if time.monotonic() >= deadline:
+            raise AssertionError((titles, heights))
+        time.sleep(0.3)
+        try:
+            nodes = hierarchy()
+        except (ET.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            nodes = []
 
 
 assert adb("shell", "getprop", "ro.kernel.qemu").strip() == b"1"
@@ -125,8 +139,10 @@ nodes = wait_for("Mix Fixture 2", "Mix Fixture 3", "Mix Fixture 4")
 assert_order(nodes, "Mix Fixture 2", "Mix Fixture 3", "Mix Fixture 4")
 tap(nodes, "Ordenar as próximas músicas da fila")
 tap(wait_for("Ordenar a fila", "Título A–Z · tocar de novo inverte"), "Título A–Z · tocar de novo inverte")
-nodes = wait_for("Mix Fixture 2", "Mix Fixture 3", "Mix Fixture 4")
-assert_order(nodes, "Mix Fixture 4", "Mix Fixture 3", "Mix Fixture 2")
+# Z–A puts Fixture 2 last; on the small CI screen the search field (0.22.0) pushes it below
+# the fold, so check the first four upcoming rows instead.
+nodes = wait_for("Mix Fixture 6", "Mix Fixture 5", "Mix Fixture 4", "Mix Fixture 3")
+assert_order(nodes, "Mix Fixture 6", "Mix Fixture 5", "Mix Fixture 4", "Mix Fixture 3")
 assert any(node.get("text", "").startswith("Fila ordenada: Título Z–A") for node in nodes)
 screenshot("android-fila-ordenar-0181.png")
 tap(nodes, "Ordenar as próximas músicas da fila")
@@ -176,7 +192,8 @@ assert any(node.get("text", "").startswith("1 de 5 músicas da fila") for node i
 assert any(node.get("text", "").startswith("Encontrada por música") for node in nodes)
 screenshot("android-fila-pesquisa-0220.png")
 tap(nodes, "Tocar Mix Fixture 4")
-adb("shell", "input", "keyevent", "KEYCODE_BACK")  # close the keyboard if it is open
+# The current row stays above the results while searching. No KEYCODE_BACK here: when the
+# keyboard is already hidden (small CI screen) it would close the queue dialog instead.
 nodes = wait_for("Agora · Mix Fixture 4")
 print("PASS Android queue search finds one track and Tocar starts it")
 
