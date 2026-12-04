@@ -82,6 +82,7 @@ set(TONAL_SOURCES
     src/SetlistFm.h         src/SetlistFm.cpp
     src/NetworkFactory.h    src/NetworkFactory.cpp
     src/ThemeCatalog.h      src/ThemeCatalog.cpp
+    src/ThemeIcon.h         src/ThemeIcon.cpp
     src/GraphicsSafety.h
 )
 
@@ -97,6 +98,7 @@ target_include_directories(Tonal PRIVATE src)
 
 # Ícone e versão do executável. Fica fora do TONAL_SOURCES: o /W4 de lá iria para o rc.exe.
 if(WIN32)
+    target_link_libraries(Tonal PRIVATE ole32 shell32 uuid)
     target_sources(Tonal PRIVATE resources/tonal.rc)
     set_source_files_properties(resources/tonal.rc PROPERTIES COMPILE_DEFINITIONS
         "TONAL_VERSION_MAJOR=${PROJECT_VERSION_MAJOR};TONAL_VERSION_MINOR=${PROJECT_VERSION_MINOR};TONAL_VERSION_PATCH=${PROJECT_VERSION_PATCH}")
@@ -183,12 +185,14 @@ qt_add_resources(Tonal "theme_icons" PREFIX "/themes" BASE "${CMAKE_CURRENT_SOUR
 qt_add_resources(Tonal "companion_ui" PREFIX "/companion" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES qml/companion/DriveSyncDialog.qml qml/companion/BackupActions.qml qml/companion/WindowTitleBar.qml qml/companion/WindowMemory.qml qml/companion/EmberRing.qml qml/companion/ChristmasRing.qml qml/companion/TransportGlyph.qml qml/companion/BloodSurface.qml qml/companion/ChristmasSurface.qml qml/companion/ChristmasGarland.qml qml/companion/ChristmasGarlandData.js qml/companion/ChristmasSanta.qml ${TONAL_SEASONAL_ASSETS} ${TONAL_LIVING_ASSETS} qml/companion/LivingSceneOverlay.qml qml/companion/GraphicsSettingsDialog.qml qml/companion/LyricSourcesDialog.qml qml/companion/CoverEffects.qml qml/companion/JamDialog.qml qml/companion/JamToast.qml qml/companion/TransitionsDialog.qml qml/companion/GraphicsNotice.qml qml/companion/SongShareDialog.qml qml/companion/MusicPanel.qml qml/companion/QueueEditor.qml qml/companion/ActionIcon.qml qml/companion/LyricBackdrop.qml qml/companion/StyledVerse.qml qml/companion/LyricStyleDialog.qml qml/companion/LyricColors.js qml/companion/LyricsFullscreen.qml qml/companion/StatisticsDetail.qml qml/companion/ClimateDetail.qml qml/companion/StoryCard.qml resources/music-rules.json)
 foreach(program TonalHub IndieTonal)
     if(program STREQUAL "TonalHub")
-        qt_add_executable(${program} src/indie/hub_main.cpp src/GraphicsSafety.h src/WindowFrame.h)
+        qt_add_executable(${program} src/indie/hub_main.cpp src/ThemeIcon.h src/ThemeIcon.cpp src/GraphicsSafety.h src/WindowFrame.h)
         target_link_libraries(${program} PRIVATE tonal_hub_launcher Qt6::Qml Qt6::Quick Qt6::QuickControls2)
         qt_add_resources(${program} "graphics_notice" PREFIX "/companion" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES qml/companion/GraphicsNotice.qml qml/companion/WindowTitleBar.qml qml/companion/WindowMemory.qml)
     else()
-        qt_add_executable(${program} src/indie/main.cpp src/ThemeCatalog.h src/ThemeCatalog.cpp src/GraphicsSafety.h)
+        qt_add_executable(${program} src/indie/main.cpp src/ThemeCatalog.h src/ThemeCatalog.cpp src/ThemeIcon.h src/ThemeIcon.cpp src/GraphicsSafety.h)
         qt_add_resources(${program} "themes" PREFIX "/themes" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES resources/themes.json)
+        # Nome diferente do "theme_icons" do Tonalify: o .qrc gerado é compartilhado por nome.
+        qt_add_resources(${program} "indie_theme_icons" PREFIX "/themes" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES resources/theme-icons/natal.png)
         target_link_libraries(${program} PRIVATE tonal_indie_catalog tonal_hub_launcher tonal_audio tonal_companion tonal_living tonal_drive_sync Qt6::Qml Qt6::Quick Qt6::QuickControls2)
         qt_add_resources(${program} "companion_ui" PREFIX "/companion" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES qml/companion/DriveSyncDialog.qml qml/companion/BackupActions.qml qml/companion/WindowTitleBar.qml qml/companion/WindowMemory.qml qml/companion/EmberRing.qml qml/companion/ChristmasRing.qml qml/companion/TransportGlyph.qml qml/companion/BloodSurface.qml qml/companion/ChristmasSurface.qml qml/companion/ChristmasGarland.qml qml/companion/ChristmasGarlandData.js qml/companion/ChristmasSanta.qml ${TONAL_SEASONAL_ASSETS} ${TONAL_LIVING_ASSETS} qml/companion/LivingSceneOverlay.qml qml/companion/GraphicsSettingsDialog.qml qml/companion/LyricSourcesDialog.qml qml/companion/CoverEffects.qml qml/companion/JamDialog.qml qml/companion/JamToast.qml qml/companion/TransitionsDialog.qml qml/companion/GraphicsNotice.qml qml/companion/SongShareDialog.qml qml/companion/MusicPanel.qml qml/companion/QueueEditor.qml qml/companion/ActionIcon.qml qml/companion/LyricBackdrop.qml qml/companion/StyledVerse.qml qml/companion/LyricStyleDialog.qml qml/companion/LyricColors.js qml/companion/LyricsFullscreen.qml qml/companion/StatisticsDetail.qml qml/companion/ClimateDetail.qml qml/companion/StoryCard.qml resources/music-rules.json)
         tonal_deploy_audio(${program})
@@ -199,6 +203,8 @@ foreach(program TonalHub IndieTonal)
     set_target_properties(${program} PROPERTIES WIN32_EXECUTABLE TRUE)
     if(WIN32)
         target_sources(${program} PRIVATE resources/hub.rc)
+        # Atalhos com o ícone do tema (src/ThemeIcon.cpp: IShellLink e SHChangeNotify).
+        target_link_libraries(${program} PRIVATE ole32 shell32 uuid)
     endif()
     # Dynamic Qt plugins are deployed by windeployqt. Avoid scanning the huge
     # dependency/build cache under the repository root during configuration.

@@ -1,4 +1,5 @@
 #include "App.h"
+#include "ThemeIcon.h"
 #include "playlist/PlaylistFiles.h"
 #include "playlist/PlaylistDetails.hpp"
 #include "sync/DriveSync.h"
@@ -271,46 +272,20 @@ void App::dominantColor(const QString &imageUrl, const QJSValue &callback)
     });
 }
 
-// Mesmo desenho do ícone do Tonal (círculo e barras de som), em vários
-// tamanhos: círculo na cor de destaque do tema e barras na cor de contraste.
-// O Tonal Azul mantém as barras brancas do ícone original.
+// Ícone do app nas cores do tema (src/ThemeIcon): janela e, no Windows, atalhos do usuário
+// para o Tonalify e o Tonal Hub, como o alias HubIcon<Tema> do lançador Android.
 QIcon App::themedIcon(const QVariantMap &theme)
 {
-    // Tema com ícone em imagem (Natal: círculo vermelho com gorro), o mesmo PNG do Android.
-    const QString picture = theme.value(QStringLiteral("iconImage")).toString();
-    if (!picture.isEmpty()) {
-        const QImage source(QStringLiteral(":/themes/resources/") + picture);
-        if (!source.isNull()) {
-            QIcon icon;
-            for (int size : {16, 20, 24, 32, 40, 48, 64, 128, 256})
-                icon.addPixmap(QPixmap::fromImage(source.scaled(size, size, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
-            return icon;
-        }
-    }
-    const QColor accent(theme.value(QStringLiteral("accent"), QStringLiteral("#0d80bf")).toString());
-    const bool original = theme.value(QStringLiteral("id")).toString() == QLatin1String("tonal");
-    const QColor bars = original ? QColor(Qt::white) : QColor(theme.value(QStringLiteral("onAccent"), QStringLiteral("#000000")).toString());
-    QIcon icon;
-    for (int size : {16, 20, 24, 32, 40, 48, 64, 128, 256}) {
-        QImage image(size, size, QImage::Format_ARGB32_Premultiplied);
-        image.fill(Qt::transparent);
-        QPainter painter(&image);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.scale(size / 48.0, size / 48.0);
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(accent);
-        painter.drawEllipse(QRectF(0, 0, 48, 48));
-        painter.setPen(QPen(bars, 3, Qt::SolidLine, Qt::RoundCap));
-        const int lines[5][3] = {{12, 20, 28}, {18, 14, 34}, {24, 10, 38}, {30, 16, 32}, {36, 21, 27}};
-        for (const auto &line : lines)
-            painter.drawLine(QPointF(line[0], line[1]), QPointF(line[0], line[2]));
-        painter.end();
-        icon.addPixmap(QPixmap::fromImage(image));
-    }
-    return icon;
+    return tonal::themeicon::icon(theme);
 }
 
 void App::updateWindowIcon()
 {
-    QGuiApplication::setWindowIcon(themedIcon(m_theme->current()));
+    const QVariantMap theme = m_theme->current();
+    QGuiApplication::setWindowIcon(themedIcon(theme));
+    // Testes rodam com outra organização e não mexem nos atalhos de quem usa o app.
+    if (QCoreApplication::organizationName() == QLatin1String("Tonal")) {
+        const QString dir = QCoreApplication::applicationDirPath();
+        tonal::themeicon::applyToShortcuts(theme, {QCoreApplication::applicationFilePath(), dir + QStringLiteral("/TonalHub.exe")}, true);
+    }
 }
