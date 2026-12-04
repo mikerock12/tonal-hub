@@ -70,6 +70,36 @@ mesmo com **Privada** escolhida no app.
 - O verificador de temas exige um PNG quadrado de 256 px ou mais, as cinco densidades no tamanho
   certo e nenhum `ic_tonal_natal.xml` restante.
 
+## Correção no Windows: ícone dos atalhos (mesma versão 0.21.2)
+
+O usuário viu o ícone com gorro no celular, mas não no Windows. A janela do Tonalify já tinha o
+ícone do tema (conferido por `WM_GETICON`). Só que a barra de tarefas mostra o ícone do atalho
+fixado, e os atalhos do Menu Iniciar e da Área de Trabalho usam o ícone fixo do `.exe`
+(`resources/tonal.rc`, `resources/hub.rc`). No Android, o tema troca o alias do lançador; no
+Windows, nada trocava os atalhos.
+
+Por pedido do usuário, a correção sai com a mesma numeração 0.21.2. Os binários Windows da release
+foram substituídos. O Android não mudou (versionCode 62).
+
+- `src/ThemeIcon.{h,cpp}` reúne o desenho do ícone, antes em `App::themedIcon`, e grava o
+  ícone do tema em `%LOCALAPPDATA%/Tonal/theme-icons/<tema>-<hash>.ico`, com um PNG por
+  tamanho (16–256 px). O hash no nome evita o cache de ícones do Windows.
+- Numa thread do pool, procura `.lnk` do usuário no Menu Iniciar (com subpastas), na Área de
+  Trabalho e nas pastas `User Pinned` (barra de tarefas e Iniciar). Muda só o ícone dos
+  atalhos cujo destino é um programa desta instalação, avisa o Explorer (`SHChangeNotify`) e
+  não toca nos demais atalhos. O tema Tonal Azul volta ao ícone do `.exe`.
+- Tonalify e Tonal Hub seguem o tema do Tonalify. O Tonal Hub, que não tem tema próprio, lê o
+  `.ico` guardado em `appearance/shortcutIcon` para a janela. O IndieTonal usa o próprio tema
+  na janela e no atalho dele. Testes (organização `TonalSmokeTests`/`--smoke-test`) não mexem em atalhos.
+- O desinstalador apaga `%LOCALAPPDATA%/Tonal/theme-icons`.
+- Conferido neste PC com o instalador corrigido instalado por cima:
+  - os atalhos do Menu Iniciar, da Área de Trabalho e o Tonalify fixado na barra passaram a
+    apontar para `natal-<hash>.ico`;
+  - a barra de tarefas mostrou o círculo vermelho com gorro;
+  - as janelas do Tonalify e do Tonal Hub também (`WM_GETICON`).
+
+  A volta para outro tema não foi conferida na tela.
+
 ## QueueEditor
 
 O aviso "Detected anchors on an item that is managed by a layout" vinha do `MouseArea` dentro do
