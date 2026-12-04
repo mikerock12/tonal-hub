@@ -24,7 +24,7 @@ int main(int argc,char **argv){QCoreApplication app(argc,argv);app.setOrganizati
     try{
         playlistCoreCases();QTemporaryDir storage;QString saved;
         {
-        MusicCompanion music(nullptr,storage.path());int writes=0,creates=0,puts=0,covers=0,remoteCount=0;bool dropCreate=false,dropBatch=false,dropCover=true;
+        MusicCompanion music(nullptr,storage.path());int writes=0,creates=0,puts=0,covers=0,remoteCount=0,visibilityPuts=0;bool dropCreate=false,dropBatch=false,dropCover=true,remotePublic=false;
         TextPlaylistImport importer(&music,[&](const QByteArray &method,const QString &path,const QVariantMap &query,const QByteArray &body,const QByteArray &mime,TextPlaylistImport::Reply cb,std::function<bool()> alive){
             expectCore(alive(),"request generation guard");int status=200;QJsonDocument result;
             if(method=="GET"&&path=="/search"){
@@ -33,6 +33,11 @@ int main(int argc,char **argv){QCoreApplication app(argc,argv);app.setOrganizati
                 else {expectCore(query.value("market")=="from_token","track search uses the account market");result=QJsonDocument(QJsonObject{{"tracks",QJsonObject{{"items",QJsonArray{spotifyTrack()}}}}});}
             }else if(method=="POST"&&path=="/me/playlists"){
                 ++creates;++writes;expectCore(QJsonDocument::fromJson(body).object()["public"]==false,"private publication explicit");status=dropCreate?503:201;result=QJsonDocument(QJsonObject{{"id","abcdefghijklmnopqrstuv"}});
+                remotePublic=true; // simula o Spotify ignorando "public": false na criação
+            }else if(method=="GET"&&path=="/playlists/abcdefghijklmnopqrstuv"){
+                expectCore(query.value("fields")=="public","visibility check reads only the public field");result=QJsonDocument(QJsonObject{{"public",remotePublic}});
+            }else if(method=="PUT"&&path=="/playlists/abcdefghijklmnopqrstuv"){
+                ++writes;++visibilityPuts;const auto o=QJsonDocument::fromJson(body).object();expectCore(o.size()==1&&o["public"]==false,"visibility correction sends only public:false");remotePublic=o["public"].toBool();
             }else if(method=="GET"&&path.contains("/items")){
                 QJsonArray items;for(int i=0;i<remoteCount;++i)items.append(QJsonObject{{"item",spotifyTrack()}});result=QJsonDocument(QJsonObject{{"items",items}});
             }else if(path.endsWith("/items")){
@@ -47,8 +52,11 @@ int main(int argc,char **argv){QCoreApplication app(argc,argv);app.setOrganizati
         expectCore(importer.saveLocal("Teste local","Descrição",false),"local atomic save");waitFor([&]{return !importer.busy();});saved=importer.savedId();expectCore(music.playlistTracks(saved).size()==2&&writes==0,"local preserves reprise without Spotify write");
         {const auto audit=music.playlistDetails(saved)["importAudit"].toList();expectCore(audit.size()==2&&audit[0].toMap()["match"]=="EXACT_MATCH"&&audit[0].toMap()["requested"]=="Veruca Salt - Seether","import audit keeps requested reference and decision");}
         importer.sync(false);waitFor([&]{return !importer.busy();});expectCore(creates==1&&puts==1&&remoteCount==2,"cloud create/items");
+        expectCore(visibilityPuts==1&&!remotePublic&&!music.playlistDetails(saved)["spotifyPublic"].toBool(),"create that ignored public:false is corrected once and confirmed");
+        expectCore(importer.status().contains("fora do seu perfil")&&importer.status().contains("Tornar privada"),"final status explains profile vs. app privacy");
         expectCore(covers==1&&!music.playlistDetails(saved)["coverSynced"].toBool(),"cover failure should preserve successful tracks");dropCover=false;
         importer.sync(false);waitFor([&]{return !importer.busy();});expectCore(creates==1&&puts==1&&covers==2&&music.playlistDetails(saved)["coverSynced"].toBool(),"cover retry duplicated tracks/playlist");
+        expectCore(visibilityPuts==1,"confirmed visibility is re-read without another correction");
         QVariantList many;for(int i=0;i<201;++i)many<<music.playlistTracks(saved).first();auto bulk=music.importPlaylist("201 faixas","",QString(),many);expectCore(importer.loadSaved(bulk),"resume local bulk playlist");importer.sync(false);waitFor([&]{return !importer.busy();});expectCore(creates==2&&remoteCount==201,"multi-batch sync preserves all 201 tracks");
         importer.parse("Veruca Salt - Seether");importer.search();waitFor([&]{return !importer.busy();});expectCore(importer.saveLocal("Resposta perdida","",false),"second local save");waitFor([&]{return !importer.busy();});dropCreate=true;importer.sync(false);waitFor([&]{return !importer.busy();});int previous=creates;importer.sync(false);waitFor([&]{return !importer.busy();});expectCore(creates==previous,"uncertain POST repeated creation");
         importer.acknowledgeUncertainCreate();dropCreate=false;dropBatch=true;importer.sync(false);waitFor([&]{return !importer.busy();});previous=puts;dropBatch=false;importer.sync(false);waitFor([&]{return !importer.busy();});expectCore(puts==previous&&remoteCount==1,"uncertain items must be verified, not blindly repeated");

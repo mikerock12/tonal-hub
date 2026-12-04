@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.2 — 04/12/2026 (Natal vermelho e dourado, ícone com gorro e perfil das playlists)
+
+- **Text to Tonalify — playlists que apareciam públicas:** a API do Spotify só decide se a playlist aparece no seu perfil e pode ignorar o pedido na criação. O app agora confere depois de enviar, corrige uma vez se o Spotify não seguiu a escolha e diz o que ficou valendo. A opção virou **Fora do meu perfil / No meu perfil**. Para ninguém abrir pelo link, use **Tornar privada** no app do Spotify: o novo botão **Abrir no Spotify** leva até a playlist. Playlists já criadas precisam ser ajustadas no app do Spotify.
+- **Tema Natal vermelho e dourado:** fundo, painéis, cartões e barra de progresso no vermelho do Papai Noel, com o destaque dourado. O preset Natal legível das letras ganha contorno vermelho-escuro.
+- **Ícone do Natal com gorro:** círculo vermelho com o gorro do Papai Noel, no lançador Android e na janela do Tonalify no Windows.
+- **Fila:** sai o aviso de layout do QueueEditor no Windows.
+- Windows e Android em 0.21.2 (versionCode 62). Detalhes: [docs/NATAL_ICON_PLAYLIST_PROFILE_0212.md](docs/NATAL_ICON_PLAYLIST_PROFILE_0212.md).
+
 ## 0.21.1 — 04/12/2026 (Janela no estilo do app e menu Backup)
 
 - **Barra de título do app:** minimizar, maximizar/restaurar e fechar nas cores de cada app (Tonalify, IndieTonal e Tonal Hub). Arrastar, duplo clique, encaixe nas bordas, Win+setas e redimensionar continuam como no Windows. Maximizado, o app ocupa a área de trabalho sem cobrir a barra de tarefas.
