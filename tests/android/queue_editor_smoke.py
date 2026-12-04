@@ -152,3 +152,49 @@ launch_long_queue("--ez", "queueContextUnknown", "true")
 nodes = wait_for("21 mús. · 0 álb. · 0 art. · 1h 0min", "Fila parcial do Spotify. A ordem atual foi preservada.")
 assert any(matches(node, "Editar") and node.get("enabled") == "false" for node in nodes)
 print("PASS an unverified 20-track window disables editing")
+
+# 0.22.0: instant queue search (shared C++ index via JNI). The fixture tracks have no artist id,
+# so no MusicBrainz request is made; matches come from title, artist and album.
+def search_field(nodes):
+    node = next(n for n in nodes if n.get("class") == "android.widget.EditText")
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+    return str((x1 + x2) // 2), str((y1 + y2) // 2)
+
+
+def type_search(nodes, text):
+    adb("shell", "input", "tap", *search_field(nodes))
+    adb("shell", "input", "text", text.replace(" ", "%s"))
+
+
+adb("shell", "am", "force-stop", PACKAGE)
+adb("shell", "am", "start", "-W", "-n", ACTIVITY, "--ez", "queueEditorFixture", "true")
+nodes = wait_for("Agora · Mix Fixture 1", "Mix Fixture 2", "Editar")
+type_search(nodes, "fixture 4")
+nodes = wait_for("Mix Fixture 4", "Tocar Mix Fixture 4", "Fila só com esta busca (1 música)")
+assert not any(matches(node, "Mix Fixture 3") for node in nodes), "search must hide other rows"
+assert any(node.get("text", "").startswith("1 de 5 músicas da fila") for node in nodes)
+assert any(node.get("text", "").startswith("Encontrada por música") for node in nodes)
+screenshot("android-fila-pesquisa-0220.png")
+tap(nodes, "Tocar Mix Fixture 4")
+adb("shell", "input", "keyevent", "KEYCODE_BACK")  # close the keyboard if it is open
+nodes = wait_for("Agora · Mix Fixture 4")
+print("PASS Android queue search finds one track and Tocar starts it")
+
+adb("shell", "am", "force-stop", PACKAGE)
+adb("shell", "am", "start", "-W", "-n", ACTIVITY, "--ez", "queueEditorFixture", "true")
+nodes = wait_for("Agora · Mix Fixture 1", "Mix Fixture 2", "Editar")
+type_search(nodes, "test album")
+nodes = wait_for("Fila só com esta busca (5 músicas)", "Tocar Mix Fixture 2")
+adb("shell", "input", "keyevent", "KEYCODE_DEL")
+adb("shell", "input", "keyevent", "KEYCODE_DEL")
+adb("shell", "input", "keyevent", "KEYCODE_DEL")
+adb("shell", "input", "keyevent", "KEYCODE_DEL")
+adb("shell", "input", "keyevent", "KEYCODE_DEL")
+adb("shell", "input", "text", "fixture%s5")
+nodes = wait_for("Fila só com esta busca (1 música)", "Tocar Mix Fixture 5")
+tap(nodes, "Fila só com esta busca (1 música)")
+nodes = wait_for("Agora · Mix Fixture 1", "Tocar Mix Fixture 5")
+assert any(node.get("text", "").startswith("2 mús.") for node in nodes), "queue must hold only the result"
+assert any(node.get("text", "").startswith("Fila com só os resultados") for node in nodes)
+screenshot("android-fila-so-busca-0220.png")
+print("PASS Android 'Fila só com esta busca' keeps the current track and only the results")

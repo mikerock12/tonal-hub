@@ -254,13 +254,12 @@ public final class MainActivity extends Activity {
             responses.put(offset==0?endpoint:nextPage+offset,new JSONObject().put("items",items)
                 .put("next",offset+50<catalog.size()?nextPage+(offset+50):JSONObject.NULL));
         }
-        queueTestReader=(path,ready,error)->{
-            JSONObject response=responses.get(path);
-            if(response==null)throw new IllegalStateException("Unexpected fixture request "+path);
-            handler.post(()->ready.accept(response));
-        };
-        showQueue();
-        if(!unknown)handler.postDelayed(()->{
+        // The catalog failure is simulated only after the first full read delivered its last page.
+        // A fixed timer raced with that read on a slow emulator: the revision changed mid-read and
+        // the dialog showed "A música ou o dispositivo mudou" instead of the 500 tracks.
+        String lastPage=catalog.size()>50?nextPage+((catalog.size()-1)/50*50):endpoint;
+        boolean[] failureArmed={unknown};
+        Runnable failCatalog=()->{
             ContextQueue.Reader available=queueTestReader;
             queueTestReader=(path,ready,error)->{
                 if(path.startsWith("playlists/")||path.contains("/v1/playlists/"))handler.post(()->error.accept("HTTP 503"));
@@ -268,7 +267,16 @@ public final class MainActivity extends Activity {
             };
             contextQueue.expireCatalog();
             queueRevision++;
-        },3500);
+        };
+        queueTestReader=(path,ready,error)->{
+            JSONObject response=responses.get(path);
+            if(response==null)throw new IllegalStateException("Unexpected fixture request "+path);
+            handler.post(()->{
+                ready.accept(response);
+                if(path.equals(lastPage)&&!failureArmed[0]){failureArmed[0]=true;handler.postDelayed(failCatalog,1500);}
+            });
+        };
+        showQueue();
     }
     View toolbar(Runnable leave,Runnable favorites){return toolbar(leave,favorites,()->MusicPanel.showStats(this,api),()->MusicPanel.showBackup(this,api));}
     View toolbar(Runnable leave,Runnable favorites,Runnable stats,Runnable backup){
@@ -358,7 +366,8 @@ public final class MainActivity extends Activity {
         cancelMix();
         if(!api.loggedIn()){login();return;}if(index<0||index>=tracks.size())return;
         if(!selected.optString("uri").startsWith("spotify:track:")||selected.optBoolean("is_local")||(selected.has("is_playable")&&!selected.optBoolean("is_playable"))){notice("Esta faixa não está disponível para streaming nesta conta.");return;}
-        for(JSONObject metadata:tracks)MusicStore.get(this).remember(MusicStore.spotifyTrack(metadata));
+        // 0.22.0: coleções podem ter até 10.000 faixas carregadas; só a janela que vai à fila é lembrada.
+        for(int i=Math.max(0,index-250);i<tracks.size()&&i<Math.max(0,index-250)+PlaylistNative.queueMax();i++)MusicStore.get(this).remember(MusicStore.spotifyTrack(tracks.get(i)));
         orderedQueue.clear();
         orderedCursor=0;
         contextQueue.clear();

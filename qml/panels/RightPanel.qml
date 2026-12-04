@@ -211,6 +211,7 @@ Rectangle {
         tone: App.theme.current
         catalog: App.catalogStats
         api: App.api
+        search: App.queueSearch
     }
 
     component QueueRow: Item {

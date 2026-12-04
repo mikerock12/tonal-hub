@@ -1,0 +1,41 @@
+{
+  "version": "0.22.0",
+  "androidVersionCode": 63,
+  "recordedAtUtc": "2026-12-04T21:00:00Z",
+  "sample": "Fixtures sintéticas, build Windows real e AVD Tonal_Local_20261015 (x86_64); sem Spotify ao vivo, sem aparelho físico Android e sem playlist real de 10.000 músicas.",
+  "userReports": {
+    "sortOnlyLoadedPages": "A ordenação de playlists usava só as páginas já carregadas (Android 50 por página, parando em 500; Windows até 500). Agora carrega todas as páginas antes de ordenar, até 10.000 músicas, com progresso. Tocar e enfileirar seguem o teto da fila (500 a partir da escolhida).",
+    "queueSearch": "Pesquisa instantânea na fila por música, artista, álbum, gênero, cidade e país de origem; Tocar toca o resultado e mantém o resto da fila; Fila só com esta busca deixa nas próximas só os resultados.",
+    "longQueueFixture": "A verificação Android de 499 próximas após falha do catálogo falhava também com o código da 0.21.2: o fixture simulava a falha com um temporizador fixo de 3,5 s, que corria contra a leitura das 10 páginas na AVD. Agora a falha é armada 1,5 s após a entrega da última página; só o fixture de depuração mudou."
+  },
+  "windows": {
+    "releaseCtestPassed": 23,
+    "releaseCtestTotal": 23,
+    "releaseCtestSeconds": 222.61,
+    "queueSearchCtest": "queue_search: 31 verificações (exemplos do pedido, apelidos de país, acentos, AC/DC, várias palavras, limite); fila de 500: 1,44 ms para refazer o índice e 0,073 ms por tecla no PC de desenvolvimento",
+    "qmlUi": {
+      "mix": "41/41 (inclui test_queue_search_play_and_keep_only e test_collection_sort_loads_every_page com 606 faixas em 6 páginas)",
+      "playlist": "7/7",
+      "lyrics": "9/9",
+      "christmas": "8/8 (CHRISTMAS_VISUAL_PASS)"
+    },
+    "themes": "THEMES_PASS 8 temas, 358 checagens",
+    "portable": "Tonal-Hub-0.22.0-local.zip: TonalHub, IndieTonal e Tonalify iniciaram (exit 0), 1.450 arquivos, CRC do ZIP e executáveis idênticos ao build",
+    "physicalAudio": false
+  },
+  "android": {
+    "apk": "APK_RESULT",
+    "nativeQueueSearch": "tonal_queue_search_checks na AVD x86_64: 31 verificações aprovadas (reset 1,29 ms; 0,073 ms por tecla na AVD)",
+    "queueEditorSmoke": "tests/android/queue_editor_smoke.py 8/8 na AVD: 499 próximas retidas após falha do catálogo, recuperação pelo estado do player, janela de 20 não verificada bloqueada, pesquisa + Tocar, Fila só com esta busca mantendo a atual e só os resultados",
+    "physicalDevice": false,
+    "spotifyAuthenticated": false
+  },
+  "notTested": [
+    "Spotify autenticado ao vivo (Windows e Android)",
+    "Aparelho físico Android",
+    "Playlist real de 10.000 músicas",
+    "Cobertura real do MusicBrainz para origem dos artistas de uma fila do usuário",
+    "Benchmark novo"
+  ],
+  "additionalPcToolsInstalled": []
+}

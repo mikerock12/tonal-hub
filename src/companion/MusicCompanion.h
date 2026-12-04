@@ -46,6 +46,9 @@ public:
   explicit MusicCompanion(QObject *parent=nullptr,const QString &root={});
   ~MusicCompanion() override;
   QVariantMap current() const {return m_current;}
+  // 0.22.0: pedido ao MusicBrainz pelo mesmo throttle comum (1,25 s e Retry-After) para outros
+  // serviços, como a origem dos artistas da fila (ArtistOrigins). Só aceita musicbrainz.org.
+  void musicBrainz(const QUrl &u,std::function<void(int,const QJsonDocument &)> done,std::function<bool()> active={}){if(u.host()==QLatin1String("musicbrainz.org"))get(u,std::move(done),std::move(active));}
   QVariantMap artistNotes() const {return m_artistNotes;}
   Q_INVOKABLE void loadArtistNotes();
   Q_INVOKABLE void retryArtistNotes();
