@@ -66,8 +66,11 @@ def main():
     assert first['description']=='Native_CPP_playlist_test',first
     screen('local-saved.png');click('Salvar também no Spotify');wait_for('HTTP 503')
     interrupted=receipt();assert interrupted['cloud_creates']==1 and interrupted['cloud_items']==3 and interrupted['uncertain'],interrupted
-    click('Concluir / conferir envio');wait_for('Playlist e capa salvas no Tonalify e no Spotify.')
+    click('Concluir / conferir envio');wait_for('Playlist e capa salvas no Tonalify e no Spotify.',prefix=True)
     final=receipt();assert final['cloud_creates']==1 and final['cloud_items']==3 and final['cover_mime']=='image/jpeg' and not final['public'] and not final['uncertain'] and final['real_spotify_writes']==0,final
+    # A API simulada ignora "public": false na criação, como relatado pelo usuário: o app relê, corrige uma vez e explica.
+    assert final['visibility_puts']==1 and 'fora do seu perfil' in final['message'] and 'Tornar privada' in final['message'],final
+    wait_for('Abrir no Spotify',clickable=True);wait_for('Pela API, o Spotify só decide',prefix=True)
     screen('cloud-recovered.png')
     adb('shell','am','force-stop',PKG)
     adb('shell','am','start','-n',PKG+'/app.tonal.android.MainActivity','--ez','openTextPlaylist','true','--ez','textPlaylistFixture','true','--ez','textPlaylistExisting','true','--ez','textPlaylistDropBatch','true')

@@ -144,7 +144,7 @@ final class LyricAppearance {
         TextView christmasPreset=ui.action("Restaurar preset Natal legível (creme e dourado)",()->{
             store.setLyricStyle("lyricFont","Sans");store.setLyricStyle("translationFont","Sans");
             store.setLyricStyle("lyricColor","#FFF4E2");store.setLyricStyle("translationColor","#F2D69C");
-            store.setLyricStyle("lyricOutlineColor","#0B2038");store.setLyricStyle("translationOutlineColor","#0B2038");
+            store.setLyricStyle("lyricOutlineColor","#3A0B0F");store.setLyricStyle("translationOutlineColor","#3A0B0F");
             store.setLyricStyle("lyricEffect","Sombra");store.setLyricStyle("translationEffect","Normal");
             store.setLyricStyle("lyricBold",true);store.setLyricStyle("lyricItalic",false);
             store.setLyricStyle("translationBold",false);store.setLyricStyle("translationItalic",false);
