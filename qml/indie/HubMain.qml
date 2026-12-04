@@ -5,7 +5,11 @@ import "qrc:/companion/qml/companion" as Personal
 ApplicationWindow {
     id: window
     width: 1020; height: 620; minimumWidth: 760; minimumHeight: 500
-    visible: true; title: "Tonal Hub"; color: "#10161c"
+    visible: false; title: "Tonal Hub"; color: "#10161c"
+    flags: Qt.Window | Qt.FramelessWindowHint
+    // Moldura própria (src/WindowFrame.h) e janela que reabre como foi fechada.
+    menuBar: Personal.WindowTitleBar { window: window; color: window.color; ink: "#f2f6fa" }
+    Personal.WindowMemory { window: window }
     palette.text: "#f2f6fa"; palette.windowText: "#f2f6fa"; palette.button: "#2d414f"; palette.buttonText: "#f2f6fa"; palette.base: "#253340"; palette.highlight: "#0caac9"
     palette.placeholderText: "#9aaebb"
     AboutUpdate { id: updates }

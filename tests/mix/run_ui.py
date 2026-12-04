@@ -103,10 +103,11 @@ Pane {id:harness;width:1000;height:800;padding:0;palette.button:"#263440";palett
   }
   }
  }
- QtObject{id:personal;property var current:({provider:"Spotify",id:"current",uri:"spotify:track:current",title:"Current song",artist:"Current artist",durationMs:180000});property var favorites:[];property var playlists:[];property var lines:[];property bool busy:false;property string background:"Sem animação";property string photo:"";property var lyricStyle:({});property bool syncEnabled:true;property string lyricStatus:"";property int syncOffset:0;property bool historyEnabled:true;property int requestedDays:-1;property var storageInfo:({databaseBytes:2048,lastBackupBytes:1024});property QtObject stories:QtObject{property var state:({ready:false,busy:false,summary:"",modelBytes:0,cacheBytes:0,status:"Synthetic UI fixture"});function cancel(){}};property var statisticsReport:({rows:[],recommendations:[]});signal statisticsChanged();function requestStatistics(d,k){requestedDays=d;statisticsChanged()}function insights(d){return {themes:[],artists:[],albums:[],genres:[]}}signal lyricsChanged();signal changed();function refreshMetadata(){}function statistics(d,k){return {rows:[],recommendations:[]}}function lineAt(p){return -1}function fetchLyrics(){}function translate(a){}function summary(k,v){return {}}function playlistTracks(k){return []}function liked(t){return false}property var seeks:[];function seek(ms){seeks=seeks.concat([ms])}}
+ QtObject{id:personal;property QtObject driveSync:QtObject{property bool available:true;property bool connected:true;property bool busy:false;property string status:"Backup em dia: hoje";property string email:"pessoa@example.com";property int syncs:0;function syncNow(){syncs++}};property bool backupBusy:false;property int backupBytes:0;signal backupChanged();signal message(string text);function cancelBackup(){}property var current:({provider:"Spotify",id:"current",uri:"spotify:track:current",title:"Current song",artist:"Current artist",durationMs:180000});property var favorites:[];property var playlists:[];property var lines:[];property bool busy:false;property string background:"Sem animação";property string photo:"";property var lyricStyle:({});property bool syncEnabled:true;property string lyricStatus:"";property int syncOffset:0;property bool historyEnabled:true;property int requestedDays:-1;property var storageInfo:({databaseBytes:2048,lastBackupBytes:1024});property QtObject stories:QtObject{property var state:({ready:false,busy:false,summary:"",modelBytes:0,cacheBytes:0,status:"Synthetic UI fixture"});function cancel(){}};property var statisticsReport:({rows:[],recommendations:[]});signal statisticsChanged();function requestStatistics(d,k){requestedDays=d;statisticsChanged()}function insights(d){return {themes:[],artists:[],albums:[],genres:[]}}signal lyricsChanged();signal changed();function refreshMetadata(){}function statistics(d,k){return {rows:[],recommendations:[]}}function lineAt(p){return -1}function fetchLyrics(){}function translate(a){}function summary(k,v){return {}}function playlistTracks(k){return []}function liked(t){return false}property var seeks:[];function seek(ms){seeks=seeks.concat([ms])}}
  TopBar{id:globalHeader;z:100;width:1000;height:72}
  SignalSpy{id:statsSpy;target:globalHeader;signalName:"statisticsRequested"}
- SignalSpy{id:backupSpy;target:globalHeader;signalName:"backupRequested"}
+ SignalSpy{id:backupSpy;target:globalHeader;signalName:"backupActionRequested"}
+ BackupActions{id:backupActions;controller:personal}
  QtObject{id:jam;property bool busy:false;property string status:"Synthetic Jam fixture";property var session:({});property int reads:0;signal notice(string text);function refresh(){reads++}function start(){}function leave(){}function copyInvite(){}function join(value){}}
  JamDialog{id:jamDialog;controller:jam}
  JamToast{id:jamToast;controller:jam;width:380;z:1000}
@@ -162,9 +163,30 @@ Pane {id:harness;width:1000;height:800;padding:0;palette.button:"#263440";palett
    home.serviceAlbums=[first,{kind:"album",id:"saved",uri:"spotify:album:saved",title:"Saved album"}];compare(home.savedAlbums.length,3);
    App.music.homeAlbums=[];home.serviceAlbums=[];
   }
+  function test_backup_only_in_main_menu(){
+   let account=findChild(globalHeader,"accountMenu");verify(account!==null);let sub=null;
+   for(let i=0;i<account.count;i++){let it=account.itemAt(i);if(it&&it.subMenu&&it.subMenu.objectName==="backupSubMenu")sub=it.subMenu}
+   verify(sub!==null,"Backup submenu in the main menu");let names=[];for(let i=0;i<sub.count;i++)names.push(sub.itemAt(i).text);
+   compare(names,["Fazer backup e sincronizar agora","Configurar backup no Google Drive…","Exportar backup para arquivo…","Restaurar backup de arquivo…"]);
+   account.popup(globalHeader,600,60);tryVerify(()=>account.opened,1000);sub.popup(globalHeader,600,200);tryVerify(()=>sub.opened,1000);sub.currentIndex=2;wait(120);
+   grabImage(harness.Window.window.contentItem).save("backup-main-menu.png");
+   let before=backupSpy.count;sub.itemAt(2).triggered();compare(backupSpy.count,before+1);compare(backupSpy.signalArguments[backupSpy.count-1][0],"export");
+   sub.close();account.close();verify(!personalPanel.opened,"backup must not open the Sua música panel")
+  }
+  function test_backup_actions_open_only_backup_windows(){
+   let drive=personal.driveSync;let syncs=drive.syncs;backupActions.run("sync");compare(drive.syncs,syncs+1);
+   let status=findChild(backupActions,"backupSyncStatus");tryVerify(()=>status.opened,1000);wait(80);grabImage(harness.Window.window.contentItem).save("backup-sync-status.png");status.close();
+   backupActions.run("restore");let confirm=findChild(backupActions,"backupRestoreConfirm");tryVerify(()=>confirm.opened,1000);confirm.close();
+   personal.backupBusy=true;personal.backupChanged();let progress=findChild(backupActions,"backupProgress");tryVerify(()=>progress.opened,1000);
+   personal.backupBusy=false;personal.backupChanged();tryVerify(()=>!progress.opened,1000);
+   backupActions.awaiting=true;personal.message("Backup completo salvo fora do aplicativo.");let result=findChild(backupActions,"backupResult");tryVerify(()=>result.opened,1000);
+   compare(findChild(backupActions,"backupResultText").text,"Backup completo salvo fora do aplicativo.");verify(!backupActions.awaiting);result.close();
+   personal.message("Outra mensagem do painel");wait(50);verify(!result.opened,"unrelated messages do not open the backup result");
+   verify(!personalPanel.opened,"backup windows open without the Sua música panel")
+  }
   function test_global_statistics_backup_and_all_time_period(){
-   let stats=findChild(globalHeader,"globalStatistics"),backup=findChild(globalHeader,"globalBackup");verify(stats!==null&&backup!==null);verify(stats.visible&&backup.visible);let before=statsSpy.count;mouseClick(stats);compare(statsSpy.count,before+1);before=backupSpy.count;mouseClick(backup);compare(backupSpy.count,before+1);
-   personalPanel.section=1;personalPanel.open();let period=findChild(personalPanel,"statisticsPeriod");compare(period.count,6);period.currentIndex=5;period.activated(5);compare(personal.requestedDays,0);personalPanel.showSong();verify(stats.visible&&backup.visible);let point=stats.mapToItem(globalHeader,0,0);verify(point.x>=0&&point.x+stats.width<=globalHeader.width);personalPanel.close();period.currentIndex=0;
+   let stats=findChild(globalHeader,"globalStatistics"),backup=findChild(globalHeader,"globalBackup");verify(stats!==null&&stats.visible);compare(backup,null,"no separate backup icon in the header");let before=statsSpy.count;mouseClick(stats);compare(statsSpy.count,before+1);
+   personalPanel.section=1;personalPanel.open();let period=findChild(personalPanel,"statisticsPeriod");compare(period.count,6);period.currentIndex=5;period.activated(5);compare(personal.requestedDays,0);personalPanel.showSong();verify(stats.visible);let point=stats.mapToItem(globalHeader,0,0);verify(point.x>=0&&point.x+stats.width<=globalHeader.width);personalPanel.close();period.currentIndex=0;
   }
   function test_song_pages_fill_viewport_and_snap(){
    personalPanel.showSong();let pages=findChild(personalPanel,"songPages");verify(pages!==null);compare(pages.count,3);pages.currentIndex=0;wait(300);
