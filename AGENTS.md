@@ -840,3 +840,9 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
 - Backup só no submenu Backup do menu principal (`BackupActions.qml`), sem abrir Sua música nem
   ícone separado. Menus Basic precisam de `palette.light`/`midlight` do tema.
 - Sem teste com dois monitores, DPI misto, Windows 11 Snap Layouts, aparelho físico ou contas reais.
+- Entrega 0.21.1 (04/12/2026): PR91 merge `8f1a469c30cc539d30af9f0a769da61435587894` (CI 4/4), código de
+  produto `15e21d1`, release v0.21.1 com Windows, ZIP, APKs (versionCode 61) e `SHA256SUMS.txt` (digests remotos
+  iguais). Portal PR112 merge `7f0e3fc`, Worker `3937fbb0-10f2-412e-8cf7-12b5e1ecb3d7` (npm run verify 67/67; API,
+  hashes, redirects e catálogo conferidos). Backup privado `1rRgmqB-dzp7FpS7f5HiS-aJv9bWwZFBo` (18 arquivos, partes de
+  7 MB, somente proprietário). Evidências: docs/release-0211-tests.json e docs/artifacts-0211.json. Commits
+  documentais posteriores não significam rebuild.
