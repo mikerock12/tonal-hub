@@ -691,3 +691,16 @@ com o nome após HTTP 400. Ver [correções](docs/DRIVE_BACKUP_PLAYLIST_DETAILS_
 
 Entrega 0.21.0: PR #89 (merge `fba2d8c`), release v0.21.0, portal PR #109 com a seção de privacidade do
 backup no Google Drive e backup privado no Drive. Registro em [docs/artifacts-0210.json](docs/artifacts-0210.json).
+
+## Janela no estilo do app e menu Backup — 0.21.1 (04/12/2026)
+
+A pedido do usuário, Windows e Android ficam na mesma versão 0.21.1 (versionCode 61). O Android não
+muda de comportamento. No Windows:
+- Tonalify, IndieTonal e Tonal Hub usam barra de título própria (`WindowTitleBar.qml`) sobre uma
+  janela sem moldura que mantém os estilos nativos (`src/WindowFrame.h`): Snap, bordas, sombra e
+  maximizar sem cobrir a barra de tarefas.
+- `WindowMemory.qml` reabre a janela como foi fechada.
+- O backup fica só no submenu **Backup** do menu principal (`BackupActions.qml`).
+- O realce dos menus volta a ser legível.
+
+Ver [docs/WINDOW_CHROME_BACKUP_MENU_0211.md](docs/WINDOW_CHROME_BACKUP_MENU_0211.md).
