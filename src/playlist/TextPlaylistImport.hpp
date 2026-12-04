@@ -104,7 +104,7 @@ private:
     void handleReply(int id,tonal::playlist::Request::Kind kind,const tonal::playlist::AlbumHit &owner,int status,const QJsonDocument &doc);
     void applyDecision(int row);int rowOf(int requestId) const;void markDuplicate(int row);
     void touch();void autosave();QJsonObject draftJson() const;bool restore(const QJsonObject &);bool writeAtomically(const QString &path,const QByteArray &);
-    void uploadBatch();void uploadCover();void verifyRemote(const QString &path,QVariantList accumulated={});
+    void uploadBatch();void uploadCover();void confirmVisibility(const QString &text,bool corrected=false);void verifyRemote(const QString &path,QVariantList accumulated={});
     void finish(const QString &);void patch(const QVariantMap &);
     QVariantList selectedTracks(bool deduplicate,QVariantList *audit=nullptr) const;
     MusicCompanion *m_music;Request m_request;QVariantList m_rows,m_upload,m_drafts,m_batches;QVariantMap m_pins;

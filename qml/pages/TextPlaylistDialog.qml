@@ -198,10 +198,14 @@ Dialog {
             Button {text:"Ouvir / abrir playlist local";enabled:!root.controller.busy;onClicked:{let id=root.controller.savedId;root.close();root.localPlaylistRequested(id)}}
             Label {text:root.controller.details.appendMode?"Adicionar à playlist Spotify existente":"Salvar também na conta Spotify?";font.pixelSize:21;font.bold:true;color:"white"}
             RowLayout {Layout.fillWidth:true
-                ComboBox {id:visibility;model:["Privada","Pública"];visible:!root.controller.details.appendMode;enabled:!root.controller.busy&&!root.controller.details.spotifyId}
+                ComboBox {id:visibility;objectName:"playlistProfileChoice";model:["Fora do meu perfil","No meu perfil"];visible:!root.controller.details.appendMode;enabled:!root.controller.busy&&!root.controller.details.spotifyId}
                 Button {objectName:"playlistSendSpotify";text:root.controller.details.appendMode?"Adicionar músicas à playlist":root.controller.details.spotifyId?"Concluir / conferir envio":"Salvar também no Spotify";enabled:!root.controller.busy;onClicked:root.controller.sync(visibility.currentIndex===1)}
                 BusyIndicator {running:root.controller.syncing;visible:running;implicitWidth:32;implicitHeight:32}
             }
+            Label {objectName:"playlistPrivacyNote";visible:!root.controller.details.appendMode;color:"#a8b0b7";Layout.fillWidth:true;wrapMode:Text.WordWrap
+                text:"Pela API, o Spotify só decide se a playlist aparece no seu perfil. Para que ninguém a abra pelo link, deixe-a privada no app do Spotify (menu ⋯ da playlist → Tornar privada)."}
+            Button {objectName:"playlistOpenSpotify";text:"Abrir no Spotify";visible:/^[A-Za-z0-9]{22}$/.test(root.controller.details.spotifyId||"");enabled:!root.controller.busy
+                onClicked:{const id=root.controller.details.spotifyId;if(!Qt.openUrlExternally("spotify:playlist:"+id))Qt.openUrlExternally("https://open.spotify.com/playlist/"+id)}}
             Button {text:"Autorizar permissões do Spotify…";visible:root.controller.status.indexOf("Autorize")>=0;enabled:!root.controller.busy;onClicked:root.authorizationRequested()}
             Button {text:"Já conferi a conta; permitir nova criação…";visible:!!root.controller.details.cloudUncertain&&!root.controller.details.spotifyId;enabled:!root.controller.busy;onClicked:uncertain.open()}
             Label {text:"O envio é uma cópia. Você continua com a playlist local se estiver sem rede ou se a API recusar uma operação.";color:"#a8b0b7";Layout.fillWidth:true;wrapMode:Text.WordWrap}

@@ -653,7 +653,31 @@ void TextPlaylistImport::uploadBatch(){
 }
 void TextPlaylistImport::uploadCover(){
     if(details()["appendMode"].toBool()){finish("Músicas adicionadas à playlist Spotify existente. A cópia local das adições continua salva.");return;}
-    if(m_cover.isEmpty()||details()["coverSynced"].toBool()){finish("Playlist salva no Tonalify e no Spotify.");return;}
+    if(m_cover.isEmpty()||details()["coverSynced"].toBool()){confirmVisibility("Playlist salva no Tonalify e no Spotify.");return;}
     const auto bytes=m_cover.section(',',1).toLatin1();
-    call("PUT","/playlists/"+m_cloudId+"/images",{},bytes,"image/jpeg",[this](int s,const QJsonDocument &doc){if(ok(s)){patch({{"coverSynced",true}});finish("Playlist e capa salvas no Tonalify e no Spotify.");}else finish("Músicas copiadas. Capa pendente: "+failure(s,doc)+(s==401||s==403?" Use Autorizar e Enviar novamente para concluir a capa.":""));});
+    call("PUT","/playlists/"+m_cloudId+"/images",{},bytes,"image/jpeg",[this](int s,const QJsonDocument &doc){if(ok(s)){patch({{"coverSynced",true}});confirmVisibility("Playlist e capa salvas no Tonalify e no Spotify.");}else confirmVisibility("Músicas copiadas. Capa pendente: "+failure(s,doc)+(s==401||s==403?" Use Autorizar e Enviar novamente para concluir a capa.":""));});
+}
+// "public" da Web API = aparece no perfil e na busca. O Spotify pode ignorar o valor enviado na criação, então
+// a playlist é relida e, se divergir, corrigida uma vez (PUT) e relida. Ser privada no app do Spotify (ninguém
+// abre pelo link) não existe na Web API: o texto final diz isso e o diálogo oferece abrir a playlist no app.
+void TextPlaylistImport::confirmVisibility(const QString &text,bool corrected){
+    const bool wanted=details()["spotifyPublic"].toBool();
+    if(!corrected){m_status="Conferindo no Spotify se a playlist ficou no seu perfil…";emit changed();}
+    call("GET","/playlists/"+m_cloudId,{{"fields","public"}},{},{},[this,text,wanted,corrected](int s,const QJsonDocument &doc){
+        const QJsonValue value=doc.object().value("public");
+        if(!ok(s)||!value.isBool()){finish(text+" Não foi possível conferir agora se ela ficou no seu perfil do Spotify.");return;}
+        const bool now=value.toBool();
+        if(now!=wanted&&!corrected){
+            call("PUT","/playlists/"+m_cloudId,{},json({{"public",wanted}}),"application/json",[this,text](int put,const QJsonDocument &reply){
+                if(!ok(put)){finish(text+" O Spotify não aplicou a escolha de perfil: "+failure(put,reply));return;}
+                confirmVisibility(text,true);
+            });
+            return;
+        }
+        patch({{"spotifyPublic",now}});
+        if(now==wanted&&!now)finish(text+" Ela ficou fora do seu perfil. A API do Spotify não torna playlists privadas: quem tiver o link ainda pode abri-la. Para ninguém mais ver, use Abrir no Spotify e escolha Tornar privada no menu ⋯ da playlist.");
+        else if(now==wanted)finish(text+" Ela aparece no seu perfil do Spotify.");
+        else finish(text+(now?" O Spotify manteve a playlist no seu perfil mesmo depois do pedido. Use Abrir no Spotify para ajustar."
+                              :" O Spotify deixou a playlist fora do seu perfil mesmo depois do pedido. Use Abrir no Spotify para ajustar."));
+    });
 }

@@ -456,19 +456,27 @@ ColumnLayout {
                 Label { anchors.centerIn: parent; text: "—"; color: editor.tone.textSecondary }
                 Image { anchors.fill: parent; source: track.cover; asynchronous: true; fillMode: Image.PreserveAspectCrop; sourceSize: Qt.size(76,76) }
             }
-            ColumnLayout {
+            // Os rótulos ficam num Item comum: o MouseArea com anchors dentro do ColumnLayout gerava o aviso
+            // "Detected anchors on an item that is managed by a layout".
+            Item {
                 objectName: "queueTrackLabels"
                 Layout.fillWidth: true
-                spacing: 2
-                Label {
-                    Layout.fillWidth: true
-                    text: (track.current ? qsTr("Agora · ") : "") + track.name
-                    color: track.current ? editor.tone.accentText : editor.tone.text
-                    font.bold: true
-                    elide: Text.ElideRight
-                    textFormat: Text.PlainText
+                implicitHeight: labelColumn.implicitHeight
+                ColumnLayout {
+                    id: labelColumn
+                    width: parent.width
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 2
+                    Label {
+                        Layout.fillWidth: true
+                        text: (track.current ? qsTr("Agora · ") : "") + track.name
+                        color: track.current ? editor.tone.accentText : editor.tone.text
+                        font.bold: true
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                    }
+                    Label { Layout.fillWidth: true; text: track.byline; color: editor.tone.textSecondary; elide: Text.ElideRight; textFormat: Text.PlainText }
                 }
-                Label { Layout.fillWidth: true; text: track.byline; color: editor.tone.textSecondary; elide: Text.ElideRight; textFormat: Text.PlainText }
                 MouseArea {
                     anchors.fill: parent
                     enabled: track.canPlay
