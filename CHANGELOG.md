@@ -7,6 +7,7 @@
 - **Ícone do Natal com gorro:** círculo vermelho com o gorro do Papai Noel, no lançador Android e na janela do Tonalify no Windows.
 - **Fila:** sai o aviso de layout do QueueEditor no Windows.
 - Windows e Android em 0.21.2 (versionCode 62). Detalhes: [docs/NATAL_ICON_PLAYLIST_PROFILE_0212.md](docs/NATAL_ICON_PLAYLIST_PROFILE_0212.md).
+- **Correção da 0.21.2 no Windows (mesma versão, instalador e portátil substituídos na release):** a barra de tarefas, o Menu Iniciar e a Área de Trabalho continuavam com a bolinha azul, porque os atalhos usam o ícone fixo do `.exe`. Agora o tema escolhido atualiza esses atalhos (Tonalify e Tonal Hub seguem o tema do Tonalify; IndieTonal segue o dele), e as janelas do Tonal Hub e do IndieTonal também mostram o ícone do tema. O Android não mudou.
 
 ## 0.21.1 — 04/12/2026 (Janela no estilo do app e menu Backup)
 

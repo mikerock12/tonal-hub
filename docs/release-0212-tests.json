@@ -7,7 +7,8 @@
     "textToTonalifyPublic": "Playlists criadas como Privada apareciam públicas no Spotify. O public da Web API só controla perfil e busca e pode ser ignorado na criação: o app relê, corrige uma vez com PUT só de public, relê e informa o valor confirmado. Tornar privada pelo link só existe no app do Spotify (botão Abrir no Spotify).",
     "natalRedGold": "Tema Natal passou de azul a vermelho do Papai Noel e dourado (tabela em docs/NATAL_ICON_PLAYLIST_PROFILE_0212.md).",
     "natalIconHat": "Ícone com gorro a partir da imagem fornecida pelo usuário (recortes remontados nas posições originais, furos do recorte preenchidos).",
-    "queueEditorWarning": "Aviso de anchors em layout do QueueEditor removido."
+    "queueEditorWarning": "Aviso de anchors em layout do QueueEditor removido.",
+    "windowsIcon": "No celular o ícone ficou correto, mas no Windows não: barra de tarefas e atalhos usavam o ícone fixo do .exe. Corrigido na mesma versão 0.21.2 (pedido do usuário), só binários Windows substituídos."
   },
   "windows": {
     "releaseCtestPassed": 21,
@@ -22,7 +23,16 @@
     },
     "themes": "THEMES_PASS 8 temas, 358 checagens (contraste AA da nova paleta, PNG quadrado, cinco densidades e ausência do vetor antigo)",
     "portable": "Tonal-Hub-0.21.2-local.zip: TonalHub, IndieTonal e Tonalify iniciaram (exit 0), 1.450 arquivos, CRC do ZIP e executáveis idênticos ao build",
-    "windowIconVisual": false
+    "windowIconVisual": true,
+    "iconFix": {
+      "ctest": "22/22 (209,70 s) após a correção",
+      "themes": "THEMES_PASS 8 temas, 358 checagens",
+      "portable": "Tonal-Hub-0.21.2-local.zip corrigido: TonalHub, IndieTonal e Tonalify iniciaram (exit 0), 1.450 arquivos, CRC e executáveis idênticos ao build",
+      "installedOverPrevious": "Instalador corrigido instalado por cima (/VERYSILENT) neste PC, exit 0, Tonalify.exe idêntico ao build",
+      "shortcuts": "Menu Iniciar (Tonal Hub, Tonalify), Área de Trabalho (Tonal Hub) e Tonalify fixado na barra apontam para %LOCALAPPDATA%/Tonal/theme-icons/natal-<hash>.ico; IndieTonal (tema Halloween, não aberto) intacto; testes não alteraram os atalhos",
+      "visual": "Captura da barra de tarefas com o círculo vermelho com gorro; WM_GETICON das janelas do Tonalify e do Tonal Hub com o ícone com gorro",
+      "notChecked": "Volta para outro tema na tela; IndieTonal com o tema Natal; Windows 11"
+    }
   },
   "android": {
     "apk": "Tonal-Android-0.21.2-local.apk e -arm64-v8a.apk, versionCode 62, mesmo certificado (SHA-256 464ae7cf…22c2), zipalign 16 KiB, verify_apk aprovado; drawable/ic_tonal_natal em PNG nas densidades mdpi a xxxhdpi",
@@ -34,9 +44,9 @@
   "portal": "npm test 68/68 com nota 0.21.2",
   "notTested": [
     "Escrita real de playlist no Spotify (Windows e Android)",
-    "Ícone da janela Windows com o tema Natal conferido visualmente (somente a presença do recurso no executável)",
     "Aparelho físico Android",
-    "Benchmark novo"
+    "Benchmark novo",
+    "Troca do tema de volta ao Tonal Azul conferida na tela (lógica revisada, sem captura)"
   ],
   "additionalPcToolsInstalled": []
 }

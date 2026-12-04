@@ -15,13 +15,13 @@
     },
     {
       "name": "Tonal-Hub-0.21.2-local.zip",
-      "sha256": "6bc29df3cd5fc5121933b7028fdc2b0375d6de972b17b5b7a2144f7f98a8c3b6",
-      "bytes": 125510969
+      "sha256": "ae2367738351bd0c9c48b9db66f4f55aa6b6467a4193d145a149ca4ec25974e5",
+      "bytes": 125777641
     },
     {
       "name": "Tonal-Hub-0.21.2.0-Windows-x64-Setup.exe",
-      "sha256": "6d92e84a66709c2aacd4a9bba821700e6041425e5b1cede8943f3463c7ccda7d",
-      "bytes": 93786702
+      "sha256": "0350c58ba0f4fbb1dec4f0452ce1e37b263b408820122b604d86c82462f5edca",
+      "bytes": 94052256
     }
   ],
   "remoteDigestsMatch": true,
@@ -45,5 +45,20 @@
     ]
   },
   "privateBackupFolder": "1gWi-sLeM72TWqfT3GX8TpohVSR7Qcyg_",
-  "privateBackup": "19 arquivos (APK arm64, bundle e ZIP de fontes em partes de 7 MB na subpasta parts, dados pessoais permitidos do PC, ZIP original dos recortes do ícone de Natal fornecido pelo usuário, documentação, evidências e manifesto); tamanhos conferidos, bundle verificado e clonado, varredura sem tokens/senhas, somente o proprietário tem acesso, hash remoto não fornecido pelo conector. A cópia de artifacts-0212.json no Drive foi gerada antes deste campo ser preenchido."
+  "privateBackup": "19 arquivos (APK arm64, bundle e ZIP de fontes em partes de 7 MB na subpasta parts, dados pessoais permitidos do PC, ZIP original dos recortes do ícone de Natal fornecido pelo usuário, documentação, evidências e manifesto); tamanhos conferidos, bundle verificado e clonado, varredura sem tokens/senhas, somente o proprietário tem acesso, hash remoto não fornecido pelo conector. A cópia de artifacts-0212.json no Drive foi gerada antes deste campo ser preenchido.",
+  "windowsIconCorrection": {
+    "note": "Binários Windows substituídos na mesma release v0.21.2 (pedido do usuário). APKs inalterados.",
+    "replacedAssets": {
+      "Tonal-Hub-0.21.2-local.zip": {
+        "name": "Tonal-Hub-0.21.2-local.zip",
+        "sha256": "6bc29df3cd5fc5121933b7028fdc2b0375d6de972b17b5b7a2144f7f98a8c3b6",
+        "bytes": 125510969
+      },
+      "Tonal-Hub-0.21.2.0-Windows-x64-Setup.exe": {
+        "name": "Tonal-Hub-0.21.2.0-Windows-x64-Setup.exe",
+        "sha256": "6d92e84a66709c2aacd4a9bba821700e6041425e5b1cede8943f3463c7ccda7d",
+        "bytes": 93786702
+      }
+    }
+  }
 }
