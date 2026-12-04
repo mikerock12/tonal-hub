@@ -59,6 +59,19 @@
         "sha256": "6d92e84a66709c2aacd4a9bba821700e6041425e5b1cede8943f3463c7ccda7d",
         "bytes": 93786702
       }
-    }
+    },
+    "pullRequest": 95,
+    "merge": "09919686f56cc004966a0bac42bd3dda24a78e9b",
+    "productCommit": "c41085b",
+    "ci": "3/3 (android-java, native-jam-transport, personal-library); android-components só roda com mudança no Android",
+    "releaseAssetsReplaced": "Setup e ZIP com --clobber; digests remotos iguais aos locais; SHA256SUMS.txt atualizado; nota da release com a seção Correção do Windows",
+    "portal": {
+      "pullRequest": 114,
+      "merge": "66140f3",
+      "workerVersion": "326cb658-7d3e-4350-aeb2-3fef000b0f71",
+      "checked": "npm run verify 68/68; /api/releases/tonal-windows com SHA-256 0350c58b… e nota da correção; /download/tonal-windows 302 para o Setup novo; catalog.json com a nota"
+    },
+    "privateBackupFolder": "1Qfb9tbsRSiDyBF_8VjwYzFTbfwcwT9J7",
+    "privateBackup": "Subpasta correcao-windows-icone na pasta 0.21.2: bundle incremental 445af43..0991968 verificado, documentação, evidências, nota e SHA256SUMS; tamanhos iguais aos locais, somente o proprietário tem acesso, hash remoto não fornecido pelo conector."
   }
 }
