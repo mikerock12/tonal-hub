@@ -4,6 +4,7 @@ on:
     paths:
       - 'android/app/src/**'
       - 'android/app/build.gradle'
+      - 'android/muse/**'
       - '.github/workflows/android-halloween-visual.yml'
       - '.github/scripts/**'
 permissions:
@@ -35,6 +36,16 @@ jobs:
           unzip -q Tonal-Android-0.15.4-local.apk 'lib/x86_64/*' -d /tmp/tonal-native
           mkdir -p android/app/src/main/jniLibs/x86_64
           cp /tmp/tonal-native/lib/x86_64/*.so android/app/src/main/jniLibs/x86_64/
+      # The Java of this commit calls JNI added after 0.15.4 (queue limit, queue
+      # search): build libtonal_muse from this commit instead of the old copy.
+      - name: Build libtonal_muse (x86_64) from this commit
+        run: |
+          yes | sdkmanager 'ndk;27.0.12077973' >/dev/null
+          ndk="$ANDROID_HOME/ndk/27.0.12077973"
+          cmake -S android/muse -B /tmp/muse -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=x86_64 -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_shared -DCMAKE_BUILD_TYPE=Release
+          cmake --build /tmp/muse --target tonal_muse --parallel 4
+          cp /tmp/muse/libtonal_muse.so android/app/src/main/jniLibs/x86_64/libtonal_muse.so
       - name: Build isolated benchmark fixture
         run: gradle -p android :app:assembleBenchmark --console=plain
       - name: Enable KVM
