@@ -79,7 +79,7 @@ Dialog {
                 const total = p.items && p.items.total !== undefined ? p.items.total : (p.tracks && p.tracks.total !== undefined ? p.tracks.total : -1)
                 add.push({ key: key, source: "spotify", id: p.id, name: p.name || "", description: (p.description || "").replace(/<[^>]*>/g, ""),
                            owner: p.owner ? (p.owner.display_name || p.owner.id || "") : "", uri: p.uri || "",
-                           visibility: p["public"] === true ? qsTr("Pública") : p["public"] === false ? qsTr("Privada") : "",
+                           visibility: p["public"] === true ? qsTr("No perfil do Spotify") : p["public"] === false ? qsTr("Fora do perfil do Spotify") : "",
                            detail: qsTr("Spotify") + (total >= 0 ? " · " + root.plural(total, qsTr("1 música"), qsTr("%1 músicas")) : "") + (p.owner ? " · " + qsTr("de %1").arg(p.owner.display_name || p.owner.id) : ""),
                            exportable: mine, reason: mine ? "" : qsTr("O Spotify só entrega as músicas de playlists suas ou colaborativas."),
                            checked: mine && root.preset.indexOf(key) >= 0 })

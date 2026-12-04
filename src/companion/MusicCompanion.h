@@ -41,6 +41,7 @@ class MusicCompanion : public QObject {
   Q_PROPERTY(int syncOffset READ syncOffset NOTIFY lyricsChanged)
   Q_PROPERTY(QVariantMap lyricStyle READ lyricStyle NOTIFY changed)
   Q_PROPERTY(QVariantMap lyricProviders READ lyricProviders NOTIFY changed)
+  Q_PROPERTY(QObject* driveSync READ driveSync CONSTANT)
 public:
   explicit MusicCompanion(QObject *parent=nullptr,const QString &root={});
   ~MusicCompanion() override;
@@ -141,6 +142,16 @@ public:
   Q_INVOKABLE bool exportBackup(const QUrl &);
   Q_INVOKABLE bool restoreFullBackup(const QUrl &);
   Q_INVOKABLE bool restoreBackup(const QUrl &);
+  // Backup no Google Drive (src/sync/DriveSync): definido pelo programa antes de carregar o QML.
+  QObject *driveSync() const{return m_driveSync;}
+  void setDriveSync(QObject *sync){m_driveSync=sync;}
+  bool playing() const{return m_playing;}
+  bool syncBusy() const{return m_syncing;}
+  // Backup v2 da biblioteca em memória, gravado na thread de disco. revision = versão dos dados exportados.
+  using SyncSnapshot=std::function<void(bool ok,const QByteArray &backup,quint64 revision,const QString &error)>;
+  bool syncSnapshot(SyncSnapshot done);
+  // Restaura o resultado da mescla; recusa se a biblioteca mudou desde syncSnapshot ou se está tocando.
+  bool syncRestore(const QByteArray &backup,quint64 revision,std::function<void(bool ok,const QString &error)> done);
   static QString key(const QVariantMap &);
   static QVariantMap safeTrack(const QVariantMap &);
   static QVariantList parseLyrics(const QString &);
@@ -159,6 +170,8 @@ signals:
   void queueRequested(const QVariantList &,int);
   void seekRequested(int);
   void spotifyFavoriteRequested(const QVariantMap &,bool);
+  // O usuário restaurou um arquivo: a sincronização esquece a base para não propagar ausências como exclusões.
+  void manualRestoreFinished();
 private:
   friend class CompanionTests;
   struct BackupOperation {
@@ -171,7 +184,7 @@ private:
   QString m_storageError;
   QVariantList m_homeAlbums;bool m_homeRunning=false,m_homeHistoryError=false;
   static QJsonObject validateBackup(const QJsonObject &,const QString &,QString &);
-  void applyRestored(const QJsonObject &);
+  void applyRestored(const QJsonObject &,const QString &message={});
   static QVariantMap statisticsFor(const QJsonObject &,int,const QString &);
   static QVariantMap insightsFor(const QJsonObject &,int);
   LocalStories *m_stories=nullptr;
@@ -221,5 +234,6 @@ private:
   QStringList m_metadataQueue;QSet<QString> m_metadataPending;bool m_metadataBusy=false;
   mutable quint64 m_revision=0,m_summaryRevision=~quint64(0);mutable QHash<QString,QVariantMap> m_summary;
   QObject *m_disk=nullptr;QThread m_diskThread;
+  QObject *m_driveSync=nullptr;bool m_syncing=false;
   std::shared_ptr<QJsonObject> m_written=std::make_shared<QJsonObject>();
 };

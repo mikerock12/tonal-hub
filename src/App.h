@@ -143,6 +143,9 @@ public:
     Q_INVOKABLE QVariantMap exportPlaylists(const QVariantList &playlists, const QUrl &folder, bool csv, bool semicolon) const;
     // Abre a pasta no Explorador (após exportar).
     Q_INVOKABLE void openFolder(const QUrl &folder) const;
+    // Nome e descrição de playlist limpos pelo núcleo compartilhado (src/playlist/PlaylistDetails):
+    // {name, description} para enviar ao Spotify e {display} para mostrar a descrição recebida.
+    Q_INVOKABLE QVariantMap cleanPlaylistDetails(const QString &name, const QString &description) const;
     // Cor predominante de uma capa (para o degradê do cabeçalho, igual ao app oficial).
     // callback(colorString)
     Q_INVOKABLE void dominantColor(const QString &imageUrl, const QJSValue &callback);

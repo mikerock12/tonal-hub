@@ -147,6 +147,8 @@ Dialog {
         if(autoTranslation&&!controller.busy&&controller.lines.length&&translatedTrack!==track){translatedTrack=track;controller.translate("auto")}
     }
     function showBackup(){backupMenu.open()}
+    function openDriveSync(){if(driveSyncLoader.item)driveSyncLoader.item.open();else driveSyncLoader.setSource("qrc:/companion/qml/companion/DriveSyncDialog.qml",{sync:panel.controller.driveSync})}
+    Loader {id:driveSyncLoader;onLoaded:item.open()}
     function showSong(){tabs.currentIndex=2;songPages.positionViewAtIndex(0,ListView.Beginning);open();ensureLyrics()}
     property bool followLyrics: true
     property int highlighted: -1
@@ -225,7 +227,7 @@ Dialog {
             ActionIcon {accentInk:panel.tone.accent;symbol:"share";description:"Compartilhar música";visible:panel.controller.current.provider==="Spotify";onClicked:shareSong.present(panel.controller.current)}
 
             ActionIcon {accentInk:panel.tone.accent;symbol:tabs.currentIndex===2?"home":"close";description:tabs.currentIndex===2?"Ir para o início":"Fechar";onClicked:{if(tabs.currentIndex===2)panel.homeRequested();panel.close()}}
-            Menu { id: backupMenu; MenuItem { text:"Exportar backup…"; onTriggered: backupSave.open() } MenuItem { text:"Restaurar backup…"; onTriggered: restoreConfirm.open() } }
+            Menu { id: backupMenu; MenuItem { text:"Backup no Google Drive…"; visible:!!panel.controller.driveSync; height:visible?implicitHeight:0; onTriggered: panel.openDriveSync() } MenuItem { text:"Exportar backup…"; onTriggered: backupSave.open() } MenuItem { text:"Restaurar backup…"; onTriggered: restoreConfirm.open() } }
             Menu { id: addMenu; Repeater { model: panel.controller.playlists; MenuItem { required property var modelData; text: modelData.name; onTriggered: panel.controller.addToPlaylist(modelData.id,panel.controller.current) } } MenuItem { text: "Criar playlist…"; onTriggered: createDialog.open() } MenuItem {text:"Criar com Text to Tonalify…";visible:panel.textPlaylistAvailable;onTriggered:panel.textPlaylistRequested()} }
         }
         Label { visible: panel.notice.length>0; text: panel.notice; textFormat: Text.PlainText; wrapMode: Text.WordWrap; color: "#ffcc8d"; Layout.fillWidth: true }

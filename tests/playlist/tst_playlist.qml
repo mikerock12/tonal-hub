@@ -190,7 +190,7 @@ Item {
             compare(exportApp.exported.length,2);compare(exportApp.exported[0].tracks.length,2)
             compare(exportApp.exported[0].source,"Biblioteca pessoal")
             compare(exportApp.exported[1].tracks[0].artists[0],"Nirvana");compare(exportApp.exported[1].tracks[0].addedAt,"2026-12-01T10:00:00Z")
-            compare(exportApp.exported[1].visibility,"Privada");verify(exportApp.csv);verify(exportApp.semicolon)
+            compare(exportApp.exported[1].visibility,"Fora do perfil do Spotify");verify(exportApp.csv);verify(exportApp.semicolon)
             const status=findChild(host,"exportStatus").text
             verify(status.includes("2 arquivos salvos"),status);verify(status.includes("3 músicas"),status)
             dialog.close();tryCompare(dialog,"opened",false);wizard.close()

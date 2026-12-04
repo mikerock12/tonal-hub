@@ -1,0 +1,6 @@
+#pragma once
+// Gerado pelo CMake a partir do JSON do cliente OAuth (fora do Git). Não editar.
+// O Google trata o segredo de um app instalado como não confidencial: ele acompanha o executável,
+// e a proteção vem do PKCE e do redirecionamento para 127.0.0.1. Mesmo assim não vai para o repositório.
+#define TONAL_GOOGLE_CLIENT_ID "@TONAL_GOOGLE_CLIENT_ID@"
+#define TONAL_GOOGLE_CLIENT_SECRET "@TONAL_GOOGLE_CLIENT_SECRET@"

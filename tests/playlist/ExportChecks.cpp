@@ -1,5 +1,6 @@
 // 0.20.0: exportação TXT/CSV de playlists e teto da fila, no núcleo compartilhado Windows/Android.
 #include "playback/QueueLimit.hpp"
+#include "playlist/PlaylistDetails.hpp"
 #include "playlist/PlaylistExport.hpp"
 #include "playlist/TextPlaylistCore.hpp"
 
@@ -161,6 +162,22 @@ void queueLimit() {
     same(pb::queueAddedMessage(1), "Música adicionada à fila.", "sucesso singular");
     same(pb::queueAddedMessage(12), "12 músicas adicionadas à fila.", "sucesso plural");
 }
+
+void playlistDetails() {
+    namespace dt = tonal::playlist::details;
+    same(dt::displayText("Rock &amp; Roll &#x2F; Punk &#39;77&#x27; &quot;cru&quot;"), "Rock & Roll / Punk '77' \"cru\"", "entidades do Spotify decodificadas");
+    same(dt::displayText("Veja <a href=\"spotify:user:x\">aqui</a> agora"), "Veja aqui agora", "tags removidas");
+    same(dt::displayText("linha 1\r\nlinha 2\n\n\tfim  "), "linha 1 linha 2 fim", "quebras e tabs viram um espaço");
+    same(dt::displayText("a\xC2\xA0" "b\xE2\x80\xA8" "c"), "a b c", "espaço rígido e separador de linha");
+    same(dt::displayText("rock <3 &unknown; & co"), "rock <3 &unknown; & co", "texto comum preservado");
+    same(dt::cleanLine("  Ohio \xE2\x80\x94 Rust Belt Riot  ", dt::kNameMax), "Ohio \xE2\x80\x94 Rust Belt Riot", "nome aparado com travessão UTF-8");
+    std::string longText(310, 'a');
+    expect(dt::cleanLine(longText, dt::kDescriptionMax).size() == 300, "descrição limitada a 300 caracteres");
+    std::string accents;
+    for (int i = 0; i < 150; ++i) accents += "\xC3\xA9";  // é
+    expect(dt::cleanLine(accents, 100) == accents.substr(0, 200), "limite conta caracteres, não bytes");
+    same(dt::cleanLine("&#0;&#xD800;ok", 20), "ok", "pontos de código inválidos descartados");
+}
 } // namespace
 
 int main() {
@@ -169,6 +186,7 @@ int main() {
         csvExport();
         cellsAndNames();
         queueLimit();
+        playlistDetails();
         std::cout << "PLAYLIST_EXPORT_QUEUE_PASS " << checks << " checagens (TXT reimportável, CSV RFC 4180, teto 500)\n";
         return 0;
     } catch (const std::exception &e) {

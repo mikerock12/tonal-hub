@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 03/12/2026, Windows 0.20.0 e Android 0.20.0, versionCode 59. Para Living Sound 3D, Repertório V2 e fontes alternativas de letras, consulte a seção ao final. As seções anteriores são históricas.
+Estado atual: 03/12/2026, Windows 0.21.0 e Android 0.21.0, versionCode 60. Para Living Sound 3D, Repertório V2 e fontes alternativas de letras, consulte a seção ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -803,3 +803,20 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
   redirects, catálogo e privado 401 conferidos). Backup privado `1559XXxm_JiI6R31G93au_AuBHtjHqtq0` (18 arquivos,
   partes de 7 MB, somente proprietário). Evidências: docs/release-0200-tests.json e docs/artifacts-0200.json.
   Commits documentais posteriores não significam rebuild.
+
+## Backup no Google Drive e playlists — 0.21.0 (03/12/2026)
+
+- Ler docs/GOOGLE_DRIVE_SYNC_DESIGN.md e docs/DRIVE_BACKUP_PLAYLIST_DETAILS_0210.md. Núcleo em
+  `src/sync` (SyncMerge/SyncCodec/SyncBackup), Windows `DriveSync` (Qt), Android `DriveSync.java` +
+  `SyncJni.cpp`. Um arquivo por aparelho `tonal-sync-v1-<modulo>-device-<origin>.z` em appDataFolder.
+- Nunca apagar por idade, nem transformar base vazia/restauração manual em lápides (`forgetBase`).
+  Restaurar só sem música tocando e com a revisão lida; antes, `antes-da-sincronizacao.tonal-backup`.
+  Rede/compressão/banco fora da UI e do callback PCM.
+- Segredo OAuth do cliente de computador só em `out/google-oauth/` (Git ignorado), via
+  `TONAL_GOOGLE_OAUTH_JSON`; sem ele o build mostra o backup como indisponível. Nunca no Git/CI público.
+- Android depende de `play-services-auth` 21.3.0 (`android.useAndroidX=true`). Conta digitada
+  ausente no aparelho → seletor de contas do Google. Sem novas permissões no manifesto.
+- Playlist: `public` da Web API = perfil/busca, não a privacidade do app Spotify (não exposta pela
+  API). Não voltar a rotular como "Tornar privada". Nome/descrição passam por
+  `tonal::playlist::details::cleanLine`; só campos alterados; HTTP 400 com descrição → reenviar só o nome.
+- Sem teste com conta Google real, Spotify real, dois aparelhos reais ou aparelho físico nesta entrega.
