@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 04/12/2026, Windows 0.21.1 e Android 0.21.1, versionCode 61. Para Living Sound 3D, Repertório V2 e fontes alternativas de letras, consulte a seção ao final. As seções anteriores são históricas.
+Estado atual: 04/12/2026, Windows 0.21.2 e Android 0.21.2, versionCode 62. Para Living Sound 3D, Repertório V2 e fontes alternativas de letras, consulte a seção ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -846,3 +846,14 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
   hashes, redirects e catálogo conferidos). Backup privado `1rRgmqB-dzp7FpS7f5HiS-aJv9bWwZFBo` (18 arquivos, partes de
   7 MB, somente proprietário). Evidências: docs/release-0211-tests.json e docs/artifacts-0211.json. Commits
   documentais posteriores não significam rebuild.
+
+## Natal vermelho, ícone com gorro e perfil das playlists — 0.21.2 (04/12/2026)
+
+- Ler docs/NATAL_ICON_PLAYLIST_PROFILE_0212.md. Windows e Android 0.21.2 / versionCode 62.
+- Text to Tonalify: `public` = perfil/busca. Depois do envio, reler `?fields=public`, no máximo
+  um `PUT` só com `public`, reler e guardar o valor confirmado. Não chamar isso de privada; Tornar
+  privada só existe no app do Spotify (botão Abrir no Spotify). Não alterar playlists antigas.
+- Tema Natal vermelho (#cf1c19) e dourado (#ffd47c). Tema com `iconImage` usa PNG fornecido
+  pelo usuário: `packaging/generate-theme-icons.py` gera as densidades Android e remove o vetor;
+  Windows lê o PNG dos recursos Qt em `App::themedIcon`. `check_themes.py` confere tudo.
+- Sem aparelho físico, Spotify ao vivo ou escrita real em playlist nesta entrega.

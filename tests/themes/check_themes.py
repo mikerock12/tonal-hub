@@ -75,6 +75,15 @@ def main():
     for name, text in icons.expected().items():
         drawable = ROOT / 'android/app/src/main/res/drawable' / name
         check(drawable.exists() and drawable.read_bytes().decode('utf-8').replace('\r\n', '\n') == text, f'{name} out of date: run packaging/generate-theme-icons.py')
+    # Picture icons (the Christmas icon with the Santa hat): square PNG source shared by the
+    # Windows window icon, one PNG per Android density and no leftover vector of the same name.
+    for theme in themes:
+        if theme.get('iconImage'):
+            source = ROOT / 'resources' / theme['iconImage']
+            size = icons.png_size(source) if source.exists() else None
+            check(size is not None and size[0] == size[1] >= 256, f"{theme['id']}: iconImage must be a square PNG of 256 px or more")
+    for stale in icons.stale_files():
+        check(False, f'{stale} out of date: run packaging/generate-theme-icons.py')
     for theme in themes:
         alias = 'HubIcon' + theme['id'][0].upper() + theme['id'][1:]
         check(f'android:name=".{alias}"' in manifest, f'{alias} launcher alias missing')

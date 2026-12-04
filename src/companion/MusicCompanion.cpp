@@ -437,7 +437,7 @@ void MusicCompanion::resetChristmasLyricPreset(){
   auto s=lyricStyle();
   s["lyricFont"]=QStringLiteral("Sans");s["translationFont"]=QStringLiteral("Sans");
   s["lyricColor"]=QStringLiteral("#FFF4E2");s["translationColor"]=QStringLiteral("#F2D69C");
-  s["lyricOutlineColor"]=QStringLiteral("#0B2038");s["translationOutlineColor"]=QStringLiteral("#0B2038");
+  s["lyricOutlineColor"]=QStringLiteral("#3A0B0F");s["translationOutlineColor"]=QStringLiteral("#3A0B0F");
   s["lyricEffect"]=QStringLiteral("Sombra");s["translationEffect"]=QStringLiteral("Normal");
   s["lyricBold"]=true;s["lyricItalic"]=false;s["translationBold"]=false;s["translationItalic"]=false;
   s["lyricSize"]=27;s["translationSize"]=19;

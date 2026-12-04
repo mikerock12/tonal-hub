@@ -276,6 +276,17 @@ void App::dominantColor(const QString &imageUrl, const QJSValue &callback)
 // O Tonal Azul mantém as barras brancas do ícone original.
 QIcon App::themedIcon(const QVariantMap &theme)
 {
+    // Tema com ícone em imagem (Natal: círculo vermelho com gorro), o mesmo PNG do Android.
+    const QString picture = theme.value(QStringLiteral("iconImage")).toString();
+    if (!picture.isEmpty()) {
+        const QImage source(QStringLiteral(":/themes/resources/") + picture);
+        if (!source.isNull()) {
+            QIcon icon;
+            for (int size : {16, 20, 24, 32, 40, 48, 64, 128, 256})
+                icon.addPixmap(QPixmap::fromImage(source.scaled(size, size, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+            return icon;
+        }
+    }
     const QColor accent(theme.value(QStringLiteral("accent"), QStringLiteral("#0d80bf")).toString());
     const bool original = theme.value(QStringLiteral("id")).toString() == QLatin1String("tonal");
     const QColor bars = original ? QColor(Qt::white) : QColor(theme.value(QStringLiteral("onAccent"), QStringLiteral("#000000")).toString());

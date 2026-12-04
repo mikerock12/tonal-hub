@@ -1,0 +1,42 @@
+{
+  "version": "0.21.2",
+  "androidVersionCode": 62,
+  "recordedAtUtc": "2026-12-04T18:00:00Z",
+  "sample": "Fixtures sintéticas, build Windows real e AVD Tonal_Local_20261015; sem Spotify ao vivo, sem escrita real em playlist e sem aparelho físico Android.",
+  "userReports": {
+    "textToTonalifyPublic": "Playlists criadas como Privada apareciam públicas no Spotify. O public da Web API só controla perfil e busca e pode ser ignorado na criação: o app relê, corrige uma vez com PUT só de public, relê e informa o valor confirmado. Tornar privada pelo link só existe no app do Spotify (botão Abrir no Spotify).",
+    "natalRedGold": "Tema Natal passou de azul a vermelho do Papai Noel e dourado (tabela em docs/NATAL_ICON_PLAYLIST_PROFILE_0212.md).",
+    "natalIconHat": "Ícone com gorro a partir da imagem fornecida pelo usuário (recortes remontados nas posições originais, furos do recorte preenchidos).",
+    "queueEditorWarning": "Aviso de anchors em layout do QueueEditor removido."
+  },
+  "windows": {
+    "releaseCtestPassed": 21,
+    "releaseCtestTotal": 21,
+    "releaseCtestSeconds": 317.93,
+    "afterResourceFix": "O primeiro build não incluía o PNG: Tonal e IndieTonal geravam o mesmo themes.qrc. O ícone foi para um recurso próprio (theme_icons) e o novo CTest theme_icon_resource confere o nome do recurso no Tonal.exe; theme_icon_resource, seasonal_resources e text_playlist_import aprovados após a correção (3/3).",
+    "qmlUi": {
+      "mix": "39/39",
+      "playlist": "7/7",
+      "lyrics": "9/9",
+      "christmas": "8/8 (CHRISTMAS_VISUAL_PASS)"
+    },
+    "themes": "THEMES_PASS 8 temas, 358 checagens (contraste AA da nova paleta, PNG quadrado, cinco densidades e ausência do vetor antigo)",
+    "portable": "Tonal-Hub-0.21.2-local.zip: TonalHub, IndieTonal e Tonalify iniciaram (exit 0), 1.450 arquivos, CRC do ZIP e executáveis idênticos ao build",
+    "windowIconVisual": false
+  },
+  "android": {
+    "apk": "Tonal-Android-0.21.2-local.apk e -arm64-v8a.apk, versionCode 62, mesmo certificado (SHA-256 464ae7cf…22c2), zipalign 16 KiB, verify_apk aprovado; drawable/ic_tonal_natal em PNG nas densidades mdpi a xxxhdpi",
+    "textToTonalifyAvd": "tests/playlist/android_ui.py com fixture que ignora public:false: visibility_puts 1, public false, mensagem com 'fora do seu perfil' e 'Tornar privada', nota e botão Abrir no Spotify",
+    "avd": "Tonal-Android-0.21.2-local.apk instalado por cima (adb install -r) sem desinstalar; tema Natal escolhido pela interface: telas vermelho e dourado, alias HubIconNatal ativo e ícone com gorro no lançador (capturas locais em out/android/natal-0212, fora do Git)",
+    "physicalDevice": false,
+    "spotifyAuthenticated": false
+  },
+  "portal": "npm test 68/68 com nota 0.21.2",
+  "notTested": [
+    "Escrita real de playlist no Spotify (Windows e Android)",
+    "Ícone da janela Windows com o tema Natal conferido visualmente (somente a presença do recurso no executável)",
+    "Aparelho físico Android",
+    "Benchmark novo"
+  ],
+  "additionalPcToolsInstalled": []
+}

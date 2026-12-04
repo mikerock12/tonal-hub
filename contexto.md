@@ -692,6 +692,19 @@ com o nome após HTTP 400. Ver [correções](docs/DRIVE_BACKUP_PLAYLIST_DETAILS_
 Entrega 0.21.0: PR #89 (merge `fba2d8c`), release v0.21.0, portal PR #109 com a seção de privacidade do
 backup no Google Drive e backup privado no Drive. Registro em [docs/artifacts-0210.json](docs/artifacts-0210.json).
 
+## Natal vermelho e dourado, ícone com gorro e perfil das playlists — 0.21.2 (04/12/2026)
+
+Windows e Android em 0.21.2 (versionCode 62).
+- O `public` da Web API só controla perfil e busca, e o Spotify pode ignorá-lo na criação. O
+  Text to Tonalify relê, corrige uma vez com `PUT` e informa o valor confirmado. A privacidade
+  pelo link (Tornar privada) só existe no app do Spotify; o app oferece **Abrir no Spotify**.
+- Tema Natal em vermelho do Papai Noel com dourado. O ícone usa uma imagem fornecida pelo usuário
+  (`resources/theme-icons/natal.png`, `iconImage` no catálogo): PNG por densidade no Android e
+  ícone da janela no Windows.
+- O QueueEditor deixa de gerar aviso de anchors em layout.
+
+Ver [docs/NATAL_ICON_PLAYLIST_PROFILE_0212.md](docs/NATAL_ICON_PLAYLIST_PROFILE_0212.md).
+
 ## Janela no estilo do app e menu Backup — 0.21.1 (04/12/2026)
 
 A pedido do usuário, Windows e Android ficam na mesma versão 0.21.1 (versionCode 61). O Android não
