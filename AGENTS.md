@@ -861,6 +861,10 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
   aponta os atalhos do usuário para `%LOCALAPPDATA%/Tonal/theme-icons/<tema>-<hash>.ico`, somente os
   que apontam para programas desta instalação; nunca em testes. Correção saiu como 0.21.2 (pedido
   do usuário: mesma numeração, binários Windows substituídos, nota de correção).
+- Correção Windows 0.21.2 (04/12/2026): PR95 merge `09919686f56cc004966a0bac42bd3dda24a78e9b` (CI 3/3), código de
+  produto `c41085b`; Setup e ZIP substituídos na release v0.21.2 (digests remotos iguais), APKs inalterados.
+  Portal PR114 merge `66140f3`, Worker `326cb658-7d3e-4350-aeb2-3fef000b0f71`. Backup privado na subpasta
+  `1Qfb9tbsRSiDyBF_8VjwYzFTbfwcwT9J7`. Quem já tinha a 0.21.2 precisa rodar o instalador de novo.
 - Entrega 0.21.2 (04/12/2026): PR93 merge `fc2c648c1e741b6448dcca57b068baba777af418` (CI 4/4), código de
   produto `53bb59e`, release v0.21.2 com Windows, ZIP, APKs (versionCode 62) e `SHA256SUMS.txt` (digests remotos
   iguais). Portal PR113 merge `c4cf41b`, Worker `37594626-0491-4098-a69f-95608eefbb59` (npm run verify 68/68; API,
