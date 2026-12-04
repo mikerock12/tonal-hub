@@ -8,7 +8,8 @@ Item {
     signal audioSettingsRequested()
     signal musicRequested()
     signal statisticsRequested()
-    signal backupRequested()
+    // Ações do submenu Backup: "sync", "configure", "export" ou "restore".
+    signal backupActionRequested(string action)
     signal aboutRequested()
 
     function focusSearch() {
@@ -222,7 +223,6 @@ Item {
 
         Personal.ActionIcon{anchors.verticalCenter:parent.verticalCenter;symbol:"heart";description:"Biblioteca pessoal, estatísticas e letras";onClicked:root.musicRequested()}
         Personal.ActionIcon{objectName:"globalStatistics";anchors.verticalCenter:parent.verticalCenter;symbol:"chart";description:"Estatísticas";onClicked:root.statisticsRequested()}
-        Personal.ActionIcon{objectName:"globalBackup";anchors.verticalCenter:parent.verticalCenter;symbol:"save";description:"Backup e restauração";onClicked:root.backupRequested()}
         Personal.ActionIcon{anchors.verticalCenter:parent.verticalCenter;symbol:"audio";description:"Áudio e efeitos";onClicked:root.audioSettingsRequested()}
 
         // Avatar + menu da conta
@@ -268,8 +268,11 @@ Item {
 
     Menu {
         id: accountMenu
+        objectName: "accountMenu"
         width: 280
         background: Rectangle { color: Theme.elevatedHover; radius: 4 }
+        // Também desenha a entrada do submenu Backup (com a seta), no mesmo estilo escuro.
+        delegate: AccountItem { }
 
         MenuLabel { text: Nav.me ? qsTr("Conectado como %1").arg(Nav.me.display_name || Nav.me.id) : "" }
         MenuLabel {
@@ -279,6 +282,17 @@ Item {
         MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: Theme.divider } }
         AccountItem { text: qsTr("Áudio e efeitos…"); onTriggered: root.audioSettingsRequested() }
         AccountItem { text: qsTr("Biblioteca pessoal, estatísticas e letras…"); onTriggered: root.musicRequested() }
+        Menu {
+            id: backupMenu
+            objectName: "backupSubMenu"
+            title: qsTr("Backup")
+            width: 320
+            background: Rectangle { color: Theme.elevatedHover; radius: 4 }
+            AccountItem { objectName: "backupSyncItem"; text: qsTr("Fazer backup e sincronizar agora"); onTriggered: root.backupActionRequested("sync") }
+            AccountItem { objectName: "backupConfigureItem"; text: qsTr("Configurar backup no Google Drive…"); onTriggered: root.backupActionRequested("configure") }
+            AccountItem { objectName: "backupExportItem"; text: qsTr("Exportar backup para arquivo…"); onTriggered: root.backupActionRequested("export") }
+            AccountItem { objectName: "backupRestoreItem"; text: qsTr("Restaurar backup de arquivo…"); onTriggered: root.backupActionRequested("restore") }
+        }
         AccountItem { text: qsTr("Temas: %1…").arg(Theme.palette.name); onTriggered: themeDialog.open() }
         AccountItem { objectName: "graphicsMenuItem"; text: qsTr("Configurações gráficas…"); onTriggered: graphicsDialog.open() }
         AccountItem { objectName: "lyricSourcesMenuItem"; text: qsTr("Escolher fontes das letras das músicas…"); onTriggered: lyricSourcesDialog.open() }
@@ -388,6 +402,14 @@ Item {
             }
         }
         indicator: null
+        arrow: Icon {
+            x: item.width - width - 12
+            y: (item.height - height) / 2
+            visible: !!item.subMenu
+            size: 14
+            strokePath: Icons.chevronRightS
+            color: Theme.textSecondary
+        }
         background: Rectangle {
             color: item.highlighted ? Qt.rgba(1, 1, 1, 0.1) : "transparent"
             radius: 2

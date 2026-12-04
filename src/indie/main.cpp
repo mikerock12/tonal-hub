@@ -25,6 +25,7 @@
 #include <QTimer>
 #include <QWindow>
 #include "../GraphicsSafety.h"
+#include "../WindowFrame.h"
 extern "C" {
 #include <libavutil/log.h>
 }
@@ -150,6 +151,7 @@ int main(int argc, char **argv) {
       [] { QCoreApplication::exit(2); }, Qt::QueuedConnection);
   engine.load(
       QUrl(hubMode ? "qrc:/indie/HubMain.qml" : "qrc:/indie/IndieMain.qml"));
+  tonal::WindowFrame::install(qobject_cast<QWindow *>(engine.rootObjects().value(0)));
   graphics.watch(engine);
   int localFileArg = args.indexOf("--local-file");
   if (audio && localFileArg >= 0)
@@ -190,8 +192,7 @@ int main(int argc, char **argv) {
           catalog.search(q);
         if (auto *window =
                 qobject_cast<QWindow *>(engine.rootObjects().value(0))) {
-          window->showNormal();
-          window->requestActivate();
+          tonal::WindowFrame::bringToFront(window);
         }
         socket->disconnectFromServer();
       };

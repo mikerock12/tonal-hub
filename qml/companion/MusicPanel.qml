@@ -146,9 +146,6 @@ Dialog {
         if(lyricTrack!==track){lyricTrack=track;translatedTrack="";if(!controller.lines.length&&!controller.busy)controller.fetchLyrics()}
         if(autoTranslation&&!controller.busy&&controller.lines.length&&translatedTrack!==track){translatedTrack=track;controller.translate("auto")}
     }
-    function showBackup(){backupMenu.open()}
-    function openDriveSync(){if(driveSyncLoader.item)driveSyncLoader.item.open();else driveSyncLoader.setSource("qrc:/companion/qml/companion/DriveSyncDialog.qml",{sync:panel.controller.driveSync})}
-    Loader {id:driveSyncLoader;onLoaded:item.open()}
     function showSong(){tabs.currentIndex=2;songPages.positionViewAtIndex(0,ListView.Beginning);open();ensureLyrics()}
     property bool followLyrics: true
     property int highlighted: -1
@@ -164,7 +161,7 @@ Dialog {
     y:72
     modal: false
     title: "Sua música"
-    palette.window:tone.panel;palette.windowText:tone.text;palette.text:tone.text;palette.base:tone.card;palette.button:tone.accentDeep;palette.buttonText:tone.text;palette.highlight:tone.accent
+    palette.window:tone.panel;palette.windowText:tone.text;palette.text:tone.text;palette.base:tone.card;palette.button:tone.accentDeep;palette.buttonText:tone.text;palette.highlight:tone.accent;palette.light:Qt.rgba(1,1,1,0.12);palette.midlight:Qt.rgba(1,1,1,0.2)
     standardButtons: Dialog.NoButton
     background: Rectangle { color: panel.tone.panel; radius: 18; border.color: panel.tone.divider }
     function playSelection(index){
@@ -227,7 +224,6 @@ Dialog {
             ActionIcon {accentInk:panel.tone.accent;symbol:"share";description:"Compartilhar música";visible:panel.controller.current.provider==="Spotify";onClicked:shareSong.present(panel.controller.current)}
 
             ActionIcon {accentInk:panel.tone.accent;symbol:tabs.currentIndex===2?"home":"close";description:tabs.currentIndex===2?"Ir para o início":"Fechar";onClicked:{if(tabs.currentIndex===2)panel.homeRequested();panel.close()}}
-            Menu { id: backupMenu; MenuItem { text:"Backup no Google Drive…"; visible:!!panel.controller.driveSync; height:visible?implicitHeight:0; onTriggered: panel.openDriveSync() } MenuItem { text:"Exportar backup…"; onTriggered: backupSave.open() } MenuItem { text:"Restaurar backup…"; onTriggered: restoreConfirm.open() } }
             Menu { id: addMenu; Repeater { model: panel.controller.playlists; MenuItem { required property var modelData; text: modelData.name; onTriggered: panel.controller.addToPlaylist(modelData.id,panel.controller.current) } } MenuItem { text: "Criar playlist…"; onTriggered: createDialog.open() } MenuItem {text:"Criar com Text to Tonalify…";visible:panel.textPlaylistAvailable;onTriggered:panel.textPlaylistRequested()} }
         }
         Label { visible: panel.notice.length>0; text: panel.notice; textFormat: Text.PlainText; wrapMode: Text.WordWrap; color: "#ffcc8d"; Layout.fillWidth: true }
@@ -649,23 +645,4 @@ Dialog {
         }
     }
     FileDialog { id:photoPicker; title:"Foto da banda"; nameFilters:["Imagens (*.jpg *.jpeg *.png *.webp)"]; onAccepted: panel.controller.photo=selectedFile.toString() }
-    Dialog {
-        id:backupProgress;anchors.centerIn:parent;modal:true;closePolicy:Popup.NoAutoClose
-        title:"Backup da biblioteca"
-        ColumnLayout {
-            Label {text:((panel.controller.backupBytes||0)/1048576).toFixed(1)+" MiB processados"}
-            ProgressBar {indeterminate:true;Layout.fillWidth:true}
-            Button {text:"Cancelar";onClicked:panel.controller.cancelBackup()}
-        }
-    }
-    Connections {
-        target:panel.controller;ignoreUnknownSignals:true
-        function onBackupChanged(){
-            if(panel.controller.backupBusy&&!backupProgress.opened)backupProgress.open()
-            else if(!panel.controller.backupBusy&&backupProgress.opened)backupProgress.close()
-        }
-    }
-    FileDialog { id:backupSave; title:"Salvar backup fora da pasta do aplicativo"; fileMode:FileDialog.SaveFile; defaultSuffix:"tonal-backup"; nameFilters:["Backup Tonal (*.tonal-backup)"]; onAccepted: (typeof panel.controller.exportFullBackup==="function"?panel.controller.exportFullBackup(selectedFile):panel.controller.exportBackup(selectedFile)) }
-    Dialog { id:restoreConfirm; title:"Restaurar substitui a biblioteca e o histórico deste player. Faça um backup antes."; width:Math.min(550,panel.width-40); anchors.centerIn:parent; standardButtons:Dialog.Ok|Dialog.Cancel; onAccepted:backupOpen.open() }
-    FileDialog { id:backupOpen; title:"Restaurar backup deste player"; nameFilters:["Backup Tonal (*.tonal-backup *.json)"]; onAccepted: (typeof panel.controller.restoreFullBackup==="function"?panel.controller.restoreFullBackup(selectedFile):panel.controller.restoreBackup(selectedFile)) }
 }

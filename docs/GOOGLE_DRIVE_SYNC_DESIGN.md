@@ -27,8 +27,11 @@ consentimento do Google na tela dele; os testes automáticos não usam a conta d
 | Restauração | só na instalação | ao conectar a conta (inclusive depois de reinstalar ou apagar os dados) **e** como mescla a cada sincronização |
 | Duas plataformas | não (iOS usa iCloud) | Windows e Android com a mesma conta Google ficam com os mesmos dados |
 
-Onde fica no app: menu principal → **Backup no Google Drive…** (Windows, Tonalify e IndieTonal)
-e menu de backup → **Google Drive** (Android).
+Onde fica no app: no Windows, só no menu principal, submenu **Backup** (Tonalify: menu da conta;
+IndieTonal: **Configurações ▾**), com Fazer backup e sincronizar agora, Configurar backup no Google
+Drive, Exportar backup para arquivo e Restaurar backup de arquivo. Essas ações abrem só as janelas
+de backup (`qml/companion/BackupActions.qml`), sem o painel Sua música; não há ícone de backup
+separado no cabeçalho. No Android: menu de backup → **Google Drive**.
 
 ## Formato
 
