@@ -820,3 +820,9 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
   API). Não voltar a rotular como "Tornar privada". Nome/descrição passam por
   `tonal::playlist::details::cleanLine`; só campos alterados; HTTP 400 com descrição → reenviar só o nome.
 - Sem teste com conta Google real, Spotify real, dois aparelhos reais ou aparelho físico nesta entrega.
+- Entrega 0.21.0 (03/12/2026): PR89 merge `fba2d8ccb87340e1e150b21ed869ae519835b9d9` (CI 4/4), código de produto
+  `0052896`, release v0.21.0 com Windows, ZIP, APKs (versionCode 60) e `SHA256SUMS.txt` (digests remotos iguais).
+  Portal PR109 merge `ff5069e`, Worker `b1634c31-44c5-4416-a87e-864d79f7652a` (npm test 67/67; API, hashes,
+  redirects, catálogo e seção /privacidade/#tonal-google-drive conferidos). Backup privado
+  `1IUtsnZ1wLtWQRBV68WUHdxOImioBNs-V` (19 arquivos, partes de 7 MB, somente proprietário). Evidências:
+  docs/release-0210-tests.json e docs/artifacts-0210.json. Commits documentais posteriores não significam rebuild.

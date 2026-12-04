@@ -688,3 +688,6 @@ Playlists: o campo `public` da Web API significa só "no perfil"; a privacidade 
 não é acessível pela API, então o menu passou a dizer "Ocultar/Mostrar no perfil" e ganhou
 "Privacidade no app do Spotify…". A edição limpa nome/descrição no núcleo C++ e tenta de novo só
 com o nome após HTTP 400. Ver [correções](docs/DRIVE_BACKUP_PLAYLIST_DETAILS_0210.md).
+
+Entrega 0.21.0: PR #89 (merge `fba2d8c`), release v0.21.0, portal PR #109 com a seção de privacidade do
+backup no Google Drive e backup privado no Drive. Registro em [docs/artifacts-0210.json](docs/artifacts-0210.json).
