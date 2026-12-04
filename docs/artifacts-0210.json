@@ -1,0 +1,51 @@
+{
+  "version": "0.21.0",
+  "androidVersionCode": 60,
+  "release": "https://github.com/mikerock12/tonal-hub/releases/tag/v0.21.0",
+  "assets": [
+    {
+      "name": "Tonal-Android-0.21.0-arm64-v8a.apk",
+      "sha256": "fd4cc08502f7899850819ecec9746068a0a333d5a206f367b45b88546d5ad4a3",
+      "bytes": 36368676
+    },
+    {
+      "name": "Tonal-Android-0.21.0-local.apk",
+      "sha256": "6bd8e9121422e4e802b8127bbc8031c2e2dc2b0c102907a8a73a6d72c95aef61",
+      "bytes": 59036019
+    },
+    {
+      "name": "Tonal-Hub-0.21.0-local.zip",
+      "sha256": "22b08c92648bc7fa4275c77687b171d00af556c3d00262f46ace32407b8fd7f0",
+      "bytes": 125237944
+    },
+    {
+      "name": "Tonal-Hub-0.21.0.0-Windows-x64-Setup.exe",
+      "sha256": "df9e3699e00f5ad2de569f0e27bcba2d0a10f6dd0d386d5348c964eef74e5427",
+      "bytes": 93521898
+    }
+  ],
+  "remoteDigestsMatch": true,
+  "androidCertificateSha256": "464ae7cf34f4f145541569db215f8fcdef5deda1be31921d8e366eed20aa22c2",
+  "alignment16KiB": true,
+  "portableCheck": "TonalHub, IndieTonal e Tonalify iniciaram (exit 0), 1.450 arquivos, CRC do ZIP e executáveis idênticos ao build",
+  "additionalPcToolsInstalled": [],
+  "gradleDependencyDownloaded": "com.google.android.gms:play-services-auth 21.3.0 e AndroidX transitivos (cache do Gradle; componente do app Android)",
+  "productCode": "0052896",
+  "productMerge": "fba2d8ccb87340e1e150b21ed869ae519835b9d9",
+  "pullRequest": 89,
+  "privateBackupFolder": "1IUtsnZ1wLtWQRBV68WUHdxOImioBNs-V",
+  "privateBackup": "19 arquivos (APK arm64, bundle e ZIP de fontes em partes de 7 MB, dados pessoais permitidos do PC, documentação, evidências e manifesto); tamanhos conferidos, bundle restaurado por clone, somente o proprietário tem acesso, hash remoto não fornecido pelo conector",
+  "ci": "4/4 (android-components, android-java, native-jam-transport, personal-library)",
+  "portal": {
+    "pullRequest": 109,
+    "merge": "ff5069e464406fd0032fbf16f9945345f387919a",
+    "workerVersion": "b1634c31-44c5-4416-a87e-864d79f7652a",
+    "verify": "npm test 67/67, build e wrangler deploy",
+    "productionChecked": [
+      "api versões e sha256 v0.21.0 (Windows e Android)",
+      "redirect dos downloads para v0.21.0",
+      "catálogo 0.21.0",
+      "seção /privacidade/#tonal-google-drive publicada"
+    ]
+  }
+}
