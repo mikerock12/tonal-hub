@@ -61,8 +61,22 @@ def screenshot(filename):
 
 
 def assert_order(nodes, *titles):
-    heights = [int(center(nodes, title)[1]) for title in titles]
-    assert heights == sorted(heights), (titles, heights)
+    """The rows must reach this top-to-bottom order; re-dump while a drag or edit settles."""
+    deadline = time.monotonic() + 8
+    while True:
+        try:
+            heights = [int(center(nodes, title)[1]) for title in titles]
+        except StopIteration:
+            heights = None
+        if heights is not None and heights == sorted(heights):
+            return
+        if time.monotonic() >= deadline:
+            raise AssertionError((titles, heights))
+        time.sleep(0.3)
+        try:
+            nodes = hierarchy()
+        except (ET.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            nodes = []
 
 
 assert adb("shell", "getprop", "ro.kernel.qemu").strip() == b"1"
@@ -125,8 +139,10 @@ nodes = wait_for("Mix Fixture 2", "Mix Fixture 3", "Mix Fixture 4")
 assert_order(nodes, "Mix Fixture 2", "Mix Fixture 3", "Mix Fixture 4")
 tap(nodes, "Ordenar as próximas músicas da fila")
 tap(wait_for("Ordenar a fila", "Título A–Z · tocar de novo inverte"), "Título A–Z · tocar de novo inverte")
-nodes = wait_for("Mix Fixture 2", "Mix Fixture 3", "Mix Fixture 4")
-assert_order(nodes, "Mix Fixture 4", "Mix Fixture 3", "Mix Fixture 2")
+# Z–A puts Fixture 2 last; on the small CI screen the search field (0.22.0) pushes it below
+# the fold, so check the first four upcoming rows instead.
+nodes = wait_for("Mix Fixture 6", "Mix Fixture 5", "Mix Fixture 4", "Mix Fixture 3")
+assert_order(nodes, "Mix Fixture 6", "Mix Fixture 5", "Mix Fixture 4", "Mix Fixture 3")
 assert any(node.get("text", "").startswith("Fila ordenada: Título Z–A") for node in nodes)
 screenshot("android-fila-ordenar-0181.png")
 tap(nodes, "Ordenar as próximas músicas da fila")
@@ -152,3 +168,50 @@ launch_long_queue("--ez", "queueContextUnknown", "true")
 nodes = wait_for("21 mús. · 0 álb. · 0 art. · 1h 0min", "Fila parcial do Spotify. A ordem atual foi preservada.")
 assert any(matches(node, "Editar") and node.get("enabled") == "false" for node in nodes)
 print("PASS an unverified 20-track window disables editing")
+
+# 0.22.0: instant queue search (shared C++ index via JNI). The fixture tracks have no artist id,
+# so no MusicBrainz request is made; matches come from title, artist and album.
+def search_field(nodes):
+    node = next(n for n in nodes if n.get("class") == "android.widget.EditText")
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+    return str((x1 + x2) // 2), str((y1 + y2) // 2)
+
+
+def type_search(nodes, text):
+    adb("shell", "input", "tap", *search_field(nodes))
+    adb("shell", "input", "text", text.replace(" ", "%s"))
+
+
+adb("shell", "am", "force-stop", PACKAGE)
+adb("shell", "am", "start", "-W", "-n", ACTIVITY, "--ez", "queueEditorFixture", "true")
+nodes = wait_for("Agora · Mix Fixture 1", "Mix Fixture 2", "Editar")
+type_search(nodes, "fixture 4")
+nodes = wait_for("Mix Fixture 4", "Tocar Mix Fixture 4", "Fila só com esta busca (1 música)")
+assert not any(matches(node, "Mix Fixture 3") for node in nodes), "search must hide other rows"
+assert any(node.get("text", "").startswith("1 de 5 músicas da fila") for node in nodes)
+assert any(node.get("text", "").startswith("Encontrada por música") for node in nodes)
+screenshot("android-fila-pesquisa-0220.png")
+tap(nodes, "Tocar Mix Fixture 4")
+# The current row stays above the results while searching. No KEYCODE_BACK here: when the
+# keyboard is already hidden (small CI screen) it would close the queue dialog instead.
+nodes = wait_for("Agora · Mix Fixture 4")
+print("PASS Android queue search finds one track and Tocar starts it")
+
+adb("shell", "am", "force-stop", PACKAGE)
+adb("shell", "am", "start", "-W", "-n", ACTIVITY, "--ez", "queueEditorFixture", "true")
+nodes = wait_for("Agora · Mix Fixture 1", "Mix Fixture 2", "Editar")
+type_search(nodes, "test album")
+nodes = wait_for("Fila só com esta busca (5 músicas)", "Tocar Mix Fixture 2")
+adb("shell", "input", "keyevent", "KEYCODE_DEL")
+adb("shell", "input", "keyevent", "KEYCODE_DEL")
+adb("shell", "input", "keyevent", "KEYCODE_DEL")
+adb("shell", "input", "keyevent", "KEYCODE_DEL")
+adb("shell", "input", "keyevent", "KEYCODE_DEL")
+adb("shell", "input", "text", "fixture%s5")
+nodes = wait_for("Fila só com esta busca (1 música)", "Tocar Mix Fixture 5")
+tap(nodes, "Fila só com esta busca (1 música)")
+nodes = wait_for("Agora · Mix Fixture 1", "Tocar Mix Fixture 5")
+assert any(node.get("text", "").startswith("2 mús.") for node in nodes), "queue must hold only the result"
+assert any(node.get("text", "").startswith("Fila com só os resultados") for node in nodes)
+screenshot("android-fila-so-busca-0220.png")
+print("PASS Android 'Fila só com esta busca' keeps the current track and only the results")

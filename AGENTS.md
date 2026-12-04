@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 04/12/2026, Windows 0.21.2 e Android 0.21.2, versionCode 62. Para Living Sound 3D, Repertório V2 e fontes alternativas de letras, consulte a seção ao final. As seções anteriores são históricas.
+Estado atual: 04/12/2026, Windows 0.22.0 e Android 0.22.0, versionCode 63. Para Living Sound 3D, Repertório V2 e fontes alternativas de letras, consulte a seção ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -871,3 +871,18 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
   hashes, redirects e catálogo conferidos). Backup privado `1gWi-sLeM72TWqfT3GX8TpohVSR7Qcyg_` (19 arquivos, partes de
   7 MB, somente proprietário, inclui o ZIP original dos recortes do ícone). Evidências: docs/release-0212-tests.json e
   docs/artifacts-0212.json. Commits documentais posteriores não significam rebuild.
+
+## Pesquisa na fila e ordenação da coleção inteira — 0.22.0 (04/12/2026)
+
+- Ler docs/QUEUE_SEARCH_FULL_SORT_0220.md. Ordenar coleção carrega todas as páginas antes
+  (`ensureAll` / `Pager.loadAll`, até 10.000, uma inserção por página). Não voltar a ordenar só as
+  páginas exibidas nem misturar esse teto com o da fila: tocar/enfileirar seguem `kQueueMaxEntries`
+  (janela de 500 a partir da escolhida, `ListeningMix` nas duas plataformas).
+- Pesquisa da fila no núcleo `src/queue/QueueSearch` (Windows direto, Android `QueueSearchJni.cpp`);
+  não duplicar dobra/países em QML/Java. Tocar = `playQueueEntry`; "Fila só com esta busca" =
+  `editQueue` com os resultados, nunca em fila parcial.
+- Origem/gênero: `ArtistOrigins` (C++ e Java), MusicBrainz pelo throttle comum, link Spotify antes
+  do nome, abstenção em homônimos; cache descartável fora do backup (5.000, 180/30 dias). Não
+  inventar origem.
+- Fixture da fila longa Android: a falha simulada do catálogo começa após a última página, não por
+  temporizador. Sem Spotify real, aparelho físico ou playlist real de 10.000 músicas.

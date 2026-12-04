@@ -1,0 +1,45 @@
+{
+  "version": "0.22.0",
+  "androidVersionCode": 63,
+  "recordedAtUtc": "2026-12-04T21:00:00Z",
+  "sample": "Fixtures sintéticas, build Windows real e AVD Tonal_Local_20261015 (x86_64); sem Spotify ao vivo, sem aparelho físico Android e sem playlist real de 10.000 músicas.",
+  "userReports": {
+    "sortOnlyLoadedPages": "A ordenação de playlists usava só as páginas já carregadas (Android 50 por página, parando em 500; Windows até 500). Agora carrega todas as páginas antes de ordenar, até 10.000 músicas, com progresso. Tocar e enfileirar seguem o teto da fila (500 a partir da escolhida).",
+    "queueSearch": "Pesquisa instantânea na fila por música, artista, álbum, gênero, cidade e país de origem; Tocar toca o resultado e mantém o resto da fila; Fila só com esta busca deixa nas próximas só os resultados.",
+    "longQueueFixture": "A verificação Android de 499 próximas após falha do catálogo falhava também com o código da 0.21.2: o fixture simulava a falha com um temporizador fixo de 3,5 s, que corria contra a leitura das 10 páginas na AVD. Agora a falha é armada 1,5 s após a entrega da última página; só o fixture de depuração mudou."
+  },
+  "windows": {
+    "releaseCtestPassed": 23,
+    "releaseCtestTotal": 23,
+    "releaseCtestSeconds": 222.61,
+    "queueSearchCtest": "queue_search: 31 verificações (exemplos do pedido, apelidos de país, acentos, AC/DC, várias palavras, limite); fila de 500: 1,44 ms para refazer o índice e 0,073 ms por tecla no PC de desenvolvimento",
+    "qmlUi": {
+      "mix": "41/41 (inclui test_queue_search_play_and_keep_only e test_collection_sort_loads_every_page com 606 faixas em 6 páginas)",
+      "playlist": "7/7",
+      "lyrics": "9/9",
+      "christmas": "8/8 (CHRISTMAS_VISUAL_PASS)"
+    },
+    "themes": "THEMES_PASS 8 temas, 358 checagens",
+    "portable": "Tonal-Hub-0.22.0-local.zip: TonalHub, IndieTonal e Tonalify iniciaram (exit 0), 1.450 arquivos, CRC do ZIP e executáveis idênticos ao build",
+    "physicalAudio": false
+  },
+  "android": {
+    "apk": "Tonal-Android-0.22.0-local.apk e -arm64-v8a.apk, versionCode 63, mesmo certificado (SHA-256 464ae7cf…22c2), zipalign 16 KiB, verify_apk aprovado",
+    "nativeQueueSearch": "tonal_queue_search_checks na AVD x86_64: 31 verificações aprovadas (reset 1,29 ms; 0,073 ms por tecla na AVD)",
+    "queueEditorSmoke": "tests/android/queue_editor_smoke.py 8/8 na AVD em 540×1200/210 e 8/8 em 320×640/160 (tela do CI): 499 próximas retidas após falha do catálogo, recuperação pelo estado do player, janela de 20 não verificada bloqueada, pesquisa + Tocar, Fila só com esta busca mantendo a atual e só os resultados",
+    "physicalDevice": false,
+    "spotifyAuthenticated": false
+  },
+  "ci": {
+    "firstAttempt": "PR97: android-java, native-jam-transport e personal-library aprovados; android-components falhou. O job usava as bibliotecas nativas x86_64 da 0.15.4 e o fixture caiu com UnsatisfiedLinkError em PlaylistNative.queueMax (JNI da 0.20.0), agora chamado por ListeningMix.prepare. O workflow passou a compilar libtonal_muse do próprio commit com o NDK 27.0.12077973.",
+    "secondAttempt": "Com libtonal_muse do commit, android-components passou dos passos nativos e falhou na ordenação Z–A: na tela 320×640 do emulador do CI o campo de pesquisa empurrava a Mix Fixture 2 para fora da área visível. Reproduzido na AVD local com wm size 320x640 / density 160, que também mostrou um problema real: com o teclado aberto, os controles de modo e letras ocupavam a altura toda e os resultados da pesquisa sumiam. Correção no app: modos e letras saem durante a pesquisa. Teste: Z–A confere as quatro primeiras próximas, sem KEYCODE_BACK após Tocar (fechava a janela quando o teclado já estava fechado) e a conferência de ordem repete o dump até o arraste assentar."
+  },
+  "notTested": [
+    "Spotify autenticado ao vivo (Windows e Android)",
+    "Aparelho físico Android",
+    "Playlist real de 10.000 músicas",
+    "Cobertura real do MusicBrainz para origem dos artistas de uma fila do usuário",
+    "Benchmark novo"
+  ],
+  "additionalPcToolsInstalled": []
+}

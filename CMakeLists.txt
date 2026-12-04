@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Tonal VERSION 0.21.2 LANGUAGES C CXX)
+project(Tonal VERSION 0.22.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -56,7 +56,7 @@ if(MSVC)
     target_compile_options(tonal_sync_core PRIVATE /utf-8 /W4)
     target_compile_options(tonal_drive_sync PRIVATE /utf-8 /W4)
 endif()
-add_library(tonal_playlist_core STATIC src/playlist/TextPlaylistCore.cpp src/playlist/PlaylistExport.cpp src/playlist/PlaylistDetails.cpp src/playback/ListeningMixCore.cpp)
+add_library(tonal_playlist_core STATIC src/playlist/TextPlaylistCore.cpp src/playlist/PlaylistExport.cpp src/playlist/PlaylistDetails.cpp src/playback/ListeningMixCore.cpp src/queue/QueueSearch.cpp)
 target_include_directories(tonal_playlist_core PUBLIC src)
 add_library(tonal_text_playlist STATIC src/playlist/TextPlaylistImport.hpp src/playlist/TextPlaylistImport.cpp src/playlist/PlaylistFiles.h src/playlist/PlaylistFiles.cpp)
 target_link_libraries(tonal_text_playlist PUBLIC tonal_playlist_core tonal_companion Qt6::Gui)
@@ -77,6 +77,7 @@ set(TONAL_SOURCES
     src/Player.h            src/Player.cpp
     src/jam/JamController.h src/jam/JamController.cpp
     src/jam/CatalogStats.h src/jam/CatalogStats.cpp
+    src/queue/ArtistOrigins.h src/queue/ArtistOrigins.cpp src/queue/QueueSearchModel.h src/queue/QueueSearchModel.cpp
     src/MediaControls.h     src/MediaControls.cpp
     src/Lyrics.h            src/Lyrics.cpp
     src/SetlistFm.h         src/SetlistFm.cpp
@@ -300,6 +301,13 @@ if(BUILD_TESTING)
         target_compile_options(TonalPlaylistExportChecks PRIVATE /utf-8 /W4)
     endif()
     add_test(NAME playlist_export_queue_limit COMMAND TonalPlaylistExportChecks)
+    # 0.22.0: pesquisa instantânea na fila (núcleo compartilhado com o Android).
+    add_executable(TonalQueueSearchChecks tests/queue/QueueSearchChecks.cpp)
+    target_link_libraries(TonalQueueSearchChecks PRIVATE tonal_playlist_core)
+    if(MSVC)
+        target_compile_options(TonalQueueSearchChecks PRIVATE /utf-8 /W4)
+    endif()
+    add_test(NAME queue_search COMMAND TonalQueueSearchChecks)
     foreach(sync_check SyncMergeChecks SyncCodecChecks SyncBackupChecks)
         add_executable(Tonal${sync_check} tests/sync/${sync_check}.cpp)
         target_link_libraries(Tonal${sync_check} PRIVATE tonal_sync_core)
