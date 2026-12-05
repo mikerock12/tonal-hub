@@ -44,13 +44,15 @@ ColumnLayout {
         for (let i = 0; i < entries.count; ++i) {
             const e = entries.get(i)
             out.push({title: e.queueName, artists: e.artist, album: e.album, artistId: e.artistId,
+                      artistIds: e.artistIds || "", artistNames: e.artistNames || "",
                       genre: (artistMeta[e.artistId] || {}).genre || ""})
         }
         return out
     }
-    // A fila inteira (até 500) vai ao índice; origem dos artistas é pedida em segundo plano.
+    // A fila inteira (até 500) vai ao índice; a origem dos artistas é pedida em segundo plano, em
+    // lotes, também com a fila fechada (0.22.1): cidade, país e gênero valem para a fila toda.
     function updateSearch() {
-        if (!search || !visible) return
+        if (!search) return
         search.setEntries(searchRows(), true)
         runSearch()
     }
@@ -86,7 +88,7 @@ ColumnLayout {
         function onChanged() { editor.runSearch() }
     }
     readonly property var sortModes: [
-        {id:"original",label:qsTr("Ordem anterior")},{id:"title",label:qsTr("Título A–Z")},
+        {id:"original",label:qsTr("Ordem anterior")},{id:"position",label:qsTr("Posição 1 → fim")},{id:"title",label:qsTr("Título A–Z")},
         {id:"duration",label:qsTr("Duração")},{id:"artist",label:qsTr("Artista A–Z")},
         {id:"album",label:qsTr("Álbum A–Z")},{id:"genre",label:qsTr("Gênero A–Z")},
         {id:"plays",label:qsTr("Mais tocadas (Spotify)")},{id:"followers",label:qsTr("Seguidores do artista")}
@@ -94,6 +96,7 @@ ColumnLayout {
     function sortLabel(mode, descending) {
         const m = sortModes.find(x => x.id === mode)
         if (!m || mode === "original") return qsTr("Ordenar")
+        if (mode === "position") return descending ? qsTr("Posição fim → 1") : qsTr("Posição 1 → fim")
         const text = ["title","artist","album","genre"].indexOf(mode) >= 0
         return m.label.replace(" A–Z", "") + (text ? (descending ? " Z–A" : " A–Z") : (descending ? " ↓" : " ↑"))
     }
@@ -142,7 +145,7 @@ ColumnLayout {
             return
         }
         if (sortMode === mode) sortDescending = !sortDescending
-        else { sortMode = mode; sortDescending = ["plays","followers"].indexOf(mode) >= 0 }
+        else { sortMode = mode; sortDescending = ["plays","followers"].indexOf(mode) >= 0 || (mode === "position" && !beforeSort) }
         pendingSort = {mode: sortMode, descending: sortDescending, token: loadedToken}
         sorting = true
         if (mode === "plays" && catalog) {
@@ -178,9 +181,15 @@ ColumnLayout {
     function finishSort() {
         const job = pendingSort; pendingSort = null; sorting = false
         if (!job || job.token !== loadedToken || !available) { sortStatus = qsTr("A fila mudou durante a ordenação."); return }
-        const list = rows()
+        let list = rows()
         if (!beforeSort) beforeSort = list.map(r => r.uri)
-        list.sort((a, b) => compareEntries(a, b, job.mode, job.descending))
+        if (job.mode === "position") {
+            // 1 → fim é a ordem anterior à primeira ordenação; fim → 1, o inverso dela.
+            const pool = list.slice(), base = []
+            for (const uri of beforeSort) { const k = pool.findIndex(r => r.uri === uri); if (k >= 0) base.push(pool.splice(k, 1)[0]) }
+            list = base.concat(pool)
+            if (job.descending) list.reverse()
+        } else list.sort((a, b) => compareEntries(a, b, job.mode, job.descending))
         replaceRows(list)
         sortStatus = qsTr("Fila ordenada: %1").arg(sortLabel(job.mode, job.descending)) + (job.mode === "plays" ? qsTr(" · sem dado público no fim") : "")
     }
@@ -199,7 +208,9 @@ ColumnLayout {
             const t = tracks[i]
             entries.append({ordinal:i, marked:false, queueName:t.name || "", artist:t.artists || "",
                             queueCover:t.coverUrl || "", external:!!t.mixExternal, uri:t.uri || "",
-                            album:t.album || "", albumId:t.albumId || "", artistId:t.artistId || "", durationMs:t.durationMs || 0})
+                            album:t.album || "", albumId:t.albumId || "", artistId:t.artistId || "", durationMs:t.durationMs || 0,
+                            artistIds:(t.artistCredits || []).map(a => a.id || "").join("\n"),
+                            artistNames:(t.artistCredits || []).map(a => a.name || "").join("\n")})
         }
         if (catalog && tracks.length) catalog.requestAlbums([...new Set(tracks.map(t => t.albumId).filter(id => id))])
         markedCount = 0
@@ -427,9 +438,15 @@ ColumnLayout {
         text: {
             const parts = []
             if (editor.searchStatus) parts.push(editor.searchStatus)
-            else if (editor.searching) parts.push(editor.results.length
-                ? qsTr("%1 de %2 músicas da fila. Use Tocar para ouvir uma delas; as demais continuam na fila.").arg(editor.results.length).arg(entries.count)
-                : qsTr("Nenhuma música da fila corresponde a \u201c%1\u201d.").arg(editor.query.trim()))
+            else if (editor.searching) {
+                // 0.22.1: enquanto a origem dos artistas chega, o resultado é parcial e o texto diz isso.
+                const loading = !!editor.search.originsBusy
+                parts.push(editor.results.length
+                    ? (loading ? qsTr("%1 de %2 músicas da fila até agora. Use Tocar para ouvir uma delas; as demais continuam na fila.")
+                               : qsTr("%1 de %2 músicas da fila. Use Tocar para ouvir uma delas; as demais continuam na fila.")).arg(editor.results.length).arg(entries.count)
+                    : loading ? qsTr("Nenhuma música da fila corresponde a \u201c%1\u201d até agora: cidade, país e gênero ainda estão chegando.").arg(editor.query.trim())
+                              : qsTr("Nenhuma música da fila corresponde a \u201c%1\u201d.").arg(editor.query.trim()))
+            }
             if (editor.search && editor.search.originStatus) parts.push(editor.search.originStatus)
             return parts.join("\n")
         }

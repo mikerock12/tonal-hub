@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 04/12/2026, Windows 0.22.0 e Android 0.22.0, versionCode 63. Para Living Sound 3D, Repertório V2 e fontes alternativas de letras, consulte a seção ao final. As seções anteriores são históricas.
+Estado atual: 04/12/2026, Windows 0.22.1 e Android 0.22.1, versionCode 64. Para Living Sound 3D, Repertório V2 e fontes alternativas de letras, consulte a seção ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -897,3 +897,19 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
   conferidos). Backup privado `1DsIZZ8yt3fxpEdL1DJptez0pER0nJJYP` (18 arquivos, partes de 7 MB,
   somente proprietário). Evidências: docs/release-0220-tests.json e docs/artifacts-0220.json.
   Commits documentais posteriores não significam rebuild.
+
+## Nome da faixa, origem em lote e modos inteiros — 0.22.1 (04/12/2026)
+
+- Ler docs/TITLE_ORIGINS_FULL_MODES_0221.md.
+- Faixa sem metadados:
+  - Nunca gravar título inventado. `MusicStore.unresolvedSpotify` marca `unresolved`, e um título provisório nunca substitui um real.
+  - A chave da biblioteca para faixas Spotify é `Spotify|||<uri>`.
+  - Resolver por `GET tracks/{id}` respeitando `isBlocked`. O reparo de registros antigos é limitado (20 por execução, 1,5 s entre pedidos).
+- Origem dos artistas:
+  - Em lotes de 25 (`/url` com vários resource, busca `arid`, nome só sem link), pelo throttle comum.
+  - Não voltar a um artista por vez nem só ao primeiro artista da faixa.
+  - Homônimos e links ambíguos continuam sem origem. 503/429 repetidos com espera; sem laço.
+- Shake/Aleatório/Descoberta da coleção esperam a seleção inteira.
+  - Aleatório com mais de 500 usa `tonal::mix::window` (escolhida + 499 sorteadas da coleção toda).
+  - `order` cobre até 10.000. A fila continua com teto de 500.
+- Sem Spotify real, aparelho físico ou playlist real de 10.000 músicas nesta entrega.

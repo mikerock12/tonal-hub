@@ -17,12 +17,15 @@ class QueueSearchModel : public QObject {
   Q_PROPERTY(int revision READ revision NOTIFY changed)
   Q_PROPERTY(QString originStatus READ originStatus NOTIFY changed)
   Q_PROPERTY(int size READ size NOTIFY changed)
+  Q_PROPERTY(bool originsBusy READ originsBusy NOTIFY changed)
 
 public:
   explicit QueueSearchModel(ArtistOrigins *origins, QObject *parent = nullptr);
 
-  // Linhas da fila na ordem exibida: [{title, artists, album, artistId, genre}]. `fetchOrigins`
-  // pede ao MusicBrainz a origem dos artistas ainda desconhecidos (um por vez, em segundo plano).
+  // Linhas da fila na ordem exibida: [{title, artists, album, artistId, artistIds, artistNames, genre}]
+  // (artistIds/artistNames separados por quebra de linha: todos os artistas creditados, 0.22.1).
+  // `fetchOrigins` pede ao MusicBrainz a origem dos artistas ainda desconhecidos (em lotes, em
+  // segundo plano).
   Q_INVOKABLE void setEntries(const QVariantList &rows, bool fetchOrigins);
   // [{index, fields, detail}] na ordem da fila. fields: 1 música, 2 artista, 4 álbum, 8 gênero,
   // 16 cidade, 32 país. detail: cidade · país · gênero conhecidos do artista.
@@ -31,6 +34,7 @@ public:
 
   int revision() const { return m_revision; }
   QString originStatus() const;
+  bool originsBusy() const;
   int size() const { return int(m_index.size()); }
 
 signals:
@@ -38,6 +42,7 @@ signals:
 
 private:
   void rebuild();
+  static QList<QPair<QString, QString>> artistCredits(const QVariantMap &row);
 
   ArtistOrigins *m_origins;
   QVariantList m_rows;

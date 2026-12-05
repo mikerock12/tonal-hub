@@ -25,7 +25,7 @@ Item {
     property string sortMode:"original"
     property bool sortDescending:false
     property var sortModes:[
-        {id:"original",label:qsTr("Ordem original")},{id:"title",label:qsTr("Título A–Z")},
+        {id:"original",label:qsTr("Ordem original")},{id:"position",label:qsTr("Posição 1 → fim")},{id:"title",label:qsTr("Título A–Z")},
         {id:"duration",label:qsTr("Duração")},{id:"artist",label:qsTr("Artista A–Z")},
         {id:"album",label:qsTr("Álbum A–Z")},{id:"genre",label:qsTr("Gênero A–Z")},
         {id:"plays",label:qsTr("Mais tocadas (Spotify)")},{id:"albumFavorites",label:qsTr("Favoritos do álbum")},
@@ -35,7 +35,7 @@ Item {
     property var waitingAlbums:[]
     property bool waitingPlays:false
     property string sortStatus:""
-    function sortLabel(mode,descending){const m=sortModes.find(x=>x.id===mode);if(!m||mode==="original")return qsTr("Ordem original");const text=["title","artist","album","genre"].indexOf(mode)>=0;return m.label.replace(" A–Z","")+(text?(descending?" Z–A":" A–Z"):(descending?" ↓":" ↑"))}
+    function sortLabel(mode,descending){const m=sortModes.find(x=>x.id===mode);if(!m||mode==="original")return qsTr("Ordem original");if(mode==="position")return descending?qsTr("Posição fim → 1"):qsTr("Posição 1 → fim");const text=["title","artist","album","genre"].indexOf(mode)>=0;return m.label.replace(" A–Z","")+(text?(descending?" Z–A":" A–Z"):(descending?" ↓":" ↑"))}
     function playsOf(row){return row.playCount>=0?row.playCount:(App.catalogStats?App.catalogStats.plays(row.uri):-1)}
     function albumIds(){if(root.kind==="album")return[routeId()];return[...new Set(sourceRows.map(r=>r.albumId).filter(id=>id))]}
     function routeId(){return route&&route.params?(route.params.id||""):""}
@@ -48,6 +48,7 @@ Item {
     function mixRows(){return rawRows().map(t=>({provider:"Spotify",id:t.uri,uri:t.uri,title:t.name,artist:t.artistsText,artistId:t.artistId,album:t.album,albumId:t.albumId,image:t.coverUrl,durationMs:t.durationMs,year:t.releaseYear||parseInt(root.year)||0}))}
     function personalRow(index){const t=trackModel.get(index);if(!t)return{};return{provider:"Spotify",id:t.uri,uri:t.uri,title:t.name,artist:t.artistsText,artistId:t.artistId,album:t.album,albumId:t.albumId,image:t.coverUrl,durationMs:t.durationMs,year:t.releaseYear||parseInt(root.year)||0}}
     function compareRows(a,b,mode) {
+        if (mode==="position") return root.sortDescending?b.originalIndex-a.originalIndex:a.originalIndex-b.originalIndex
         const textKeys={title:"name",artist:"artistsText",album:"album",genre:"genre"}
         if (textKeys[mode]) {
             const av=(a[textKeys[mode]]||"").trim(),bv=(b[textKeys[mode]]||"").trim()
@@ -100,16 +101,16 @@ Item {
     }
     function likedAt(index){const t=personalRow(index);return!!t.uri&&App.music.liked(t)}
     function favoriteAt(index){const t=personalRow(index);if(t.uri)App.music.favorite(t)}
-    function fullLoadText(){return qsTr("Carregando a seleção inteira para ordenar: %1 de %2 músicas…").arg(trackModel.count).arg(totalTracks>0?Math.min(totalTracks,fullLoadMax):"?")}
-    function ensureAll(action){if(loadError!==""){Nav.toast(loadError);return}if(loading||loadingMix||loadingAll){Nav.toast(qsTr("Aguarde o carregamento da seleção."));return}if(nextUrl!==""&&trackModel.count<fullLoadMax){pendingAll=action;loadingAll=true;sortStatus=fullLoadText();loadMore()}else action()}
+    function fullLoadText(){const whole=totalTracks>0?Math.min(totalTracks,fullLoadMax):0;return whole>0?qsTr("Carregando a seleção inteira: %1 de %2 músicas (%3%)…").arg(trackModel.count).arg(whole).arg(Math.min(100,Math.floor(trackModel.count*100/whole))):qsTr("Carregando a seleção inteira: %1 músicas…").arg(trackModel.count)}
+    function ensureAll(action){if(loadError!==""){Nav.toast(loadError);return}if(loadingAll){const before=pendingAll;pendingAll=function(){if(before)before();action()};return}if(loading||loadingMix){Nav.toast(qsTr("Aguarde o carregamento da seleção."));return}if(nextUrl!==""&&trackModel.count<fullLoadMax){pendingAll=action;loadingAll=true;sortStatus=fullLoadText();loadMore()}else action()}
     function finishLoadAll(){loadingAll=false;const action=pendingAll;pendingAll=null;sortStatus="";if(nextUrl!=="")Nav.toast(qsTr("Ordenação limitada às primeiras %1 músicas.").arg(fullLoadMax));if(action)action()}
     function ensureMix(action){if(loadError!==""){Nav.toast(loadError);return}if(loading||loadingMix||loadingAll){Nav.toast("Aguarde o carregamento da seleção.");return}if(nextUrl!==""&&trackModel.count<500){pendingMix=action;loadingMix=true;loadMore()}else action()}
     // Quando esta coleção é a que toca, os modos valem na hora para a fila
     // atual, a partir da música que toca; senão, valem no próximo Reproduzir.
     function playingHere(){const u=App.player.trackUri||"";if(!App.player.hasTrack||App.player.localPlayback||!u.startsWith("spotify:track:"))return false;for(let i=0;i<trackModel.count;i++)if(trackModel.get(i).uri===u)return true;return false}
-    function applyToPlaying(){if(!playingHere())return false;ensureMix(function(){const rows=root.mixRows();const i=rows.findIndex(r=>r.uri===App.player.trackUri);if(i<0)return;const rest=root.sortMode!=="original"&&!root.randomPlayback?rows.filter((r,k)=>k!==i):(root.randomPlayback||root.listShaken)?rows.slice(i+1).concat(rows.slice(0,i)):rows.slice(i+1);if(!rest.length){Nav.toast("Não há próximas músicas nesta seleção.");return}App.listeningMix.applyModes([rows[i]].concat(rest),false,root.randomPlayback,root.discoveryPlayback);root.mixTouched=false;Nav.toast(root.discoveryPlayback?"Preparando a Descoberta 2+1 na fila atual…":"Fila atual atualizada; a música continua.")});return true}
+    function applyToPlaying(){if(!playingHere())return false;ensureAll(function(){const rows=root.mixRows();const i=rows.findIndex(r=>r.uri===App.player.trackUri);if(i<0)return;const rest=root.sortMode!=="original"&&!root.randomPlayback?rows.filter((r,k)=>k!==i):(root.randomPlayback||root.listShaken)?rows.slice(i+1).concat(rows.slice(0,i)):rows.slice(i+1);if(!rest.length){Nav.toast("Não há próximas músicas nesta seleção.");return}App.listeningMix.applyModes([rows[i]].concat(rest),false,root.randomPlayback,root.discoveryPlayback);root.mixTouched=false;Nav.toast(root.discoveryPlayback?"Preparando a Descoberta 2+1 na fila atual…":"Fila atual atualizada; a música continua.")});return true}
     function restoreOrder(){if(!listShaken)return;App.listeningMix.cancel();trackModel.clear();for(let t of originalOrder)trackModel.append(t);listShaken=false;sortMode="original";sortDescending=false;mixTouched=true;applyToPlaying()}
-    function shakeList(){App.listeningMix.cancel();ensureMix(function(){sortMode="original";sortDescending=false;if(!root.listShaken)root.originalOrder=root.rawRows();let before=JSON.stringify(root.rawRows().map(t=>t.uri));let order=[];for(let attempt=0;attempt<5;attempt++){root.mixSeed=Math.floor(Math.random()*2147483647);order=App.listeningMix.order(root.originalOrder.length,root.mixSeed);if(JSON.stringify(order.map(i=>root.originalOrder[i].uri))!==before)break}trackModel.clear();for(let i of order)trackModel.append(root.originalOrder[i]);root.listShaken=true;root.mixTouched=true;root.applyToPlaying()})}
+    function shakeList(){App.listeningMix.cancel();ensureAll(function(){sortMode="original";sortDescending=false;if(!root.listShaken)root.originalOrder=root.rawRows();let before=JSON.stringify(root.rawRows().map(t=>t.uri));let order=[];for(let attempt=0;attempt<5;attempt++){root.mixSeed=Math.floor(Math.random()*2147483647);order=App.listeningMix.order(root.originalOrder.length,root.mixSeed);if(JSON.stringify(order.map(i=>root.originalOrder[i].uri))!==before)break}trackModel.clear();for(let i of order)trackModel.append(root.originalOrder[i]);root.listShaken=true;root.mixTouched=true;root.applyToPlaying()})}
     Connections{target:App.player;function onPlaybackRequested(){root.pendingMix=null;root.loadingMix=false}}
     property bool showListening:false
     property int journalRevision:0
@@ -485,7 +486,7 @@ Item {
     }
 
     function playFrom(index) {
-        if(mixTouched||listShaken||randomPlayback||discoveryPlayback){ensureMix(function(){App.listeningMix.play(root.mixRows(),index,root.randomPlayback,root.discoveryPlayback,root.kind==="album")});return}
+        if(mixTouched||listShaken||randomPlayback||discoveryPlayback){if(nextUrl!==""&&trackModel.count<fullLoadMax)Nav.toast(qsTr("Carregando a seleção inteira para aplicar os modos; a música começa em seguida."));const uri=trackModel.get(index)?trackModel.get(index).uri:"";ensureAll(function(){let at=index;for(let i=0;i<trackModel.count;i++)if(trackModel.get(i).uri===uri){at=i;break}App.listeningMix.play(root.mixRows(),at,root.randomPlayback,root.discoveryPlayback,root.kind==="album")});return}
 
         const row = trackModel.get(index)
         if (kind === "liked" && playUri === "") {

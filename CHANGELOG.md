@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.22.1 — 04/12/2026 (Nome da faixa, origem dos artistas em lote e modos sobre a seleção inteira)
+
+- **Nome estranho na música (Android):** com o app fechado ou em segundo plano, o serviço gravava "Faixa Spotify • <código>" como título de uma faixa ainda desconhecida, e o título ficava salvo.
+  - O serviço não grava mais esse título. A faixa entra como "Música do Spotify" até a tela buscar os dados reais.
+  - A tela busca a faixa na fila inteira e na biblioteca, que antes era consultada com a chave errada. Se não achar, pede `tracks/{id}` ao Spotify, também em segundo plano, respeitando os limites da API.
+  - Registros antigos com esse nome aparecem como "Música do Spotify" e são corrigidos aos poucos (até 20 por abertura).
+- **Pesquisa na fila completa:**
+  - A origem dos artistas (cidade, país e gênero, do MusicBrainz) agora é pedida em lotes de 25. Uma fila com 74 artistas novos usa uns 8 pedidos, em vez de cerca de 150.
+  - Todos os artistas de cada faixa entram na consulta, não só o primeiro.
+  - O cache é preenchido em segundo plano assim que a fila muda, também com a janela Fila fechada.
+  - O status mostra a porcentagem ("50% · 37 de 74 artistas"). Enquanto consulta, a pesquisa avisa que o resultado ainda é parcial.
+  - Serviço ocupado (503) é repetido; o que ficar sem resposta tenta de novo ao reabrir a fila.
+  - Homônimos continuam sem origem, como antes.
+- **Shake, Aleatório e Descoberta sobre a seleção inteira:**
+  - Na página de playlist, álbum ou curtidas, os modos carregam todas as páginas antes de valer (até 10.000 músicas), com progresso em porcentagem.
+  - Tocar uma música durante o carregamento espera o fim e toca a escolhida.
+  - Com Aleatório numa coleção maior que a fila, as 500 músicas da fila são a escolhida e 499 sorteadas da coleção inteira, não só das primeiras páginas. Núcleo C++ compartilhado, `tonal::mix::window`.
+- **Nova ordenação Posição 1 → fim / fim → 1:** na playlist, é a ordem dela ou o inverso; na fila, a ordem anterior à ordenação ou o inverso dela.
+- Windows e Android em 0.22.1 (versionCode 64). Detalhes e limites: [docs/TITLE_ORIGINS_FULL_MODES_0221.md](docs/TITLE_ORIGINS_FULL_MODES_0221.md).
+
 ## 0.22.0 — 04/12/2026 (Pesquisa na fila e ordenação da playlist inteira)
 
 - **Ordenar vê a playlist inteira:** antes, a ordenação usava só as páginas carregadas (no Android, páginas de 50 e parada em 500; no Windows, até 500). Agora a tela carrega todas as páginas antes de ordenar, com progresso, até 10.000 músicas. Gêneros, seguidores e plays também vêm para as últimas páginas. Tocar e enfileirar continuam no limite da fila (500, a partir da música escolhida). A playlist salva no Spotify não muda.
