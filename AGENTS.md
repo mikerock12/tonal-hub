@@ -931,3 +931,9 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
   duração dele. Nenhuma leitura da Web API é necessária para mostrar a faixa; `tracks/{id}` só completa álbum/data.
 - Sem Jam real entre duas contas, Spotify autenticado no Android ou aparelho físico: não declarar a transição
   com a música do convidado como testada ao vivo.
+- Entrega 0.22.2 (05/12/2026): PR101 merge `ceff4489c40958f616ac5ac706f0124b661e8731` (CI 4/4 na primeira rodada),
+  código de produto `de29454`, release v0.22.2 com Windows, ZIP, APKs (versionCode 65) e `SHA256SUMS.txt` (digests
+  remotos iguais). Portal PR117 merge `be1b2d2`, Worker `d65965e4-5498-4c43-9337-b12deb19047a` (npm run verify 68/68;
+  API, hashes, redirects, nota e catálogo conferidos). Backup privado `1pRjBMO5x7acVV3ImUmKR7nbfNMFhr_x8` (18 arquivos,
+  partes de 7 MB, somente proprietário). Evidências: docs/release-0222-tests.json e docs/artifacts-0222.json.
+  Commits documentais posteriores não significam rebuild.
