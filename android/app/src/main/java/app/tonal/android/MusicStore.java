@@ -41,9 +41,16 @@ final class MusicStore {
     static JSONArray array(JSONObject o,String k){JSONArray a=o.optJSONArray(k);return a==null?new JSONArray():a;}
     static JSONObject object(JSONObject o,String k){JSONObject v=o.optJSONObject(k);return v==null?new JSONObject():v;}
     static String key(JSONObject t){return t.optString("provider",t.optString("source"))+"|"+t.optString("server")+"|"+t.optString("account")+"|"+t.optString("id",t.optString("uri"));}
-    static JSONObject safe(JSONObject t){JSONObject r=new JSONObject();for(String k:new String[]{"provider","source","id","uri","title","artist","album","genre","image","albumId","artistId","genreSource","metadataSource","year","durationMs","playable","server","account","localFile"})if(t.has(k))put(r,k,t.opt(k));if(!r.has("provider"))put(r,"provider",t.optString("source"));
+    static JSONObject safe(JSONObject t){JSONObject r=new JSONObject();for(String k:new String[]{"provider","source","id","uri","title","artist","album","genre","image","albumId","artistId","genreSource","metadataSource","year","durationMs","playable","server","account","localFile","unresolved"})if(t.has(k))put(r,k,t.opt(k));if(!r.has("provider"))put(r,"provider",t.optString("source"));legacyTitle(r);
         if(r.has("genre")&&!r.optString("genre").isEmpty()){String norm=GenreFilter.normalize(r.optString("genre"));put(r,"genre",norm);put(r,"genreSchemaVersion",2);put(r,"genreStatus",norm.isEmpty()?"invalid":"valid");}
         try{java.net.URI u=new java.net.URI(t.optString("stream"));if("https".equals(u.getScheme())&&u.getHost()!=null&&u.getUserInfo()==null&&u.getQuery()==null)put(r,"stream",u.toString());}catch(Exception ignored){}return r;}
+    // The engine can report a track before its metadata is known (service alive, app closed or
+    // API on cooldown). Never persist a made-up title: keep a neutral one flagged for repair.
+    static final String UNRESOLVED_TITLE="Música do Spotify";
+    static boolean unresolved(JSONObject t){String title=t.optString("title");return t.optBoolean("unresolved")||title.isEmpty()||title.startsWith("Faixa Spotify • ");}
+    /** Older versions saved "Faixa Spotify • <id>" as the title: show the neutral title and flag it for repair. */
+    static JSONObject legacyTitle(JSONObject t){if(t!=null&&t.optString("title").startsWith("Faixa Spotify • ")){put(t,"title",UNRESOLVED_TITLE);put(t,"unresolved",true);}return t;}
+    static JSONObject unresolvedSpotify(String uri){JSONObject t=new JSONObject();put(t,"provider","Spotify");put(t,"id",uri);put(t,"uri",uri);put(t,"title",UNRESOLVED_TITLE);put(t,"playable",true);put(t,"unresolved",true);return t;}
     static JSONObject spotifyTrack(JSONObject item){JSONObject t=new JSONObject();String uri=item.optString("uri");put(t,"provider","Spotify");put(t,"id",uri);put(t,"uri",uri);put(t,"title",item.optString("name"));put(t,"artist",CatalogScreen.artists(item));put(t,"album",object(item,"album").optString("name"));put(t,"albumId",object(item,"album").optString("id"));try{put(t,"year",Integer.parseInt(object(item,"album").optString("release_date").substring(0,4)));}catch(Exception ignored){}JSONArray artists=array(item,"artists");if(artists.length()>0&&artists.optJSONObject(0)!=null)put(t,"artistId",artists.optJSONObject(0).optString("id"));put(t,"image",Artwork.large(item));put(t,"durationMs",item.optInt("duration_ms"));put(t,"playable",true);return t;}
     private final LinkedHashMap<String,JSONObject> trackCache=new LinkedHashMap<>(64,.75f,true){
         @Override protected boolean removeEldestEntry(Map.Entry<String,JSONObject> entry){return size()>512;}
@@ -66,13 +73,15 @@ final class MusicStore {
             JSONObject persisted=database.tracksById(missing);
             for(Iterator<String> it=persisted.keys();it.hasNext();){
                 String id=it.next();
-                JSONObject row=persisted.getJSONObject(id);
+                JSONObject row=legacyTitle(persisted.getJSONObject(id));
                 trackCache.put(id,row);
                 put(result,id,row);
             }
         }catch(Exception e){Diagnostics.write("Biblioteca pessoal: falha ao consultar faixas");}
         return result;
     }
+    /** Track keys saved with a placeholder title by older versions, or still unresolved. Worker thread. */
+    java.util.List<String> unresolvedKeys(int limit){try{return database.unresolvedSpotifyTracks(limit);}catch(Exception e){return new java.util.ArrayList<>();}}
     JSONObject storedTrack(String id){return object(storedTracks(Collections.singleton(id)),id);}
     JSONObject recentState(){
         JSONObject state=new JSONObject();
@@ -85,11 +94,14 @@ final class MusicStore {
     }
     private static JSONObject mergedTrack(JSONObject old,JSONObject patch)throws JSONException{
         JSONObject merged=new JSONObject(old.toString());
+        boolean keepTitle=unresolved(patch)&&old.length()>0&&!unresolved(old);
         for(Iterator<String> it=patch.keys();it.hasNext();){
             String k=it.next();
+            if(keepTitle&&(k.equals("title")||k.equals("unresolved")))continue;
             Object value=patch.get(k);
             if(!(value instanceof String)||!((String)value).isEmpty())merged.put(k,value);
         }
+        if(!patch.optString("title").isEmpty()&&!unresolved(patch))merged.remove("unresolved");
         return merged;
     }
     void remember(JSONObject track){
@@ -176,6 +188,7 @@ final class MusicStore {
     void flush(){if(!restoring)persist(ok->{if(!ok)Diagnostics.write("Biblioteca pessoal: "+lastStorageError);});}
     void select(JSONObject t){
         if(t.optString("title").isEmpty())return;String id=key(t);JSONObject old=storedTrack(id),next=safe(t);
+        if(unresolved(next)&&old.length()>0&&!unresolved(old))next=safe(old);else if(!unresolved(next))next.remove("unresolved");
         for(String k:new String[]{"album","image","albumId","artistId","genre","genreSource","metadataSource","tone","lyricsAnalyzed","topics","topicVersion"})if(old.has(k)&&(!next.has(k)||next.optString(k).isEmpty()))put(next,k,old.opt(k));
         if(!id.equals(key(current))){checkpoint();session=UUID.randomUUID().toString();pending=total=0;position=0;playing=false;at=SystemClock.elapsedRealtime();generation++;busy=false;lines=new JSONArray();lyricStatus="Busque a letra desta faixa • LRCLIB";}
         current=next;

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Tonal VERSION 0.22.0 LANGUAGES C CXX)
+project(Tonal VERSION 0.22.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -308,6 +308,15 @@ if(BUILD_TESTING)
         target_compile_options(TonalQueueSearchChecks PRIVATE /utf-8 /W4)
     endif()
     add_test(NAME queue_search COMMAND TonalQueueSearchChecks)
+    # 0.22.1: origem dos artistas em lote (respostas simuladas do MusicBrainz).
+    qt_add_executable(TonalArtistOriginsChecks tests/queue/ArtistOriginsChecks.cpp src/queue/ArtistOrigins.h src/queue/ArtistOrigins.cpp)
+    set_target_properties(TonalArtistOriginsChecks PROPERTIES WIN32_EXECUTABLE OFF)
+    target_include_directories(TonalArtistOriginsChecks PRIVATE src)
+    target_link_libraries(TonalArtistOriginsChecks PRIVATE Qt6::Core tonal_playlist_core tonal_companion)
+    if(MSVC)
+        target_compile_options(TonalArtistOriginsChecks PRIVATE /utf-8)
+    endif()
+    add_test(NAME artist_origins COMMAND TonalArtistOriginsChecks)
     foreach(sync_check SyncMergeChecks SyncCodecChecks SyncBackupChecks)
         add_executable(Tonal${sync_check} tests/sync/${sync_check}.cpp)
         target_link_libraries(Tonal${sync_check} PRIVATE tonal_sync_core)

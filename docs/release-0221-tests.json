@@ -1,0 +1,38 @@
+{
+  "version": "0.22.1",
+  "androidVersionCode": 64,
+  "recordedAtUtc": "2026-12-05T00:45:00Z",
+  "sample": "Fixtures sintéticas, build Windows real, AVD Tonal_Local_20261015 (x86_64) e leituras pontuais do MusicBrainz real; sem Spotify ao vivo, sem aparelho físico Android e sem playlist real de 10.000 músicas.",
+  "userReports": {
+    "placeholderTitle": "Página da música Android com 'Faixa Spotify • F0GsiRkE': o serviço gravava esse título provisório na biblioteca quando a faixa ainda era desconhecida, e a tela procurava a faixa com a chave errada. Agora a faixa entra como 'Música do Spotify' marcada unresolved, nunca substitui um título real e é resolvida por GET tracks/{id}; registros antigos são reparados aos poucos.",
+    "queueOriginsPartial": "'5 de 74 artistas da fila consultados…' e nenhum resultado para Japão: a origem era consultada um artista por vez, só o primeiro artista de cada faixa e só com a janela aberta. Agora lotes de 25 links + uma busca arid por lote, todos os artistas creditados, porcentagem no status, cache preenchido com a janela fechada e aviso de resultado parcial.",
+    "fullSelectionModes": "Shake, Aleatório e Descoberta da coleção esperam todas as páginas; Aleatório acima de 500 sorteia da coleção inteira (escolhida + 499); nova ordenação Posição 1 → fim / fim → 1 na coleção e na fila."
+  },
+  "windows": {
+    "releaseCtestPassed": 24,
+    "releaseCtestTotal": 24,
+    "releaseCtestSeconds": 330.09,
+    "artistOriginsCtest": "artist_origins (novo): 74 artistas → 3 pedidos de links (lotes de 25), 3 buscas arid, 2 buscas por nome, 1 consulta direta; link ambíguo e homônimos sem origem; 503 repetido; sem resposta fica para o próximo pedido sem laço; status com porcentagem",
+    "listeningMixCore": "listening_mix_core: Shake de 10.000 posições e janela do Aleatório sobre a coleção inteira",
+    "qmlUi": {
+      "mix": "43/43 (inclui test_collection_shake_and_position_use_every_page e test_queue_position_sort)",
+      "playlist": "7/7",
+      "lyrics": "9/9",
+      "christmas": "8/8 (CHRISTMAS_VISUAL_PASS)"
+    },
+    "themes": "THEMES_PASS 8 temas, 358 checagens",
+    "portable": "Tonal-Hub-0.22.1-local.zip: TonalHub, IndieTonal e Tonalify iniciaram (exit 0), 1.450 arquivos, CRC do ZIP e executáveis idênticos ao build",
+    "physicalAudio": false
+  },
+  "android": {
+    "apk": "Tonal-Android-0.22.1-local.apk e -arm64-v8a.apk, versionCode 64, mesmo certificado (SHA-256 464ae7cf…22c2), zipalign 16 KiB, verify_apk aprovado",
+    "queueEditorSmoke": "tests/android/queue_editor_smoke.py 10/10 na AVD em 540×1200/210 e 10/10 em 320×640/160 (tela do CI), incluindo ordenação Posição fim → 1 e de volta",
+    "trackPlaceholderChecks": "DebugTrackChecks (fixture depurável): 9 verificações (título provisório nunca gravado, título real preservado, registro antigo exibido como 'Música do Spotify' e reparado, janela do Aleatório e Shake de 10.000 pelo JNI) + consulta de reparo no banco (acha pendentes, ignora reparados); pass true nas duas resoluções",
+    "reruns": "Houve repetições: um aviso 'System UI isn't responding' da AVD (toque em Aguardar e nova rodada), o teclado do emulador digitou 'ffixture 4' (type_search passou a conferir e redigitar) e uma falha intermitente já conhecida em assert_order no arraste; as rodadas finais passaram 10/10.",
+    "physicalDevice": false,
+    "spotifyAuthenticated": false
+  },
+  "musicBrainzLive": "Leituras pontuais reais de /ws/2/artist com query arid:… OR arid:… (por exemplo Metallica: US/Los Angeles; Nirvana: US/Aberdeen, com tags e contagem). Não é a fila do usuário nem medição de tempo do lote completo.",
+  "portal": "npm test 68/68 com a nota e as versões 0.22.1",
+  "additionalPcToolsInstalled": []
+}
