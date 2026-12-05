@@ -39,8 +39,10 @@ void ListeningMix::prepare(const QVariantList &tracks, int selected, bool random
  m_autoApply=autoApply;
  m_preview=preview;m_previewQueue.clear();m_failure.clear();
  if(selected<0||selected>=tracks.size())return;
- const int start=selected>=500?selected:0;
- m_source=tracks.mid(start,500);selected-=start;
+ // Núcleo compartilhado: janela de 500 a partir da escolhida; com Aleatório numa coleção maior que a
+ // fila, a escolhida e 499 sorteadas da coleção inteira (0.22.1).
+ {const auto picked=tonal::mix::window(int(tracks.size()),selected,random,QRandomGenerator::global()->generate());
+  m_source.clear();int position=0;for(int i:picked){if(i==selected)position=int(m_source.size());m_source<<tracks[i];}selected=position;}
  QStringList originalIds;bool marked=false;
  for(const auto &v:m_source){auto row=v.toMap();if(row["mixExternal"].toBool())marked=true;else originalIds<<row["uri"].toString();}
  std::sort(originalIds.begin(),originalIds.end());

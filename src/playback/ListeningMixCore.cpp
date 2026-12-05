@@ -11,7 +11,16 @@ namespace {
 std::set<std::string> tags(std::string s){for(auto& c:s)if(c==';'||c=='|')c=',';std::set<std::string> out;std::istringstream in(s);while(std::getline(in,s,',')){s=playlist::normalize(s);if(!s.empty())out.insert(s);}return out;}
 double affinity(const Track&a,const Track&b){auto aa=tags(a.genres),bb=tags(b.genres);int common=0;for(const auto&t:aa)common+=bb.count(t)!=0;double score=common?3.+double(common)/std::max(aa.size(),bb.size()):0.;if(a.year&&b.year)score+=std::max(0.,1.-std::abs(a.year-b.year)/20.);if(a.themes&&b.themes){unsigned both=a.themes&b.themes;while(both){score+=.2;both&=both-1;}}return score;}
 }
-std::vector<int> order(int count,uint32_t seed){count=std::clamp(count,0,3000);std::vector<int> out(count);std::iota(out.begin(),out.end(),0);std::mt19937 rng(seed);for(int i=count-1;i>0;--i){const uint32_t bound=i+1,threshold=(UINT32_MAX-bound+1u)%bound;uint32_t draw;do{draw=rng();}while(draw<threshold);std::swap(out[i],out[draw%bound]);}if(count>1&&std::is_sorted(out.begin(),out.end()))std::rotate(out.begin(),out.begin()+1,out.end());return out;}
+std::vector<int> order(int count,uint32_t seed){count=std::clamp(count,0,10000);std::vector<int> out(count);std::iota(out.begin(),out.end(),0);std::mt19937 rng(seed);for(int i=count-1;i>0;--i){const uint32_t bound=i+1,threshold=(UINT32_MAX-bound+1u)%bound;uint32_t draw;do{draw=rng();}while(draw<threshold);std::swap(out[i],out[draw%bound]);}if(count>1&&std::is_sorted(out.begin(),out.end()))std::rotate(out.begin(),out.begin()+1,out.end());return out;}
+std::vector<int> window(int count,int selected,bool random,uint32_t seed,int max){
+ max=std::max(1,max);if(count<=0||selected<0||selected>=count)return {};
+ std::vector<int> out;
+ if(!random||count<=max){const int start=count<=max||selected<max?0:selected;for(int i=start;i<std::min(count,start+max);++i)out.push_back(i);return out;}
+ std::vector<int> others;others.reserve(size_t(count-1));for(int i=0;i<count;++i)if(i!=selected)others.push_back(i);
+ std::mt19937 rng(seed^0x5bd1e995u);
+ for(int i=0;i<max-1;++i){const uint32_t bound=uint32_t(others.size()-size_t(i)),threshold=(UINT32_MAX-bound+1u)%bound;uint32_t draw;do{draw=rng();}while(draw<threshold);std::swap(others[size_t(i)],others[size_t(i)+draw%bound]);}
+ others.resize(size_t(max-1));others.push_back(selected);std::sort(others.begin(),others.end());return others;
+}
 std::vector<int> plan(const std::vector<Track>& source,const std::vector<Track>& pool,int selected,bool random,bool discover,uint32_t seed,bool album){
  const int count=std::min(500,int(source.size()));if(count==0||selected<0||selected>=count)return {};
  // Playback draws independent random priorities, rather than reusing the visual

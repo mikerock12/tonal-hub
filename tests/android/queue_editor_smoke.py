@@ -1,4 +1,5 @@
 """Exercise the queue editor in the debuggable fixture on an emulator."""
+import json
 import os
 from pathlib import Path
 import re
@@ -151,6 +152,35 @@ nodes = wait_for("Mix Fixture 2", "Mix Fixture 3", "Mix Fixture 4")
 assert_order(nodes, "Mix Fixture 2", "Mix Fixture 3", "Mix Fixture 4")
 print("PASS Android queue sort menu: title A–Z, inverted Z–A and undo keep the current track")
 
+# 0.22.1: position sort. With the queue unsorted, the first choice goes from the end to 1;
+# choosing it again restores 1 → end.
+tap(nodes, "Ordenar as próximas músicas da fila")
+tap(wait_for("Ordenar a fila", "Posição 1 → fim"), "Posição 1 → fim")
+nodes = wait_for("Mix Fixture 6", "Mix Fixture 5", "Mix Fixture 4", "Mix Fixture 3")
+assert_order(nodes, "Mix Fixture 6", "Mix Fixture 5", "Mix Fixture 4", "Mix Fixture 3")
+assert any(node.get("text", "").startswith("Fila ordenada: Posição fim → 1") for node in nodes)
+tap(nodes, "Ordenar as próximas músicas da fila")
+tap(wait_for("Ordenar a fila", "Posição fim → 1 · tocar de novo inverte"), "Posição fim → 1 · tocar de novo inverte")
+nodes = wait_for("Mix Fixture 2", "Mix Fixture 3", "Mix Fixture 4")
+assert_order(nodes, "Mix Fixture 2", "Mix Fixture 3", "Mix Fixture 4")
+print("PASS Android queue position sort: end → 1 and back to 1 → end")
+
+# 0.22.1: an engine track without metadata is never saved as "Faixa Spotify • <id>"; the
+# fixture also checks the shared C++ queue window for Random over the whole collection.
+report = None
+for _ in range(40):
+    try:
+        raw = adb("exec-out", "cat", f"/sdcard/Android/data/{PACKAGE}/files/track-placeholder-checks.json")
+        report = json.loads(raw.decode("utf-8")) if raw.strip().startswith(b"{") else None
+    except subprocess.CalledProcessError:
+        report = None
+    if report and "pass" in report:
+        break
+    time.sleep(0.5)
+(OUTPUT / "track-placeholder-checks.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+assert report and report.get("pass") is True, report
+print(f"PASS Android unresolved track title, repair query and full-collection Random window ({report['checks']} checks)")
+
 def launch_long_queue(*extras):
     adb("shell", "am", "force-stop", PACKAGE)
     adb("shell", "am", "start", "-W", "-n", ACTIVITY, "--ez", "queueEditorFixture", "true",
@@ -179,7 +209,16 @@ def search_field(nodes):
 
 def type_search(nodes, text):
     adb("shell", "input", "tap", *search_field(nodes))
-    adb("shell", "input", "text", text.replace(" ", "%s"))
+    # The emulator keyboard sometimes repeats a key ("ffixture"): check the field and retype.
+    for _ in range(3):
+        adb("shell", "input", "text", text.replace(" ", "%s"))
+        time.sleep(0.6)
+        field = next((n for n in hierarchy() if n.get("class") == "android.widget.EditText"), None)
+        if field is None or field.get("text", "") == text:
+            return
+        adb("shell", "input", "keyevent", "KEYCODE_MOVE_END")
+        for _ in range(len(field.get("text", "")) + 2):
+            adb("shell", "input", "keyevent", "KEYCODE_DEL")
 
 
 adb("shell", "am", "force-stop", PACKAGE)

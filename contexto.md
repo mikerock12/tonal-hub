@@ -1,6 +1,12 @@
 # Contexto do Tonal Hub
 
-Atualizado em **04/12/2026**. Versão de trabalho **Windows 0.22.0 e Android 0.22.0**, versionCode 63.
+Atualizado em **04/12/2026**. Versão de trabalho **Windows 0.22.1 e Android 0.22.1**, versionCode 64.
+
+0.22.1:
+- O `PlaybackService` Android não grava mais "Faixa Spotify • <id>". Faixa desconhecida = "Música do Spotify" com `unresolved` (`MusicStore.unresolvedSpotify`), e nunca sobrescreve título real. A tela resolve pela fila, pela biblioteca (chave `Spotify|||uri`) ou por `GET tracks/{id}` (`MainActivity.resolveTrack`). Registros antigos são reparados em lotes aleatórios de 20 por execução.
+- `ArtistOrigins` (Windows/Android, mesmas regras) consulta em lotes de 25: um `/url` com vários resource, uma busca `arid`, nome só sem link (homônimos abstêm). Repete 503/429, cobre todos os artistas creditados, preenche o cache com a fila fechada e mostra a porcentagem.
+- Shake/Aleatório/Descoberta da coleção carregam tudo antes (`Pager.applyModes`/`playWhenComplete`, `CollectionPage.ensureAll`). `tonal::mix::window` sorteia as 500 da fila na coleção inteira com Aleatório. `order` vai até 10.000. Nova ordenação "position".
+- Ver docs/TITLE_ORIGINS_FULL_MODES_0221.md.
 
 0.22.0: ordenar playlist/álbum/curtidas carrega a coleção inteira antes (Windows `CollectionPage.ensureAll`, Android `Pager.loadAll`, até 10.000; tocar/enfileirar seguem o teto de 500 a partir da escolhida). Pesquisa instantânea na fila por música, artista, álbum, gênero, cidade e país (`src/queue/QueueSearch`, C++ compartilhado; JNI `QueueSearchJni.cpp`), com Tocar (mesma operação do duplo clique) e Fila só com esta busca (edição transacional). Origem/gênero dos artistas pelo MusicBrainz (link Spotify ou nome único), cache descartável de 5.000 artistas fora do backup (`ArtistOrigins`). O fixture da fila longa Android simulava a falha do catálogo com temporizador fixo e corria contra a leitura; agora a falha começa após a última página. Ver docs/QUEUE_SEARCH_FULL_SORT_0220.md. Entrega: PR97 merge bf4beeb, release v0.22.0, portal PR115 merge 1e45b1c (Worker f1657d3d), backup privado 1DsIZZ8yt3fxpEdL1DJptez0pER0nJJYP.
 

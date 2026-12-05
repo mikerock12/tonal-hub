@@ -238,7 +238,7 @@ final class CatalogScreen {
         if(track.optString("uri").isEmpty())return;
         String art=Artwork.url(track);if(art.isEmpty())art=fallbackImage;
         boolean available=!track.optBoolean("is_local")&&(!track.has("is_playable")||track.optBoolean("is_playable"));
-        LinearLayout row=item(track.optString("name"),artists(track)+"  •  "+(available?duration(track.optInt("duration_ms")):"Indisponível"),art,"track",()->{if(!queue.isEmpty()&&(route.shaken||route.random||route.discovery||route.touched))host.playMix(queue,index,route.random,route.discovery,route.page.equals("album"));else host.playTracks(queue,index,context,track,completeCatalog);});
+        LinearLayout row=item(track.optString("name"),artists(track)+"  •  "+(available?duration(track.optInt("duration_ms")):"Indisponível"),art,"track",()->{if(collectionPager!=null&&collectionPager.items==queue&&collectionPager.incomplete()){collectionPager.playWhenComplete(track);return;}if(!queue.isEmpty()&&(route.shaken||route.random||route.discovery||route.touched))host.playMix(queue,index,route.random,route.discovery,route.page.equals("album"));else host.playTracks(queue,index,context,track,completeCatalog);});
         if(!available)row.setAlpha(.45f);
         JSONObject stat=MusicStore.get(host).summary("track",MusicStore.key(MusicStore.spotifyTrack(track)));LinearLayout labels=(LinearLayout)row.getChildAt(1);TextView badge=ui.text(catalogStats(track,stat),12,Ui.ACCENT_SOFT);badge.setPadding(0,ui.dp(6),0,0);badge.setVisibility(badge.getText().length()>0?View.VISIBLE:View.GONE);statViews.add(badge);badges.put(badge,new JSONObject[]{track,stat});labels.addView(badge);ui.clickable(badge,()->MusicPanel.showStatistics(host,api,"track",MusicStore.key(MusicStore.spotifyTrack(track))));
         JSONObject saved=MusicStore.spotifyTrack(track);boolean liked=MusicStore.get(host).liked(saved);ImageButton heart=ui.favorite(liked,()->{});heart.setContentDescription((liked?"Remover das favoritas: ":"Favoritar: ")+track.optString("name"));heart.setOnClickListener(v->toggleFavorite(saved,heart));row.addView(heart,new LinearLayout.LayoutParams(ui.dp(44),ui.dp(48)));
@@ -417,9 +417,9 @@ final class CatalogScreen {
         LinearLayout list=ui.column();
         boolean albumRoute=route.page.equals("album");
         String endpoint=route.page.equals("liked")?"me/tracks?limit=50":albumRoute?"":"playlists/"+route.id+"/items?limit=50";
-        Pager pager=new Pager(list,endpoint,"track",route.page.equals("liked")?"track":route.page.equals("playlist")?"item":"",false,context);pager.fallbackImage=route.image;enqueue.setOnClickListener(v->pager.enqueueAll());if(albumRoute){pager.albumContext=new JSONObject();MusicStore.put(pager.albumContext,"id",route.id);MusicStore.put(pager.albumContext,"name",route.name);MusicStore.put(pager.albumContext,"images",new JSONArray().put(new JSONObject()));MusicStore.put(MusicStore.array(pager.albumContext,"images").optJSONObject(0),"url",route.image);}play.setOnClickListener(v->pager.play());
-        ImageButton shake=ui.icon("shake","Shake: sortear ordem; segure para restaurar",()->{route.touched=true;host.cancelMix();route.sort="original";route.sortDescending=false;route.shaken=true;route.shakeSeed=new java.security.SecureRandom().nextInt();pager.refreshRows();});ImageButton random=ui.icon("random","Reprodução aleatória",()->{route.touched=true;host.cancelMix();route.random=!route.random;pager.refreshRows();});ImageButton discover=ui.icon("discover","Descoberta 2+1: uma música externa a cada duas",()->{route.touched=true;host.cancelMix();route.discovery=!route.discovery;pager.refreshRows();});
-        shake.setOnLongClickListener(v->{route.shaken=false;route.touched=true;host.cancelMix();pager.refreshRows();return true;});
+        Pager pager=new Pager(list,endpoint,"track",route.page.equals("liked")?"track":route.page.equals("playlist")?"item":"",false,context);collectionPager=pager;pager.fallbackImage=route.image;enqueue.setOnClickListener(v->pager.enqueueAll());if(albumRoute){pager.albumContext=new JSONObject();MusicStore.put(pager.albumContext,"id",route.id);MusicStore.put(pager.albumContext,"name",route.name);MusicStore.put(pager.albumContext,"images",new JSONArray().put(new JSONObject()));MusicStore.put(MusicStore.array(pager.albumContext,"images").optJSONObject(0),"url",route.image);}play.setOnClickListener(v->pager.play());
+        ImageButton shake=ui.icon("shake","Shake: sortear ordem; segure para restaurar",()->{route.touched=true;host.cancelMix();route.sort="original";route.sortDescending=false;route.shaken=true;route.shakeSeed=new java.security.SecureRandom().nextInt();pager.applyModes();});ImageButton random=ui.icon("random","Reprodução aleatória",()->{route.touched=true;host.cancelMix();route.random=!route.random;pager.applyModes();});ImageButton discover=ui.icon("discover","Descoberta 2+1: uma música externa a cada duas",()->{route.touched=true;host.cancelMix();route.discovery=!route.discovery;pager.applyModes();});
+        shake.setOnLongClickListener(v->{route.shaken=false;route.touched=true;host.cancelMix();pager.applyModes();return true;});
         pager.modeButtons=new ImageButton[]{shake,random,discover};for(ImageButton button:pager.modeButtons)actions.addView(button,new LinearLayout.LayoutParams(ui.dp(52),ui.dp(52)));LinearLayout sortRow=ui.row();sortRow.setGravity(Gravity.CENTER_VERTICAL);TextView sort=ui.pill("↕  Ordenar: "+TrackSort.label(route.sort,route.sortDescending),!route.sort.equals("original"),()->{});sort.setContentDescription("Ordenar músicas");sort.setOnClickListener(v->TrackSort.choose(host,"Ordenar músicas",route.sort,route.sortDescending,TrackSort.MODES,mode->chooseSort(pager,mode)));sortRow.addView(sort);pager.sortButton=sort;ui.space(content,8);content.addView(sortRow);heading(content,"Músicas");content.addView(list);
         if(!albumRoute)pager.load();
         if(!route.page.equals("liked")){
@@ -451,6 +451,8 @@ final class CatalogScreen {
         }
     }
     /** One pager owns one section and one monotonically growing playback queue. */
+    // 0.22.1: a coleção desta tela; Shake, Aleatório, Descoberta e o toque numa música esperam a seleção inteira.
+    private Pager collectionPager;
     private final class Pager {
         final LinearLayout target;final String kind,wrapper,context;final boolean search;
         final ArrayList<JSONObject> items=new ArrayList<>();final Set<String> seen=new HashSet<>();
@@ -458,10 +460,16 @@ final class CatalogScreen {
         // Coleções (playlist, álbum, curtidas) guardam até FULL_MAX faixas para ordenar/filtrar por inteiro.
         // Tocar e enfileirar continuam no teto da fila (500, PlaylistNative.queueMax()).
         static final int FULL_MAX=10000;Runnable fullLoad;
-        void loadAll(Runnable then){if(next.isEmpty()||capped){then.run();return;}fullLoad=then;if(!busy)load();else progress();}
-        void progress(){if(control!=null)target.removeView(control);control=message(target,"Carregando a seleção inteira para ordenar: "+original.size()+(total>0?" de "+Math.min(total,FULL_MAX):"")+" músicas…");}
+        void loadAll(Runnable then){if(next.isEmpty()||capped){then.run();return;}Runnable before=fullLoad;fullLoad=before==null?then:()->{before.run();then.run();};if(!busy)load();else progress();}
+        /** Modes on and pages still missing: Shake/Random/Discovery would only see part of the collection. */
+        boolean incomplete(){return modeButtons!=null&&!next.isEmpty()&&!capped&&(route.shaken||route.random||route.discovery||route.touched);}
+        void applyModes(){if(!incomplete()){refreshRows();return;}icons();loadAll(()->{});}
+        void playWhenComplete(JSONObject track){String uri=track==null?"":track.optString("uri");host.notice("Carregando a seleção inteira para aplicar os modos; a música começa em seguida.");
+            loadAll(()->{if(items.isEmpty())return;int at=0;if(!uri.isEmpty()){for(int i=0;i<items.size();i++)if(uri.equals(items.get(i).optString("uri"))){at=i;break;}}else if(route.random)at=new java.security.SecureRandom().nextInt(items.size());host.playMix(items,at,route.random,route.discovery,route.page.equals("album"));});}
+        private void icons(){if(modeButtons==null)return;boolean[] active={route.shaken,route.random,route.discovery};String[] names={"shake","random","discover"};for(int i=0;i<3;i++){modeButtons[i].setImageDrawable(new Ui.Symbol(names[i],active[i]?Ui.BLUE:Ui.TEXT));modeButtons[i].setSelected(active[i]);}}
+        void progress(){if(control!=null)target.removeView(control);int whole=total>0?Math.min(total,FULL_MAX):0;control=message(target,"Carregando a seleção inteira: "+original.size()+(whole>0?" de "+whole+" músicas ("+Math.min(100,original.size()*100/whole)+"%)":" músicas")+"…");}
         private boolean wantsAll(){return fullLoad!=null||queueLoading||route.shaken||route.random||route.discovery||route.touched;}
-        void play(){if(busy){host.notice("Carregando a seleção…");return;}if(!items.isEmpty()){if(route.shaken||route.random||route.discovery||route.touched)host.playMix(items,route.random?new java.security.SecureRandom().nextInt(items.size()):0,route.random,route.discovery,route.page.equals("album"));else host.playTracks(items,0,context,items.get(0),!capped&&next.isEmpty());}else host.notice("Aguarde as músicas carregarem.");}
+        void play(){if(incomplete()){playWhenComplete(null);return;}if(busy){host.notice("Carregando a seleção…");return;}if(!items.isEmpty()){if(route.shaken||route.random||route.discovery||route.touched)host.playMix(items,route.random?new java.security.SecureRandom().nextInt(items.size()):0,route.random,route.discovery,route.page.equals("album"));else host.playTracks(items,0,context,items.get(0),!capped&&next.isEmpty());}else host.notice("Aguarde as músicas carregarem.");}
         void enqueueAll(){
             if(queueLoading)return;
             queueLoading=true;
@@ -474,7 +482,7 @@ final class CatalogScreen {
         private void sortItems(){items.addAll(TrackSort.sorted(original,t->t,route.sort,route.sortDescending,MusicStore.get(host)));}
         // Só o que cabe na fila vai para ela; a coleção inteira fica para ordenar e mostrar.
         ArrayList<JSONObject> queueWindow(){return new ArrayList<>(original.subList(0,Math.min(original.size(),PlaylistNative.queueMax())));}
-        void refreshRows(){if(modeButtons==null)return;items.clear();if(route.shaken){for(int i:ListeningMixNative.order(original.size(),route.shakeSeed))items.add(original.get(i));}else sortItems();target.removeAllViews();boolean[] active={route.shaken,route.random,route.discovery};String[] icons={"shake","random","discover"};for(int i=0;i<3;i++){modeButtons[i].setImageDrawable(new Ui.Symbol(icons[i],active[i]?Ui.BLUE:Ui.TEXT));modeButtons[i].setSelected(active[i]);}
+        void refreshRows(){if(modeButtons==null)return;items.clear();if(route.shaken){for(int i:ListeningMixNative.order(original.size(),route.shakeSeed))items.add(original.get(i));}else sortItems();target.removeAllViews();icons();
             if(route.shaken||route.random||route.discovery||route.touched){message(target,"Ordem temporária • Reproduzir aplica os modos selecionados. A playlist salva permanece na ordem original."+(capped?" Ordenação limitada às primeiras "+FULL_MAX+" músicas.":"")+(items.size()>PlaylistNative.queueMax()?" A fila recebe até "+PlaylistNative.queueMax()+" músicas a partir da escolhida.":""));}
             for(int i=0;i<Math.min(visibleLimit,items.size());i++)song(target,items.get(i),items,context,i,fallbackImage,!capped&&next.isEmpty());if(items.size()>visibleLimit)target.addView(ui.action("Mostrar mais músicas",()->{visibleLimit+=100;refreshRows();}));
             if(!next.isEmpty()&&!capped){control=ui.action("Carregar mais",this::load);target.addView(control);if(wantsAll())load();}}

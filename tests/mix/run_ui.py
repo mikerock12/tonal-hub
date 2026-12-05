@@ -331,6 +331,19 @@ Pane {id:harness;width:1000;height:800;padding:0;palette.button:"#263440";palett
    wait(80);captureSong(card,"desktop-fila-ordenar-0181.png")
    card.destroy()
   }
+  function test_queue_position_sort(){
+   const card=queueFixture.createObject(harness)
+   const editor=findChild(card,"fixtureQueueEditor")
+   const before=editor.rows().map(r=>r.queueName)
+   verify(before.length>=3)
+   // 0.22.1: sem ordenação anterior, a primeira escolha vai do fim ao 1; a segunda volta.
+   editor.chooseSort("position")
+   compare(editor.rows().map(r=>r.queueName).join("|"),before.slice().reverse().join("|"))
+   compare(editor.sortLabel(editor.sortMode,editor.sortDescending),"Posição fim → 1")
+   editor.chooseSort("position")
+   compare(editor.rows().map(r=>r.queueName).join("|"),before.join("|"))
+   card.destroy()
+  }
   function test_queue_search_play_and_keep_only(){
    const card=queueFixture.createObject(harness)
    const editor=findChild(card,"fixtureQueueEditor")
@@ -389,6 +402,35 @@ Pane {id:harness;width:1000;height:800;padding:0;palette.button:"#263440";palett
    compare(page.sortStatus,"")
    page.chooseSort("original")
    compare(page.rawRows()[0].uri,"spotify:track:fixture0")
+   compare(App.api.writes,0)
+   page.load()
+   tryCompare(page,"totalTracks",6)
+  }
+  function test_collection_shake_and_position_use_every_page(){
+   tryCompare(page,"totalTracks",6)
+   // 0.22.1: o Shake carregava só até 500 músicas; agora sorteia a coleção inteira.
+   App.api.pagedReads=0;page.nextUrl="/paged/1";page.totalTracks=606
+   page.shakeList()
+   tryCompare(page,"loadingAll",false)
+   compare(App.api.pagedReads,6)
+   compare(page.rawRows().length,606)
+   verify(page.listShaken)
+   compare(page.rawRows()[605].uri,"spotify:track:fixture0")
+   page.restoreOrder()
+   compare(page.rawRows()[0].uri,"spotify:track:fixture0")
+   // Posição 1 → fim e fim → 1 sobre as 606.
+   page.chooseSort("position")
+   compare(page.sortLabel(page.sortMode,page.sortDescending),"Posição 1 → fim")
+   compare(page.rawRows()[0].uri,"spotify:track:fixture0")
+   page.chooseSort("position")
+   compare(page.sortLabel(page.sortMode,page.sortDescending),"Posição fim → 1")
+   compare(page.rawRows()[0].name,"AAA última página")
+   compare(page.rawRows()[605].uri,"spotify:track:fixture0")
+   // Tocar com Aleatório envia a coleção inteira; o núcleo escolhe as 500 da fila.
+   page.randomPlayback=true;page.playFrom(0)
+   compare(App.listeningMix.received.rows.length,606)
+   verify(App.listeningMix.received.random)
+   page.randomPlayback=false;page.chooseSort("original")
    compare(App.api.writes,0)
    page.load()
    tryCompare(page,"totalTracks",6)

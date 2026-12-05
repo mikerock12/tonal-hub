@@ -318,7 +318,7 @@ final class MixQueueDialog {
                 return;
             }
             if(sortMode.equals(mode))sortDescending=!sortDescending;
-            else{sortMode=mode;sortDescending=TrackSort.defaultDescending(mode);}
+            else{sortMode=mode;sortDescending=mode.equals("position")?beforeSort==null:TrackSort.defaultDescending(mode);}
             if(mode.equals("albumFavorites"))showStatus("O Spotify não informa o total de favoritos dos álbuns; itens sem dado ficam no fim.");
             ArrayList<JSONObject> next=new ArrayList<>();
             for(Entry entry:entries)next.add(entry.track);
@@ -328,7 +328,9 @@ final class MixQueueDialog {
             TrackSort.whenReady(api,next,mode,()->dialog.isShowing()&&request==serial&&revision==snapshotRevision,()->{
                 sorting=false;
                 if(beforeSort==null)beforeSort=new ArrayList<>(entries);
-                save(TrackSort.sorted(entries,entry->entry.track,sortMode,sortDescending,store));
+                ArrayList<Entry> base=new ArrayList<>(entries);
+                if(sortMode.equals("position")){base.clear();for(Entry entry:beforeSort)if(entries.contains(entry))base.add(entry);for(Entry entry:entries)if(!base.contains(entry))base.add(entry);}
+                save(TrackSort.sorted(base,entry->entry.track,sortMode,sortDescending,store));
                 showStatus("Fila ordenada: "+TrackSort.label(sortMode,sortDescending)+(sortMode.equals("plays")?" · sem dado público no fim":""));
             },text->{if(dialog.isShowing())showStatus(text);});
         });
@@ -408,19 +410,12 @@ final class MixQueueDialog {
             artists[i]=CatalogScreen.artists(track);
             JSONObject album=track.optJSONObject("album");
             albums[i]=album==null?"":album.optString("name");
-            JSONArray credits=track.optJSONArray("artists");
-            JSONObject first=credits==null?null:credits.optJSONObject(0);
-            String artistId=first==null?"":first.optString("id");
-            if(!artistId.isEmpty())wanted.add(new String[]{artistId,first.optString("name")});
-            ArtistOrigins.Origin origin=artistId.isEmpty()?null:origins.origin(artistId);
-            genres[i]=origin==null?"":origin.genres;
-            cities[i]=origin==null?"":origin.city;
-            countries[i]=origin==null?"":origin.country;
-            ArrayList<String> detail=new ArrayList<>();
-            if(!cities[i].isEmpty())detail.add(cities[i].split("; ")[0]);
-            if(!countries[i].isEmpty()){String pt=QueueSearchNative.countryName(countries[i]);detail.add(pt==null||pt.isEmpty()?countries[i]:pt);}
-            if(!genres[i].isEmpty()){String[] g=genres[i].split(", ");detail.add(g.length>1?g[0]+", "+g[1]:g[0]);}
-            details.add(String.join(" · ",detail));
+            // Every credited artist counts: a duet with a Japanese band is found by "Japão".
+            ArtistOrigins.Combined origin=ArtistOrigins.combine(origins,track.optJSONArray("artists"),wanted);
+            genres[i]=origin.genres;
+            cities[i]=origin.cities;
+            countries[i]=origin.countries;
+            details.add(origin.detail());
         }
         try{QueueSearchNative.reset(searchHandle,titles,artists,albums,genres,cities,countries);}
         catch(IllegalArgumentException error){showStatus("Pesquisa indisponível: "+error.getMessage());}
@@ -459,9 +454,12 @@ final class MixQueueDialog {
         onlySearch.setChecked(onlyApplied);
         updatingOnly=false;
         enabled(onlySearch,on&&count>0&&!onlyApplied&&canEdit());
-        String origin=ArtistOrigins.get(host).status();
+        ArtistOrigins origins=ArtistOrigins.get(host);
+        String origin=origins.status();
+        boolean loading=origins.busy();
         String text=!on?"":onlyApplied?"Fila com só os resultados de “"+query.trim()+"”.":count>0
-                ?count+" de "+entries.size()+" músicas da fila. Toque em Tocar para ouvir uma delas; as demais continuam na fila."
+                ?count+" de "+entries.size()+" músicas da fila"+(loading?" até agora":"")+". Toque em Tocar para ouvir uma delas; as demais continuam na fila."
+                :loading?"Nenhuma música da fila corresponde a “"+query.trim()+"” até agora: cidade, país e gênero ainda estão chegando."
                 :"Nenhuma música da fila corresponde a “"+query.trim()+"”.";
         if(on&&!origin.isEmpty())text+="\n"+origin;
         searchStatus.setText(text);

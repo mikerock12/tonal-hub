@@ -56,12 +56,13 @@ public final class MainActivity extends Activity {
             return;
         }
         JSONObject localRow=null;
-        for(int i=orderedCursor;i<orderedQueue.size();i++){
-            if(uri.equals(orderedQueue.get(i).optString("uri"))){localRow=orderedQueue.get(i);break;}
+        for(int n=0;n<orderedQueue.size()&&localRow==null;n++){
+            int i=(orderedCursor+n)%orderedQueue.size();
+            if(uri.equals(orderedQueue.get(i).optString("uri")))localRow=orderedQueue.get(i);
         }
         if(localRow==null){
-            JSONObject stored=MusicStore.get(this).storedTrack("Spotify|"+uri);
-            if(stored.length()>0&&!stored.optString("title").isEmpty()){
+            JSONObject stored=MusicStore.get(this).storedTrack("Spotify|||"+uri);
+            if(stored.length()>0&&!MusicStore.unresolved(stored)){
                 localRow=new JSONObject();
                 MusicStore.put(localRow,"uri",uri);
                 MusicStore.put(localRow,"name",stored.optString("title"));
@@ -84,9 +85,47 @@ public final class MainActivity extends Activity {
         if(localRow!=null){
             positionMs=0;positionAt=SystemClock.elapsedRealtime();
             expectedUri="";setTrack(localRow);
-        }else if(foreground&&api!=null&&api.loggedIn()&&!polling&&!api.isBlocked("GET","me/player")){
-            pollPlayerState();
+        }else resolveTrack(uri);
+    }
+    // Unknown track from the engine: read its metadata instead of showing a placeholder.
+    private String resolvingUri="";
+    private void resolveTrack(String uri){
+        if(destroyed||api==null||!api.loggedIn()||uri.equals(resolvingUri))return;
+        String id=uri.startsWith("spotify:track:")?uri.substring(14):"";
+        String path="tracks/"+id;
+        if(!id.matches("[A-Za-z0-9]{22}")||(api.isBlocked("GET",path)&&!api.hasCached(path))){
+            if(foreground&&!polling&&!api.isBlocked("GET","me/player"))pollPlayerState();
+            return;
         }
+        resolvingUri=uri;
+        api.get(path,item->{
+            resolvingUri="";
+            if(destroyed||!uri.equals(item.optString("uri")))return;
+            String engine;synchronized(NativeBridge.intent){engine=NativeBridge.intent.track;}
+            boolean shown=uri.equals(currentUri);
+            if(uri.equals(engine)&&!this.local){
+                if(!shown){positionMs=0;positionAt=SystemClock.elapsedRealtime();expectedUri="";}
+                setTrack(item);
+            }else MusicStore.get(this).remember(MusicStore.spotifyTrack(item));
+        },error->resolvingUri="");
+    }
+    // Earlier versions saved "Faixa Spotify • <id>" titles; repair a small batch per run.
+    private static boolean trackRepairStarted;
+    private void repairUnresolvedTracks(){
+        if(trackRepairStarted||api==null||!api.loggedIn())return;
+        trackRepairStarted=true;
+        MusicStore store=MusicStore.get(this);
+        Thread worker=new Thread(()->{java.util.List<String> keys=store.unresolvedKeys(20);if(!keys.isEmpty())handler.post(()->repairTrack(keys,0));},"TonalTrackRepair");
+        worker.setPriority(Thread.MIN_PRIORITY);worker.start();
+    }
+    private void repairTrack(java.util.List<String> keys,int index){
+        if(destroyed||index>=keys.size()||api==null||!api.loggedIn())return;
+        String key=keys.get(index),uri=key.substring(key.lastIndexOf('|')+1);
+        String id=uri.startsWith("spotify:track:")?uri.substring(14):"",path="tracks/"+id;
+        if(!id.matches("[A-Za-z0-9]{22}")){repairTrack(keys,index+1);return;}
+        if(api.isBlocked("GET",path))return;
+        Runnable next=()->handler.postDelayed(()->repairTrack(keys,index+1),1500);
+        api.get(path,item->{if(!destroyed&&uri.equals(item.optString("uri")))MusicStore.get(this).mergeMetadata(key,MusicStore.spotifyTrack(item));next.run();},error->next.run());
     }
     private static final int SEEK_TOLERANCE_MS=1500;private long seekGuardUntil;private int seekTarget;
     private void anchorSeek(String value){try{seekTarget=Math.max(0,Math.min(durationMs>0?durationMs:Integer.MAX_VALUE,Integer.parseInt(value)));}catch(NumberFormatException ignored){return;}positionMs=seekTarget;positionAt=SystemClock.elapsedRealtime();seekGuardUntil=positionAt+3000;}
@@ -200,7 +239,7 @@ public final class MainActivity extends Activity {
         engineApi.worker.execute(()->{try{String token=cached?"":engineApi.accessToken();runOnUiThread(()->PlaybackService.start(this,"connect",token));}catch(Exception error){runOnUiThread(()->{connecting=false;pendingPlayback=null;status.setText(error.getMessage());stopService(new Intent(this,PlaybackService.class));});}});
     }
     private void clearAudioCredentials(){for(String name:new String[]{"librespot",SpotifyClient.ENGINE_CACHE})new File(new File(getFilesDir(),name),"credentials.json").delete();}
-    private void mixUiFixture(){if(!BuildConfig.DEBUG)return;try{MusicStore store=MusicStore.get(this);java.nio.file.Files.write(new File(getExternalFilesDir(null),"discovery-retention-checks.json").toPath(),DebugDiscoveryChecks.run(api,store).toString().getBytes(StandardCharsets.UTF_8));for(int i=1;i<=6;i++){JSONObject t=new JSONObject();MusicStore.put(t,"provider","Fixture");MusicStore.put(t,"id","mix-fixture-"+i);MusicStore.put(t,"uri","fixture:"+i);MusicStore.put(t,"title","Mix Fixture "+i);MusicStore.put(t,"artist","Test Band");MusicStore.put(t,"album","Test Album");MusicStore.put(t,"genre","grunge");MusicStore.put(t,"year",1994);MusicStore.put(t,"durationMs",180000);store.favorite(t,true);if(i==1)store.select(t);}store.lines=new JSONArray().put(new JSONObject().put("text","Synthetic line for layout verification").put("time",-1));store.lyricStatus="Letra sintética de teste local";
+    private void mixUiFixture(){if(!BuildConfig.DEBUG)return;try{MusicStore store=MusicStore.get(this);DebugTrackChecks.run(this,store);java.nio.file.Files.write(new File(getExternalFilesDir(null),"discovery-retention-checks.json").toPath(),DebugDiscoveryChecks.run(api,store).toString().getBytes(StandardCharsets.UTF_8));for(int i=1;i<=6;i++){JSONObject t=new JSONObject();MusicStore.put(t,"provider","Fixture");MusicStore.put(t,"id","mix-fixture-"+i);MusicStore.put(t,"uri","fixture:"+i);MusicStore.put(t,"title","Mix Fixture "+i);MusicStore.put(t,"artist","Test Band");MusicStore.put(t,"album","Test Album");MusicStore.put(t,"genre","grunge");MusicStore.put(t,"year",1994);MusicStore.put(t,"durationMs",180000);store.favorite(t,true);if(i==1)store.select(t);}store.lines=new JSONArray().put(new JSONObject().put("text","Synthetic line for layout verification").put("time",-1));store.lyricStatus="Letra sintética de teste local";
         ArrayList<String> source=new ArrayList<>(),pool=new ArrayList<>();for(int i=0;i<6;i++)Collections.addAll(source,"s"+i,"Source Band","album","grunge","1994","0","0");for(int i=0;i<3;i++)Collections.addAll(pool,"p"+i,"New Band "+i,"other","grunge","1993","0","0");int[] plan=ListeningMixNative.plan(source.toArray(new String[0]),pool.toArray(new String[0]),0,false,true,42,true);JSONArray sequence=new JSONArray(),order=new JSONArray();for(int n:plan)sequence.put(n);for(int n:ListeningMixNative.order(6,42))order.put(n);JSONObject report=new JSONObject().put("native_cpp_via_jni",true).put("sequence",sequence).put("shaken_order",order).put("real_spotify_writes",0);java.nio.file.Files.write(new File(getExternalFilesDir(null),"listening-mix-tests.json").toPath(),report.toString().getBytes(StandardCharsets.UTF_8));orderedQueue.clear();for(int i=1;i<=6;i++){JSONObject t=new JSONObject().put("uri","fixture:"+i).put("name","Mix Fixture "+i).put("artists",new JSONArray().put(new JSONObject().put("name","Test Band"))).put("duration_ms",180000).put("album",new JSONObject().put("name","Test Album").put("release_date","1994"));orderedQueue.add(t);}if(getIntent().getBooleanExtra("mixWithDiscovery",false)){for(JSONObject row:orderedQueue)MusicStore.put(row,"_mixDiscoveryEnabled",true);for(int i=1;i<=2;i++)orderedQueue.add(new JSONObject().put("uri","fixture:outside-"+i).put("name","Accepted Discovery "+i).put("artists",new JSONArray().put(new JSONObject().put("name","Outside Band "+i))).put("album",new JSONObject().put("name","Outside Album")).put("duration_ms",180000).put("_mixExternal",true).put("_mixDiscoveryEnabled",true));}
         if(queueFixture() && getIntent().getBooleanExtra("queueLongFixture",false)){longQueueFixture();return;}
         orderedCursor=0;currentTrack=orderedQueue.get(0);currentUri=currentTrack.optString("uri");if(queueFixture())showQueue();else DebugLyricChecks.run(this,store,()->MusicPanel.showSong(this,api));
@@ -385,6 +424,7 @@ public final class MainActivity extends Activity {
             if(context.isEmpty())orderedQueue.add(track);
         }
         if(uris.isEmpty())return;
+        prefetchOrigins(tracks.subList(index,Math.min(tracks.size(),index+PlaylistNative.queueMax())));
         if(context.isEmpty())orderedCursor=selectedIndex;
         queueContext=context;queueShuffled=false;
         String command=context.isEmpty()?"queue|"+selectedIndex+"|"+String.join(",",uris):"context|"+selected.optInt("_contextIndex",index)+"|"+context;
@@ -412,6 +452,14 @@ public final class MainActivity extends Activity {
         orderedQueue.addAll(rows);
         orderedCursor=0;
         queueRevision++;
+        prefetchOrigins(rows);
+    }
+    /** 0.22.1: the queue search needs every artist's origin; fill the cache quietly (MusicBrainz batches, low priority). */
+    private void prefetchOrigins(java.util.List<JSONObject> rows){
+        if(rows.isEmpty())return;
+        ArrayList<String[]> wanted=new ArrayList<>();
+        for(int i=0;i<rows.size()&&i<PlaylistNative.queueMax();i++)ArtistOrigins.combine(null,rows.get(i).optJSONArray("artists"),wanted);
+        if(!wanted.isEmpty())ArtistOrigins.get(this).prefetch(wanted);
     }
 
     ArrayList<JSONObject> knownQueueForJam(String anchor) {
@@ -618,6 +666,12 @@ public final class MainActivity extends Activity {
     @Override protected void onStart(){
         super.onStart();foreground=true;if(jamClient!=null)jamClient.foreground(true);
         if(!local&&NativeBridge.ready&&api!=null&&api.loggedIn()&&(lastPoll==0||SystemClock.elapsedRealtime()-lastPoll>=120000))pollPlayerState();
+        if(!local&&api!=null&&api.loggedIn()){
+            String engine;synchronized(NativeBridge.intent){engine=NativeBridge.intent.local?"":NativeBridge.intent.track;}
+            JSONObject shown=MusicStore.get(this).current;
+            if(!engine.isEmpty()&&engine.equals(shown.optString("uri"))&&MusicStore.unresolved(shown))resolveTrack(engine);
+            repairUnresolvedTracks();
+        }
         handler.removeCallbacks(ticker);handler.post(ticker);
     }
     @Override protected void onStop(){

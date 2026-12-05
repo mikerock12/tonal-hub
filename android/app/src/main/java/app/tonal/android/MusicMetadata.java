@@ -18,13 +18,13 @@ final class MusicMetadata implements AutoCloseable {
     boolean closed(){return closed;}
     /** Ahead of the queue, for a screen waiting on it; false when no lookup will happen now. */
     boolean priority(JSONObject t){if(closed)return false;String key=MusicStore.key(t);JSONObject cached=MusicStore.object(MusicStore.object(store.data,"metadataChecks"),key);if(System.currentTimeMillis()-cached.optLong("at")<cached.optLong("ttl",3600000))return false;if(pending.add(key)){queue.addFirst(key);next();}return true;}
-    void enrich(JSONObject t){if(closed)return;String key=MusicStore.key(t);JSONObject cached=MusicStore.object(MusicStore.object(store.data,"metadataChecks"),key);if(System.currentTimeMillis()-cached.optLong("at")<cached.optLong("ttl",3600000))return;if(queue.size()>=32||!pending.add(key))return;queue.add(key);next();}
+    void enrich(JSONObject t){if(closed)return;String key=MusicStore.key(t);JSONObject cached=MusicStore.object(MusicStore.object(store.data,"metadataChecks"),key);if(!MusicStore.unresolved(t)&&System.currentTimeMillis()-cached.optLong("at")<cached.optLong("ttl",3600000))return;if(queue.size()>=32||!pending.add(key))return;queue.add(key);next();}
     private void next(){if(closed||busy||queue.isEmpty())return;busy=true;String key=queue.remove();JSONObject t=store.storedTrack(key);if(t.length()==0){done(key,false);return;}
-        if(api!=null&&api.loggedIn()&&t.optString("provider").equals("Spotify")&&(t.optString("album").isEmpty()||t.optString("image").isEmpty()||t.optString("artistId").isEmpty())){
+        if(api!=null&&api.loggedIn()&&t.optString("provider").equals("Spotify")&&(MusicStore.unresolved(t)||t.optString("album").isEmpty()||t.optString("image").isEmpty()||t.optString("artistId").isEmpty())){
             String id=t.optString("uri").replace("spotify:track:","");if(id.matches("[A-Za-z0-9]{22}")&&!api.isBlocked("GET","tracks/"+id)){api.get("tracks/"+id,j->{store.mergeMetadata(key,MusicStore.spotifyTrack(j));artist(key);},e->artist(key));return;}
         }artist(key);
     }
-    private void artist(String key){if(closed)return;JSONObject t=store.storedTrack(key);if(!t.optString("genre").isEmpty()){done(key,true);return;}
+    private void artist(String key){if(closed)return;JSONObject t=store.storedTrack(key);if(MusicStore.unresolved(t)){done(key,false);return;}if(!t.optString("genre").isEmpty()){done(key,true);return;}
         String artistId=t.optString("artistId");JSONObject cached=MusicStore.object(MusicStore.object(store.data,"artistMetadata"),artistId);
         if(!artistId.isEmpty()&&System.currentTimeMillis()-cached.optLong("at")<30L*86400000&&!cached.optString("genre").isEmpty()){applyArtist(artistId,cached);done(key,true);return;}
         // Spotify Development Mode no longer returns genres on /artists/{id}; avoid burning quota and resolve via MusicBrainz.
