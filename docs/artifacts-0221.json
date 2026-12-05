@@ -1,0 +1,50 @@
+{
+  "version": "0.22.1",
+  "androidVersionCode": 64,
+  "release": "https://github.com/mikerock12/tonal-hub/releases/tag/v0.22.1",
+  "productCommit": "dbe0979",
+  "assets": [
+    {
+      "name": "Tonal-Android-0.22.1-arm64-v8a.apk",
+      "sha256": "371a09c3d981f19f4dd5ab3ea6901aadd7442e12f54b49ee55f20e5744717fd3",
+      "bytes": 36567492
+    },
+    {
+      "name": "Tonal-Android-0.22.1-local.apk",
+      "sha256": "3246072d97e6409af57ee6f469d63ce5eeb2d03633dfc1934770f6dfad237685",
+      "bytes": 59303875
+    },
+    {
+      "name": "Tonal-Hub-0.22.1-local.zip",
+      "sha256": "44330dcaa49efc7fd48cbdcfc4f9a36601b14a7b7c813d0cd1ae86d3577d7e9a",
+      "bytes": 125834135
+    },
+    {
+      "name": "Tonal-Hub-0.22.1.0-Windows-x64-Setup.exe",
+      "sha256": "29ece30879b8aa24609599507d1ad0e15140cce60b02bbf0b8f6ed607b5f5f01",
+      "bytes": 94084563
+    }
+  ],
+  "androidCertificateSha256": "464ae7cf34f4f145541569db215f8fcdef5deda1be31921d8e366eed20aa22c2",
+  "alignment16KiB": true,
+  "verifyApk": "verify_apk.py aprovado nos dois APKs: sem semente privada nem token de sessão; aapt: app.tonal.android versionCode 64, versionName 0.22.1",
+  "portableCheck": "TonalHub, IndieTonal e Tonalify iniciaram (exit 0), 1.450 arquivos, CRC do ZIP e executáveis idênticos ao build",
+  "additionalPcToolsInstalled": [],
+  "productMerge": "2c06aee480f75934ddb8446f8bf80c10f1c5439e",
+  "pullRequest": 99,
+  "remoteDigestsMatch": true,
+  "ci": "4/4 na primeira rodada (android-components, android-java, native-jam-transport, personal-library)",
+  "portal": {
+    "pullRequest": 116,
+    "merge": "e7e375b",
+    "workerVersion": "be9fad05-6a06-455a-ae4f-5681392d5ac8",
+    "verify": "npm run verify (npm test 68/68, build e dry-run) e wrangler deploy; o repositório do portal não tem checks no GitHub",
+    "productionChecked": [
+      "/api/releases/tonal-windows e tonal-android: v0.22.1 com SHA-256 iguais aos da release e nota 0.22.1",
+      "/download/tonal-windows e tonal-android: 302 para os assets v0.22.1",
+      "catalog.json com a nota 0.22.1"
+    ]
+  },
+  "privateBackupFolder": "1QUhPmPmioLdG_EUCWYJjK9ZpmQCMpxPV",
+  "privateBackup": "18 arquivos (APK arm64, bundle e ZIP de fontes em partes de 7 MB na subpasta parts, dados pessoais permitidos do PC, documentação, evidências, MANIFEST, drive-parts e SHA256SUMS); tamanhos iguais aos locais, remontagem conferida localmente, somente proprietário; hash remoto não fornecido pelo conector"
+}

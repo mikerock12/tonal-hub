@@ -913,3 +913,9 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
   - Aleatório com mais de 500 usa `tonal::mix::window` (escolhida + 499 sorteadas da coleção toda).
   - `order` cobre até 10.000. A fila continua com teto de 500.
 - Sem Spotify real, aparelho físico ou playlist real de 10.000 músicas nesta entrega.
+- Entrega 0.22.1 (04/12/2026): PR99 merge `2c06aee480f75934ddb8446f8bf80c10f1c5439e` (CI 4/4 na primeira rodada),
+  código de produto `dbe0979`, release v0.22.1 com Windows, ZIP, APKs (versionCode 64) e `SHA256SUMS.txt` (digests
+  remotos iguais). Portal PR116 merge `e7e375b`, Worker `be9fad05-6a06-455a-ae4f-5681392d5ac8` (npm run verify 68/68;
+  API, hashes, redirects, nota e catálogo conferidos). Backup privado `1QUhPmPmioLdG_EUCWYJjK9ZpmQCMpxPV` (18 arquivos,
+  partes de 7 MB, somente proprietário). Evidências: docs/release-0221-tests.json e docs/artifacts-0221.json.
+  Commits documentais posteriores não significam rebuild.
