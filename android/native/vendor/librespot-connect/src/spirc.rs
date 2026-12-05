@@ -720,6 +720,7 @@ impl SpircTask {
             .try_finish(&mut self.connect_state, &mut self.transfer_state)
         {
             self.add_autoplay_resolving_when_required();
+            self.refresh_preload();
             true
         } else {
             false
@@ -1217,8 +1218,14 @@ impl SpircTask {
                 self.handle_repeat_context(repeat_context.value)?
             }
             SetRepeatingTrack(repeat_track) => self.handle_repeat_track(repeat_track.value),
-            AddToQueue(add_to_queue) => self.connect_state.add_to_queue(add_to_queue.track, true),
-            SetQueue(set_queue) => self.connect_state.handle_set_queue(set_queue),
+            AddToQueue(add_to_queue) => {
+                self.connect_state.add_to_queue(add_to_queue.track, true);
+                self.refresh_preload();
+            }
+            SetQueue(set_queue) => {
+                self.connect_state.handle_set_queue(set_queue);
+                self.refresh_preload();
+            }
             SetOptions(set_options) => {
                 if let Some(repeat_context) = set_options.repeating_context {
                     self.handle_repeat_context(repeat_context)?
@@ -1377,11 +1384,8 @@ impl SpircTask {
             // Updating the following tracks never seeks or restarts this decoder.
             self.connect_state.update_position(kept_position,self.now_ms());
             self.connect_state.set_status(&self.play_status);
-            match &mut self.play_status {
-                SpircPlayStatus::Playing{preloading_of_next_track_triggered,..}
-                | SpircPlayStatus::Paused{preloading_of_next_track_triggered,..}=>*preloading_of_next_track_triggered=false,
-                _=>{},
-            }
+            // A Jam guest's track may now be next: preload it instead of the old one.
+            self.refresh_preload();
             self.update_state=true;
             Ok(())
         } else {
@@ -1756,6 +1760,19 @@ impl SpircTask {
         self.player
             .emit_repeat_changed_event(self.connect_state.repeat_context(), repeat);
         self.connect_state.set_repeat_track(repeat);
+    }
+
+    /// Tonal: the queue changed after the player already asked for the next track
+    /// (a Jam guest's addition, add to queue, set queue, a resolved context). Preload
+    /// the track that is next now; the player keeps an identical preload and replaces
+    /// a different one. Before that request nothing is preloaded, as upstream.
+    fn refresh_preload(&mut self) {
+        if matches!(self.play_status,
+            SpircPlayStatus::Playing { preloading_of_next_track_triggered: true, .. }
+            | SpircPlayStatus::Paused { preloading_of_next_track_triggered: true, .. })
+        {
+            self.handle_preload_next_track();
+        }
     }
 
     fn handle_preload_next_track(&mut self) {
