@@ -50,6 +50,36 @@ final class DebugTrackChecks {
             int[] plain=ListeningMixNative.window(2000,1200,false,9,PlaylistNative.queueMax());
             require(plain.length==500&&plain[0]==1200,"plain window from the chosen track");checks++;
             require(ListeningMixNative.order(10000,7).length==10000,"shake covers 10,000");checks++;
+
+            // 0.22.2: a Jam guest's track arrives only through the engine. Its metadata is kept
+            // per engine generation, the row shown uses it, and a track with nothing known still
+            // carries the engine duration (the bar starts from zero instead of freezing).
+            String guestUri="spotify:track:TonalGuest"+run;
+            String engineJson=new JSONObject().put("uri",guestUri).put("name","Guest Song").put("duration_ms",187000)
+                .put("artists",new JSONArray().put(new JSONObject().put("name","Guest Band").put("id","guestband")))
+                .put("album",new JSONObject().put("name","Guest Album").put("images",new JSONArray().put(new JSONObject().put("url","https://i.scdn.co/image/guest").put("width",640))))
+                .put("source","engine").toString();
+            NativeBridge.onTrackMetadata(NativeBridge.generation+1,guestUri,engineJson);
+            require(NativeBridge.engineTrack(guestUri)==null,"metadata of another engine generation is ignored");checks++;
+            NativeBridge.onTrackMetadata(NativeBridge.generation,"spotify:track:Other"+run,engineJson);
+            require(NativeBridge.engineTrack("spotify:track:Other"+run)==null,"metadata for a different uri is ignored");checks++;
+            NativeBridge.onTrackMetadata(NativeBridge.generation,guestUri,engineJson);
+            JSONObject engine=NativeBridge.engineTrack(guestUri);
+            require(engine!=null&&engine.optString("name").equals("Guest Song"),"engine metadata kept");checks++;
+            engine.put("name","changed");
+            require(NativeBridge.engineTrack(guestUri).optString("name").equals("Guest Song"),"engine metadata returned as a copy");checks++;
+            List<JSONObject> queue=new ArrayList<>();
+            queue.add(new JSONObject().put("uri","spotify:track:Known"+run).put("name","Known").put("duration_ms",100000));
+            JSONObject row=MainActivity.engineRow(queue,0,guestUri,188000,new JSONObject(),NativeBridge.engineTrack(guestUri));
+            JSONObject saved2=MusicStore.spotifyTrack(row);
+            require(row.optString("name").equals("Guest Song")&&row.optInt("duration_ms")==188000&&!row.optBoolean("unresolved"),"guest row from the engine with its duration");checks++;
+            require(saved2.optString("title").equals("Guest Song")&&saved2.optString("artist").equals("Guest Band")&&saved2.optString("image").equals("https://i.scdn.co/image/guest")&&!MusicStore.unresolved(saved2),"guest track saved with real name, artist and cover");checks++;
+            JSONObject unknown=MainActivity.engineRow(queue,0,"spotify:track:Nothing"+run,201000,new JSONObject(),null);
+            require(unknown.optBoolean("unresolved")&&unknown.optInt("duration_ms")==201000&&unknown.optString("name").equals(MusicStore.UNRESOLVED_TITLE),"unknown track still follows the engine duration");checks++;
+            require(MainActivity.engineRow(queue,0,"spotify:track:Known"+run,0,new JSONObject(),NativeBridge.engineTrack(guestUri))==queue.get(0),"known queue row wins");checks++;
+            JSONObject library=new JSONObject().put("title","Library Title").put("artist","Library Band").put("durationMs",150000);
+            require(MainActivity.engineRow(queue,0,guestUri,0,library,NativeBridge.engineTrack(guestUri)).optString("name").equals("Library Title"),"library title wins over the engine");checks++;
+            report.put("guestTrackChecks",true);
             report.put("checks",checks).put("placeholderPersisted",false);
             // The repair query runs on the saved database: wait for the batched write, off the main thread.
             store.flush();

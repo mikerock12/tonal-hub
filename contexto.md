@@ -1,6 +1,11 @@
 # Contexto do Tonal Hub
 
-Atualizado em **04/12/2026**. Versão de trabalho **Windows 0.22.1 e Android 0.22.1**, versionCode 64.
+Atualizado em **05/12/2026**. Versão de trabalho **Windows 0.22.2 e Android 0.22.2**, versionCode 65.
+
+0.22.2 (música de convidado da Jam):
+- O Spirc (Android vendorizado e Windows via `prepare-librespot-windows.py`) chama `refresh_preload` depois de `AddToQueue`, `SetQueue`, contexto resolvido e, no Android, da atualização da Jam que mantém a faixa audível. Se o player já pediu a próxima, a nova próxima é pré-carregada. Antes, a música do convidado chegava sem pré-carga e a transição caía em "a próxima não chegou a tempo".
+- Android: o motor envia nome, artistas e capas do `AudioItem` (`track_metadata` → `NativeBridge.onTrackMetadata`, 16 faixas por geração, cópias). `MainActivity.engineRow`: fila, biblioteca, motor, senão "Música do Spotify" com a duração do motor. A tela sempre troca para a faixa do motor com relógio em zero; a barra não fica parada no fim da anterior. O `PlaybackService` grava o nome do motor.
+- Ver docs/JAM_GUEST_TRACK_0222.md. Sem Jam real entre contas, Spotify autenticado no Android ou aparelho físico.
 
 0.22.1:
 - O `PlaybackService` Android não grava mais "Faixa Spotify • <id>". Faixa desconhecida = "Música do Spotify" com `unresolved` (`MusicStore.unresolvedSpotify`), e nunca sobrescreve título real. A tela resolve pela fila, pela biblioteca (chave `Spotify|||uri`) ou por `GET tracks/{id}` (`MainActivity.resolveTrack`). Registros antigos são reparados em lotes aleatórios de 20 por execução.
