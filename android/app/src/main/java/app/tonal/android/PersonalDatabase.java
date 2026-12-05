@@ -113,6 +113,14 @@ final class PersonalDatabase extends SQLiteOpenHelper {
         }
         return keys;
     }
+    java.util.List<String> unresolvedSpotifyTracks(int limit){
+        ArrayList<String> ids=new ArrayList<>();
+        if(limit<=0||!path.exists())return ids;
+        try(Cursor c=readOnly().rawQuery("SELECT id FROM tracks WHERE provider='Spotify' AND (title LIKE 'Faixa Spotify • %' OR json LIKE '%\"unresolved\":true%') ORDER BY RANDOM() LIMIT ?",new String[]{String.valueOf(limit)})){
+            while(c.moveToNext())ids.add(c.getString(0));
+        }
+        return ids;
+    }
     JSONObject tracksById(Collection<String> ids)throws JSONException{
         JSONObject result=new JSONObject();
         if(ids.isEmpty()||!path.exists())return result;

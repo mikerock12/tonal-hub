@@ -10,12 +10,15 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <functional>
+#include <memory>
 
 // 0.22.0: cidade, país e gêneros dos artistas da fila, para a pesquisa da fila.
-// Fonte: MusicBrainz, um artista por vez pelo throttle comum (1,25 s). Identidade pelo link
-// Spotify→MusicBrainz; sem link, busca por nome só quando há um único cadastro com esse nome
-// (homônimos ficam sem origem). Cache privado e descartável, fora do backup: até 5.000
-// artistas, 180 dias (30 dias para "não encontrado"). Nada disso roda no áudio.
+// Fonte: MusicBrainz pelo throttle comum (1,25 s). 0.22.1: em lotes — um pedido de links
+// Spotify→MusicBrainz para até 25 artistas, uma busca por id (arid) para os ligados e busca por nome
+// só para quem não tem link, aceita apenas com um único cadastro com esse nome (homônimos ficam sem
+// origem). Serviço ocupado (503/429) é repetido depois da espera comum. Cache privado e
+// descartável, fora do backup: até 5.000 artistas, 180 dias (30 dias para "não encontrado").
+// Nada disso roda no áudio.
 class ArtistOrigins : public QObject {
   Q_OBJECT
   Q_PROPERTY(int revision READ revision NOTIFY changed)
@@ -35,7 +38,7 @@ public:
 
   int revision() const { return m_revision; }
   QString status() const { return m_status; }
-  bool busy() const { return !m_active.isEmpty(); }
+  bool busy() const { return !m_active.isEmpty() || !m_pending.isEmpty(); }
 
   // Usado pelos testes e pela leitura das respostas.
   struct Record {
@@ -45,12 +48,26 @@ public:
   };
   static Record fromArtist(const QJsonObject &artist, const QString &name);
   static QString uniqueByName(const QJsonDocument &search, const QString &name, QJsonObject *artist);
+  static constexpr int kLinkBatch = 25;
+  // {id do artista no Spotify → ids MusicBrainz} de um /url com vários resource (ausente = sem link).
+  static QHash<QString, QStringList> parseLinks(const QJsonDocument &doc);
+  // {id MusicBrainz → artista} de uma busca arid.
+  static QHash<QString, QJsonObject> parseArtists(const QJsonDocument &doc);
+  static QUrl linkUrl(const QStringList &spotifyIds);
+  static QUrl aridUrl(const QStringList &mbids);
+  static QString statusText(int total, int known, int found, int failed, bool busy);
 
 signals:
   void changed();
 
 private:
+  struct Batch;
   void next();
+  void fetchRetry(const QUrl &url, int generation, std::function<void(int, const QJsonDocument &)> done, int attempt = 0);
+  void lookupLinked(const std::shared_ptr<Batch> &batch);
+  void lookupName(const std::shared_ptr<Batch> &batch, int index);
+  void deliver(Batch &batch, const QString &id, const Record &record);
+  void endBatch(const std::shared_ptr<Batch> &batch);
   void finish(const QString &id, const Record &record, bool cache);
   void updateStatus();
   void load();
@@ -63,7 +80,7 @@ private:
   QStringList m_pending, m_wanted;
   QHash<QString, QString> m_names;
   QSet<QString> m_failed;
-  QString m_active;
+  QSet<QString> m_active;
   int m_generation = 0;
   int m_revision = 0;
   QString m_status;

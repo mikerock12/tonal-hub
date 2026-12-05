@@ -23,9 +23,10 @@ import java.util.concurrent.Executors;
 
 /**
  * 0.22.0: city, country and genres of the queue's artists, for the queue search. Same rules as Windows
- * (src/queue/ArtistOrigins.cpp): MusicBrainz one artist at a time through the shared 1.25 s throttle,
- * identity by the Spotify→MusicBrainz link, name search only when exactly one entry has that name
- * (homonyms stay without origin). Private, discardable cache in cacheDir, outside the backup: up to
+ * (src/queue/ArtistOrigins.cpp). 0.22.1: batches through the shared 1.25 s throttle — one URL lookup
+ * for up to 25 Spotify links, one search by MusicBrainz id for the linked artists, and a name search
+ * only for artists without a link, accepted only when exactly one entry has that name (homonyms stay
+ * without origin). A busy service (503/429) is retried after the shared back-off. Private, discardable cache in cacheDir, outside the backup: up to
  * 5,000 artists, 180 days (30 days for "not found"). Network and disk run on one background thread.
  */
 final class ArtistOrigins {
@@ -63,8 +64,9 @@ final class ArtistOrigins {
     private List<String> wanted = new ArrayList<>();
     private Runnable listener;
     private boolean running, loaded, dirty;
-    private String active;
+    private final Set<String> active = new HashSet<>();
     private int sinceSave;
+    static final int LINK_BATCH = 25;
 
     private ArtistOrigins(File file) { this.file = file; }
 
@@ -81,13 +83,21 @@ final class ArtistOrigins {
             pending.add(a[0]);
         }
         wanted = ids;
+        failed.removeAll(ids); // a new request (queue opened or changed) retries what the service did not answer
         if (!running) { running = true; worker.execute(this::run); }
     }
 
-    /** Stops asking for more artists (the one in flight finishes and is cached). */
+    /** Background fill when the queue changes, without taking over the queue window's request. */
+    synchronized void prefetch(List<String[]> artists) {
+        if (listener != null) return;
+        request(artists, null);
+    }
+
+    synchronized boolean busy() { return !active.isEmpty() || !pending.isEmpty(); }
+
+    /** Detaches the queue window; the queue's artists keep loading in the background (light, low priority). */
     synchronized void stop(Runnable changed) {
         if (listener == changed) listener = null;
-        pending.clear();
     }
 
     synchronized Origin origin(String artistId) {
@@ -97,49 +107,100 @@ final class ArtistOrigins {
 
     synchronized String status() {
         if (wanted.isEmpty()) return "";
-        int known = 0, found = 0;
-        for (String id : wanted) { Origin o = cache.get(id); if (o == null) continue; known++; if (o.found) found++; }
-        boolean busy = active != null || !pending.isEmpty();
-        return busy ? "Origem e gênero (MusicBrainz): " + known + " de " + wanted.size() + " artistas da fila consultados…"
-                    : "Origem e gênero conhecidos para " + found + " de " + wanted.size() + " artistas da fila (MusicBrainz).";
+        int known = 0, found = 0, missing = 0;
+        for (String id : wanted) { Origin o = cache.get(id); if (o == null) { if (failed.contains(id)) missing++; continue; } known++; if (o.found) found++; }
+        return statusText(wanted.size(), known, found, missing, busy());
+    }
+
+    /** Same text as Windows (ArtistOrigins::updateStatus). */
+    static String statusText(int total, int known, int found, int failed, boolean busy) {
+        if (total <= 0) return "";
+        if (busy) return "Origem e gênero (MusicBrainz): " + (known * 100 / total) + "% · " + known + " de " + total + " artistas da fila consultados…";
+        return "Origem e gênero conhecidos para " + found + " de " + total + " artistas da fila (MusicBrainz)."
+                + (failed > 0 ? " " + failed + (failed == 1 ? " artista ficou" : " artistas ficaram") + " sem resposta do serviço; nova tentativa ao reabrir a fila." : "");
+    }
+
+    /** Origins of every credited artist of a track, merged for the search index (countries split by ';'). */
+    static final class Combined {
+        final String genres, cities, countries;
+        private final String detail;
+        Combined(String genres, String cities, String countries, String detail) { this.genres = genres; this.cities = cities; this.countries = countries; this.detail = detail; }
+        String detail() { return detail; }
+    }
+
+    /** Adds the credited artists to {@code wanted} ({id, name}) and merges the known origins. */
+    static Combined combine(ArtistOrigins origins, JSONArray credits, List<String[]> wanted) {
+        LinkedHashSet<String> genres = new LinkedHashSet<>(), cities = new LinkedHashSet<>(), countries = new LinkedHashSet<>(), countryNames = new LinkedHashSet<>();
+        String firstCity = "";
+        for (int a = 0; credits != null && a < credits.length() && a < 8; a++) {
+            JSONObject credit = credits.optJSONObject(a);
+            String id = credit == null ? "" : credit.optString("id");
+            if (id.isEmpty()) continue;
+            if (wanted != null) wanted.add(new String[]{id, credit.optString("name")});
+            Origin o = origins == null ? null : origins.origin(id);
+            if (o == null) continue;
+            for (String g : o.genres.split(", ")) if (!g.isEmpty()) genres.add(g);
+            for (String c : o.city.split("; ")) if (!c.isEmpty()) { cities.add(c); if (firstCity.isEmpty()) firstCity = c; }
+            if (!o.country.isEmpty() && countries.add(o.country)) {
+                String pt = QueueSearchNative.countryName(o.country);
+                countryNames.add(pt == null || pt.isEmpty() ? o.country : pt);
+            }
+        }
+        ArrayList<String> detail = new ArrayList<>();
+        if (!firstCity.isEmpty()) detail.add(firstCity);
+        if (!countryNames.isEmpty()) detail.add(String.join(" / ", countryNames));
+        ArrayList<String> g = new ArrayList<>(genres);
+        if (!g.isEmpty()) detail.add(g.size() > 1 ? g.get(0) + ", " + g.get(1) : g.get(0));
+        return new Combined(String.join(", ", genres), String.join("; ", cities), String.join(";", countries), String.join(" · ", detail));
     }
 
     private void run() {
         if (!loaded) { load(); loaded = true; notifyChanged(); }
         while (true) {
-            String id, name;
+            ArrayList<String> batch = new ArrayList<>();
+            Map<String, String> batchNames = new HashMap<>();
             synchronized (this) {
-                id = null;
                 long now = System.currentTimeMillis();
-                while (!pending.isEmpty()) {
+                while (!pending.isEmpty() && batch.size() < LINK_BATCH) {
                     String next = pending.iterator().next();
                     pending.remove(next);
                     Origin o = cache.get(next);
-                    if ((o == null || !o.fresh(now)) && !failed.contains(next)) { id = next; break; }
+                    if ((o == null || !o.fresh(now)) && !failed.contains(next)) { batch.add(next); batchNames.put(next, names.get(next)); }
                 }
-                if (id == null) { running = false; active = null; break; }
-                name = names.get(id);
-                active = id;
+                if (batch.isEmpty()) { running = false; active.clear(); break; }
+                active.addAll(batch);
             }
-            Origin result;
-            try { result = lookup(id, name); }
-            catch (InterruptedException e) { synchronized (this) { running = false; active = null; } return; }
-            catch (Exception e) { synchronized (this) { failed.add(id); } notifyChanged(); continue; }
+            Set<String> delivered = new HashSet<>();
+            try { lookupBatch(batch, batchNames, (id, origin) -> { delivered.add(id); deliver(id, origin); }); }
+            catch (InterruptedException e) { synchronized (this) { running = false; active.clear(); } return; }
+            catch (Exception ignored) { /* undelivered ids are marked below */ }
             synchronized (this) {
-                cache.put(id, result);
-                while (cache.size() > MAX) {
-                    String oldest = null; long at = Long.MAX_VALUE;
-                    for (Map.Entry<String, Origin> e : cache.entrySet())
-                        if (e.getValue().at < at && !wanted.contains(e.getKey())) { at = e.getValue().at; oldest = e.getKey(); }
-                    if (oldest == null) break;
-                    cache.remove(oldest);
-                }
-                dirty = true;
+                for (String id : batch) if (!delivered.contains(id)) failed.add(id);
+                active.removeAll(batch);
             }
-            if (++sinceSave >= 10) { sinceSave = 0; save(); }
+            save();
             notifyChanged();
         }
         save();
+        notifyChanged();
+    }
+
+    interface Sink { void accept(String id, Origin origin); }
+
+    private void deliver(String id, Origin result) {
+        synchronized (this) {
+            cache.put(id, result);
+            active.remove(id);
+            while (cache.size() > MAX) {
+                String oldest = null; long at = Long.MAX_VALUE;
+                for (Map.Entry<String, Origin> e : cache.entrySet())
+                    if (e.getValue().at < at && !wanted.contains(e.getKey())) { at = e.getValue().at; oldest = e.getKey(); }
+                if (oldest == null) break;
+                cache.remove(oldest);
+            }
+            dirty = true;
+        }
+        if (++sinceSave >= 25) { sinceSave = 0; save(); }
         notifyChanged();
     }
 
@@ -147,25 +208,92 @@ final class ArtistOrigins {
         main.post(() -> { Runnable l; synchronized (this) { l = listener; } if (l != null) l.run(); });
     }
 
-    private Origin lookup(String id, String name) throws Exception {
-        long now = System.currentTimeMillis();
-        Set<String> mbids = new LinkedHashSet<>();
-        try {
-            JSONObject link = WebRequest.musicBrainz("url?resource=" + WebRequest.encode("https://open.spotify.com/artist/" + id) + "&inc=artist-rels&fmt=json");
-            JSONArray relations = link.optJSONArray("relations");
-            if (relations != null) for (int i = 0; i < relations.length(); i++) {
-                JSONObject artist = relations.optJSONObject(i) == null ? null : relations.optJSONObject(i).optJSONObject("artist");
+    /** MusicBrainz through the shared throttle; a busy service (503/429) or a dropped connection is retried twice. */
+    private static JSONObject mb(String path) throws Exception {
+        for (int attempt = 0; ; attempt++) {
+            try { return WebRequest.musicBrainz(path); }
+            catch (WebRequest.Failure f) { if (attempt >= 2 || !(f.code == 429 || f.code == 503 || f.code >= 500)) throw f; }
+            catch (java.io.IOException e) { if (attempt >= 2) throw e; }
+        }
+    }
+
+    /** {spotify artist id → MusicBrainz ids} from one /url lookup with several resources (absent = no link). */
+    static Map<String, Set<String>> parseLinks(JSONObject response) {
+        Map<String, Set<String>> out = new HashMap<>();
+        if (response == null) return out;
+        JSONArray urls = response.optJSONArray("urls");
+        if (urls == null && response.has("resource")) urls = new JSONArray().put(response);
+        if (urls == null) return out;
+        for (int i = 0; i < urls.length(); i++) {
+            JSONObject url = urls.optJSONObject(i);
+            if (url == null) continue;
+            String resource = url.optString("resource");
+            int at = resource.lastIndexOf("/artist/");
+            if (at < 0) continue;
+            String id = resource.substring(at + 8);
+            int cut = id.indexOf('?');
+            if (cut >= 0) id = id.substring(0, cut);
+            Set<String> mbids = out.computeIfAbsent(id, k -> new LinkedHashSet<>());
+            JSONArray relations = url.optJSONArray("relations");
+            if (relations != null) for (int r = 0; r < relations.length(); r++) {
+                JSONObject rel = relations.optJSONObject(r);
+                JSONObject artist = rel == null ? null : rel.optJSONObject("artist");
                 if (artist != null && !artist.optString("id").isEmpty()) mbids.add(artist.optString("id"));
             }
-        } catch (WebRequest.Failure f) {
-            if (f.code != 404) throw f;
         }
-        if (mbids.size() > 1) return new Origin(name, "", "", "", now, false);
-        if (mbids.size() == 1)
-            return fromArtist(WebRequest.musicBrainz("artist/" + mbids.iterator().next() + "?fmt=json&inc=genres+tags"), name, now);
-        JSONObject search = WebRequest.musicBrainz("artist/?fmt=json&limit=10&query=" + WebRequest.encode("artist:\"" + name.replace("\"", "") + "\""));
-        JSONObject unique = uniqueByName(search, name);
-        return unique == null ? new Origin(name, "", "", "", now, false) : fromArtist(unique, name, now);
+        return out;
+    }
+
+    /** {MusicBrainz id → artist} from an arid search. */
+    static Map<String, JSONObject> parseArtists(JSONObject search) {
+        Map<String, JSONObject> out = new HashMap<>();
+        JSONArray artists = search == null ? null : search.optJSONArray("artists");
+        if (artists != null) for (int i = 0; i < artists.length(); i++) {
+            JSONObject a = artists.optJSONObject(i);
+            if (a != null && !a.optString("id").isEmpty()) out.put(a.optString("id"), a);
+        }
+        return out;
+    }
+
+    static String linkPath(List<String> ids) {
+        StringBuilder path = new StringBuilder("url?");
+        for (String id : ids) path.append("resource=").append(WebRequest.encode("https://open.spotify.com/artist/" + id)).append('&');
+        return path.append("inc=artist-rels&fmt=json").toString();
+    }
+
+    static String aridPath(java.util.Collection<String> mbids) {
+        StringBuilder q = new StringBuilder();
+        for (String mbid : mbids) { if (q.length() > 0) q.append(" OR "); q.append("arid:").append(mbid); }
+        return "artist/?fmt=json&limit=100&query=" + WebRequest.encode(q.toString());
+    }
+
+    private void lookupBatch(List<String> batch, Map<String, String> names, Sink sink) throws Exception {
+        Map<String, Set<String>> links;
+        try { links = parseLinks(mb(linkPath(batch))); }
+        catch (WebRequest.Failure f) { if (f.code != 404) throw f; links = new HashMap<>(); }
+        long now = System.currentTimeMillis();
+        Map<String, String> linked = new java.util.LinkedHashMap<>();
+        ArrayList<String> byName = new ArrayList<>();
+        for (String id : batch) {
+            Set<String> mbids = links.get(id);
+            if (mbids == null || mbids.isEmpty()) byName.add(id);
+            else if (mbids.size() > 1) sink.accept(id, new Origin(names.get(id), "", "", "", now, false)); // ambiguous link: abstain
+            else linked.put(id, mbids.iterator().next());
+        }
+        if (!linked.isEmpty()) {
+            Map<String, JSONObject> artists = parseArtists(mb(aridPath(new LinkedHashSet<>(linked.values()))));
+            for (Map.Entry<String, String> e : linked.entrySet()) {
+                JSONObject artist = artists.get(e.getValue());
+                if (artist == null) artist = mb("artist/" + e.getValue() + "?fmt=json&inc=genres+tags"); // merged id or not indexed yet
+                sink.accept(e.getKey(), fromArtist(artist, names.get(e.getKey()), System.currentTimeMillis()));
+            }
+        }
+        for (String id : byName) {
+            String name = names.get(id);
+            JSONObject search = mb("artist/?fmt=json&limit=10&query=" + WebRequest.encode("artist:\"" + name.replace("\"", "") + "\""));
+            JSONObject unique = uniqueByName(search, name);
+            sink.accept(id, unique == null ? new Origin(name, "", "", "", System.currentTimeMillis(), false) : fromArtist(unique, name, System.currentTimeMillis()));
+        }
     }
 
     static JSONObject uniqueByName(JSONObject search, String name) {

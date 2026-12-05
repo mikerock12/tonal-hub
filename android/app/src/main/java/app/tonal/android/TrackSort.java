@@ -11,13 +11,14 @@ import org.json.*;
 /** Temporary track orders shared by collection pages and the play queue (0.18.1).
  * Unknown values always go last; nothing is estimated. */
 final class TrackSort {
-    static final String[] MODES={"original","title","duration","artist","album","genre","plays","albumFavorites","followers"};
-    static final String[] LABELS={"Ordem original","Título A–Z","Duração","Artista A–Z","Álbum A–Z","Gênero A–Z","Mais tocadas (Spotify)","Favoritos do álbum","Seguidores do artista"};
+    static final String[] MODES={"original","position","title","duration","artist","album","genre","plays","albumFavorites","followers"};
+    static final String[] LABELS={"Ordem original","Posição 1 → fim","Título A–Z","Duração","Artista A–Z","Álbum A–Z","Gênero A–Z","Mais tocadas (Spotify)","Favoritos do álbum","Seguidores do artista"};
     private TrackSort(){}
 
     static String label(String mode,boolean descending){
         for(int i=0;i<MODES.length;i++)if(MODES[i].equals(mode)){
             if(mode.equals("original"))return LABELS[i];
+            if(mode.equals("position"))return descending?"Posição fim → 1":"Posição 1 → fim";
             String base=LABELS[i].replace(" A–Z","");
             boolean text=Arrays.asList("title","artist","album","genre").contains(mode);
             return base+(text?(descending?" Z–A":" A–Z"):(descending?" ↓":" ↑"));
@@ -62,6 +63,8 @@ final class TrackSort {
     /** Stable sort; the original list is never modified. */
     static <T> ArrayList<T> sorted(List<T> input,Function<T,JSONObject> track,String mode,boolean descending,MusicStore store){
         ArrayList<T> out=new ArrayList<>(input);if(mode.equals("original"))return out;
+        // 0.22.1: posição 1 → fim ou fim → 1 sobre a lista inteira recebida (coleção completa ou fila toda).
+        if(mode.equals("position")){if(descending)Collections.reverse(out);return out;}
         Collator collator=Collator.getInstance(new Locale("pt","BR"));collator.setStrength(Collator.PRIMARY);
         boolean textual=Arrays.asList("title","artist","album","genre").contains(mode);
         out.sort((x,y)->{JSONObject a=track.apply(x),b=track.apply(y);

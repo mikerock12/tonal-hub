@@ -39,4 +39,14 @@ auto advance=tonal::queue::align({"a","b","external","c"},{"b","c"});check(advan
 auto duplicate=tonal::queue::align({"a","a","b","c"},{"a","b"});check(duplicate.matches==std::vector<int>({0,2})&&duplicate.suffix==3);
 auto changed=tonal::queue::align({"a","b"},{"x","y"});check(changed.matches==std::vector<int>({-1,-1})&&changed.suffix==2);
 auto reordered=tonal::queue::align({"a","b","external","c","d"},{"a","c","external"});check(reordered.matches==std::vector<int>({0,3,2})&&reordered.suffix==3);
-std::cout<<"LISTENING_MIX_CORE_PASS order, restore identity, random selection, 2+1 cadence, novelty, exclusions, offline fallback, bounds, guest occurrence alignment\n";}
+// 0.22.1: Shake da coleção inteira (até 10.000) e janela da fila (500) com Aleatório sobre a coleção toda.
+{auto big=order(10000,7);check(big.size()==10000&&std::set<int>(big.begin(),big.end()).size()==10000);}
+{auto w=window(300,120,true,9);check(w.size()==300&&w.front()==0&&w.back()==299);}
+{auto w=window(2000,10,false,9);check(w.size()==500&&w.front()==0&&w.back()==499);}
+{auto w=window(2000,1200,false,9);check(w.size()==500&&w.front()==1200&&w.back()==1699);}
+{auto w=window(2000,1990,false,9);check(w.size()==10&&w.front()==1990);}
+{auto w=window(2000,1500,true,9);check(w.size()==500&&std::is_sorted(w.begin(),w.end())&&std::set<int>(w.begin(),w.end()).size()==500
+  &&std::find(w.begin(),w.end(),1500)!=w.end()&&w==window(2000,1500,true,9)&&w!=window(2000,1500,true,10));
+ int early=0,late=0;for(int i:w)(i<500?early:late)++;check(early>50&&late>300);} // sorteio da coleção inteira, não só das primeiras páginas
+check(window(10,10,true,1).empty()&&window(0,0,false,1).empty());
+std::cout<<"LISTENING_MIX_CORE_PASS order, restore identity, random selection, 2+1 cadence, novelty, exclusions, offline fallback, bounds, guest occurrence alignment, full-collection window\n";}
