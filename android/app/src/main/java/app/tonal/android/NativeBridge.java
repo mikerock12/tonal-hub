@@ -52,6 +52,28 @@ public final class NativeBridge {
         if(!active&&audio.transitionState()!=0){audio.pause();playing=false;}
         main.post(()->{if(epoch!=generation)return;synchronized(intent){intent.progress(uri,position,active);}java.util.function.BiConsumer<String,Integer> observer=progressObserver;if(observer!=null)observer.accept(uri,position);Transitions.onProgress(uri,position,active,eventAt);});
     }
+    // Nome, artistas e capa da faixa que o motor carregou (0.22.2). Uma música que um
+    // convidado da Jam pôs na fila não está na fila conhecida nem na biblioteca: sem isso a
+    // tela dependia de uma leitura da Web API, que pode estar limitada.
+    private static final java.util.LinkedHashMap<String,org.json.JSONObject> engineTracks=new java.util.LinkedHashMap<>(16,.75f,true){
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<String,org.json.JSONObject> eldest){return size()>16;}
+    };
+    /** Chamado pelo motor antes de onTrackInfo, na mesma thread. */
+    public static void onTrackMetadata(long epoch,String uri,String json){
+        if(epoch!=generation||uri==null||json==null||json.length()>16384)return;
+        try{
+            org.json.JSONObject item=new org.json.JSONObject(json);
+            if(!uri.equals(item.optString("uri"))||item.optString("name").trim().isEmpty())return;
+            synchronized(engineTracks){engineTracks.put(uri,item);}
+        }catch(org.json.JSONException ignored){}
+    }
+    /** Cópia dos metadados do motor (formato de faixa da Web API, sem ID do álbum) ou null. */
+    static org.json.JSONObject engineTrack(String uri){
+        synchronized(engineTracks){
+            org.json.JSONObject item=engineTracks.get(uri);
+            try{return item==null?null:new org.json.JSONObject(item.toString());}catch(org.json.JSONException e){return null;}
+        }
+    }
     /** Faixa carregada pelo motor, com a duração do catálogo (TrackChanged). */
     public static void onTrackInfo(long epoch,String uri,int duration){
         if(epoch!=generation)return;

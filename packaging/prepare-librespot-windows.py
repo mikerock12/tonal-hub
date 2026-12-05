@@ -91,6 +91,36 @@ text = replace(text, """    fn handle_stop(&mut self) {
 text = replace(text, """            info!("Not playing next track because there are no more tracks left in queue.");
             self.handle_stop();""", """            info!("Not playing next track because there are no more tracks left in queue.");
             self.handle_stop_kind(natural);""")
+# 0.22.2: a track added to the queue (a Jam guest's addition, add/set queue, a
+# resolved context) after the player already preloaded the next one is preloaded
+# too, so it arrives in time for the transition. Same rule as the Android vendor.
+text = replace(text, """            AddToQueue(add_to_queue) => self.connect_state.add_to_queue(add_to_queue.track, true),
+            SetQueue(set_queue) => self.connect_state.handle_set_queue(set_queue),""", """            AddToQueue(add_to_queue) => {
+                self.connect_state.add_to_queue(add_to_queue.track, true);
+                self.refresh_preload();
+            }
+            SetQueue(set_queue) => {
+                self.connect_state.handle_set_queue(set_queue);
+                self.refresh_preload();
+            }""")
+text = replace(text, """            .try_finish(&mut self.connect_state, &mut self.transfer_state)
+        {
+            self.add_autoplay_resolving_when_required();
+            true""", """            .try_finish(&mut self.connect_state, &mut self.transfer_state)
+        {
+            self.add_autoplay_resolving_when_required();
+            self.refresh_preload();
+            true""")
+text = replace(text, "    fn handle_preload_next_track(&mut self) {", """    fn refresh_preload(&mut self) {
+        if matches!(self.play_status,
+            SpircPlayStatus::Playing { preloading_of_next_track_triggered: true, .. }
+            | SpircPlayStatus::Paused { preloading_of_next_track_triggered: true, .. })
+        {
+            self.handle_preload_next_track();
+        }
+    }
+
+    fn handle_preload_next_track(&mut self) {""")
 spirc.write_text(text, encoding="utf-8")
 
 # Same start-of-track marker as android/native/vendor/librespot-playback: one

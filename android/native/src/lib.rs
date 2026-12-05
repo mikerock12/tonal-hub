@@ -34,6 +34,27 @@ impl log::Log for EngineLogger {
     fn flush(&self) {}
 }
 
+/// Metadata of the track the engine just loaded, in the Web API track shape the app
+/// already reads (name, artists, album.images, duration_ms). Bounded; no lyrics, no tokens.
+fn track_metadata(generation: u64, item: &librespot::metadata::audio::AudioItem) -> Result<(), String> {
+    let uri=item.track_id.to_uri().map_err(|e|e.to_string())?;
+    let clip=|s:&str|s.chars().take(300).collect::<String>();
+    let mut artists=Vec::new();let mut album=String::new();
+    if let librespot::metadata::audio::UniqueFields::Track{artists:credited,album:name,..}=&item.unique_fields {
+        for artist in credited.iter().take(8) {artists.push(serde_json::json!({"name":clip(&artist.name),"id":artist.id.to_id().unwrap_or_default()}));}
+        album=clip(name);
+    }
+    let mut covers:Vec<_>=item.covers.iter().filter(|c|c.url.starts_with("https://")&&c.url.len()<=512).collect();
+    covers.sort_by(|a,b|b.width.cmp(&a.width));
+    let images:Vec<_>=covers.iter().take(3).map(|c|serde_json::json!({"url":c.url,"width":c.width,"height":c.height})).collect();
+    let json=serde_json::json!({"uri":uri,"name":clip(&item.name),"duration_ms":item.duration_ms,"explicit":item.is_explicit,
+        "artists":artists,"album":{"name":album,"images":images},"source":"engine"}).to_string();
+    let env=JVM.get().ok_or("JVM unavailable")?.attach_current_thread_permanently().map_err(|e|e.to_string())?;
+    let uri=env.new_string(uri).map_err(|e|e.to_string())?;let uri=env.auto_local(uri);
+    let json=env.new_string(json).map_err(|e|e.to_string())?;let json=env.auto_local(json);
+    call_void("onTrackMetadata","(JLjava/lang/String;Ljava/lang/String;)V",&[JValue::Long(generation as jlong),JValue::Object(uri.as_ref()),JValue::Object(json.as_ref())])
+}
+
 fn call_void(name: &str, sig: &str, args: &[JValue]) -> Result<(), String> {
     let mut env = JVM.get().ok_or("JVM unavailable")?.attach_current_thread_permanently().map_err(|e|e.to_string())?;
     let class: &JClass = BRIDGE.get().ok_or("Bridge unavailable")?.as_obj().into();
@@ -199,6 +220,9 @@ pub extern "system" fn Java_app_tonal_android_NativeBridge_nativeStart(mut env: 
                             PlayerEvent::Playing{..} => {key_failures=0;first_failure=None;},
                             // Duração da faixa que começa: as transições armam pelo PCM, também em segundo plano.
                             PlayerEvent::TrackChanged{audio_item} => {
+                                // Name, artists and cover as the engine loaded them: a track a Jam guest
+                                // queued is shown right away, without a Web API read (which may be limited).
+                                if generation==GENERATION.load(Ordering::SeqCst) {let _=track_metadata(generation,audio_item);}
                                 if generation==GENERATION.load(Ordering::SeqCst) {if let Some(vm)=JVM.get(){if let Ok(env)=vm.attach_current_thread_permanently(){if let Ok(uri)=env.new_string(audio_item.track_id.to_uri().unwrap_or_default()){let uri=env.auto_local(uri);let _=call_void("onTrackInfo","(JLjava/lang/String;I)V",&[JValue::Long(generation as jlong),JValue::Object(uri.as_ref()),JValue::Int(audio_item.duration_ms.min(i32::MAX as u32) as i32)]);}}}}
                             },
                             // Jam membership pushed by the service (see spirc handle_session_update).

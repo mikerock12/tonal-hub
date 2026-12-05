@@ -55,37 +55,52 @@ public final class MainActivity extends Activity {
             if(duration>0&&this.durationMs<=0)this.durationMs=duration;
             return;
         }
-        JSONObject localRow=null;
-        for(int n=0;n<orderedQueue.size()&&localRow==null;n++){
-            int i=(orderedCursor+n)%orderedQueue.size();
-            if(uri.equals(orderedQueue.get(i).optString("uri")))localRow=orderedQueue.get(i);
+        JSONObject stored=MusicStore.get(this).storedTrack("Spotify|||"+uri),engine=NativeBridge.engineTrack(uri);
+        JSONObject row=engineRow(orderedQueue,orderedCursor,uri,duration,stored,engine);
+        positionMs=0;positionAt=SystemClock.elapsedRealtime();
+        expectedUri="";setTrack(row);
+        // Missing album id/date (engine) or everything (placeholder): one read when allowed.
+        if(row.optBoolean("unresolved")||row.optString("source").equals("engine")&&stored.optString("albumId").isEmpty())resolveTrack(uri);
+    }
+    /**
+     * Row shown for the track the engine just loaded (0.22.2): the known queue, then the
+     * library, then the engine's own metadata (a Jam guest's track), else a neutral placeholder
+     * that still carries the engine duration, so the bar follows the new track from zero
+     * instead of staying frozen at the end of the previous one.
+     */
+    static JSONObject engineRow(List<JSONObject> queue,int cursor,String uri,int duration,JSONObject stored,JSONObject engine){
+        for(int n=0;n<queue.size();n++){
+            int i=(cursor+n)%queue.size();
+            if(uri.equals(queue.get(i).optString("uri")))return queue.get(i);
         }
-        if(localRow==null){
-            JSONObject stored=MusicStore.get(this).storedTrack("Spotify|||"+uri);
-            if(stored.length()>0&&!MusicStore.unresolved(stored)){
-                localRow=new JSONObject();
-                MusicStore.put(localRow,"uri",uri);
-                MusicStore.put(localRow,"name",stored.optString("title"));
-                MusicStore.put(localRow,"duration_ms",duration>0?duration:stored.optInt("durationMs"));
-                JSONObject artist=new JSONObject();
-                MusicStore.put(artist,"name",stored.optString("artist"));
-                MusicStore.put(artist,"id",stored.optString("artistId"));
-                MusicStore.put(localRow,"artists",new JSONArray().put(artist));
-                JSONObject album=new JSONObject();
-                MusicStore.put(album,"name",stored.optString("album"));
-                MusicStore.put(album,"id",stored.optString("albumId"));
-                if(!stored.optString("image").isEmpty()){
-                    JSONObject img=new JSONObject();
-                    MusicStore.put(img,"url",stored.optString("image"));
-                    MusicStore.put(album,"images",new JSONArray().put(img));
-                }
-                MusicStore.put(localRow,"album",album);
+        JSONObject row=new JSONObject();
+        MusicStore.put(row,"uri",uri);
+        if(stored!=null&&stored.length()>0&&!MusicStore.unresolved(stored)){
+            MusicStore.put(row,"name",stored.optString("title"));
+            MusicStore.put(row,"duration_ms",duration>0?duration:stored.optInt("durationMs"));
+            JSONObject artist=new JSONObject();
+            MusicStore.put(artist,"name",stored.optString("artist"));
+            MusicStore.put(artist,"id",stored.optString("artistId"));
+            MusicStore.put(row,"artists",new JSONArray().put(artist));
+            JSONObject album=new JSONObject();
+            MusicStore.put(album,"name",stored.optString("album"));
+            MusicStore.put(album,"id",stored.optString("albumId"));
+            if(!stored.optString("image").isEmpty()){
+                JSONObject img=new JSONObject();
+                MusicStore.put(img,"url",stored.optString("image"));
+                MusicStore.put(album,"images",new JSONArray().put(img));
             }
+            MusicStore.put(row,"album",album);
+            return row;
         }
-        if(localRow!=null){
-            positionMs=0;positionAt=SystemClock.elapsedRealtime();
-            expectedUri="";setTrack(localRow);
-        }else resolveTrack(uri);
+        if(engine!=null&&uri.equals(engine.optString("uri"))&&!engine.optString("name").trim().isEmpty()){
+            if(duration>0)MusicStore.put(engine,"duration_ms",duration);
+            return engine;
+        }
+        MusicStore.put(row,"name",MusicStore.UNRESOLVED_TITLE);
+        MusicStore.put(row,"duration_ms",duration);
+        MusicStore.put(row,"unresolved",true);
+        return row;
     }
     // Unknown track from the engine: read its metadata instead of showing a placeholder.
     private String resolvingUri="";
@@ -618,7 +633,7 @@ public final class MainActivity extends Activity {
     }
     void playPersonalMix(JSONArray values,boolean random,boolean discovery){ArrayList<JSONObject> tracks=new ArrayList<>();for(Object v:MusicStore.values(values)){JSONObject t=(JSONObject)v;if(t.optString("provider").equals("Local")){if(tracks.isEmpty()){playLocal(new File(t.optString("localFile")),t.optString("title"));return;}continue;}if(!t.optString("provider").equals("Spotify"))continue;JSONObject item=new JSONObject();MusicStore.put(item,"uri",t.optString("uri"));MusicStore.put(item,"name",t.optString("title"));MusicStore.put(item,"duration_ms",t.optInt("durationMs"));JSONObject artist=new JSONObject();MusicStore.put(artist,"name",t.optString("artist"));MusicStore.put(artist,"id",t.optString("artistId"));MusicStore.put(item,"artists",new JSONArray().put(artist));JSONObject album=new JSONObject();MusicStore.put(album,"name",t.optString("album"));MusicStore.put(album,"id",t.optString("albumId"));if(t.optInt("year")>0)MusicStore.put(album,"release_date",String.valueOf(t.optInt("year")));JSONObject img=new JSONObject();MusicStore.put(img,"url",t.optString("image"));MusicStore.put(album,"images",new JSONArray().put(img));MusicStore.put(item,"album",album);tracks.add(item);}if(!tracks.isEmpty()){if(random||discovery)playMix(tracks,0,random,discovery,false);else playTracks(tracks,0,"",tracks.get(0));}}
     void trackPersonalMenu(JSONObject track){MusicPanel.trackMenu(this,api,track);}
-    private void setTrack(JSONObject item){if(!item.optString("uri").equals(currentUri)){seekGuardUntil=0;lastEnginePositionAt=0;queueRevision++;}if(!item.optString("uri").equals(currentUri)&&!orderedQueue.isEmpty()){int found=-1;for(int i=orderedCursor;i<orderedQueue.size();i++)if(item.optString("uri").equals(orderedQueue.get(i).optString("uri"))){found=i;break;}if(found<0){if(jamClient==null||!jamClient.active()){orderedQueue.clear();orderedCursor=0;}}else orderedCursor=found;}MusicStore journal=MusicStore.get(this);journal.select(MusicStore.spotifyTrack(item));if(musicMetadata==null){if(journal.metadata!=null)journal.metadata.close();musicMetadata=new MusicMetadata(journal,api);journal.metadata=musicMetadata;}musicMetadata.enrich(journal.current);currentTrack=item;currentUri=item.optString("uri");if(!currentUri.isEmpty()&&!currentUri.equals(queriedLikeUri)){queriedLikeUri=currentUri;String requested=currentUri;String likePath="me/library/contains?uris="+SpotifyClient.encode(requested);if(!api.isBlocked("GET",likePath)||api.hasCached(likePath))api.get(likePath,r->{JSONArray items=r.optJSONArray("items");if(requested.equals(currentUri)&&items!=null&&items.length()>0)MusicStore.get(this).favorite(MusicStore.spotifyTrack(item),items.optBoolean(0));},error->{});}now.setText(item.optString("name"));byline.setText(CatalogScreen.artists(item));durationMs=item.optInt("duration_ms");artwork.load(nowCover,journal.current.optString("image"));}
+    private void setTrack(JSONObject item){if(!item.optString("uri").equals(currentUri)){seekGuardUntil=0;lastEnginePositionAt=0;queueRevision++;}if(!item.optString("uri").equals(currentUri)&&!orderedQueue.isEmpty()){int found=-1;for(int i=orderedCursor;i<orderedQueue.size();i++)if(item.optString("uri").equals(orderedQueue.get(i).optString("uri"))){found=i;break;}if(found<0){if(jamClient==null||!jamClient.active()){orderedQueue.clear();orderedCursor=0;}}else orderedCursor=found;}MusicStore journal=MusicStore.get(this);journal.select(item.optBoolean("unresolved")?MusicStore.unresolvedSpotify(item.optString("uri")):MusicStore.spotifyTrack(item));if(musicMetadata==null){if(journal.metadata!=null)journal.metadata.close();musicMetadata=new MusicMetadata(journal,api);journal.metadata=musicMetadata;}musicMetadata.enrich(journal.current);currentTrack=item;currentUri=item.optString("uri");if(!currentUri.isEmpty()&&!currentUri.equals(queriedLikeUri)){queriedLikeUri=currentUri;String requested=currentUri;String likePath="me/library/contains?uris="+SpotifyClient.encode(requested);if(!api.isBlocked("GET",likePath)||api.hasCached(likePath))api.get(likePath,r->{JSONArray items=r.optJSONArray("items");if(requested.equals(currentUri)&&items!=null&&items.length()>0)MusicStore.get(this).favorite(MusicStore.spotifyTrack(item),items.optBoolean(0));},error->{});}now.setText(item.optString("name"));byline.setText(CatalogScreen.artists(item));durationMs=item.optInt("duration_ms");artwork.load(nowCover,journal.current.optString("image"));}
     private void updatePlayer(JSONObject json){if(local||!NativeBridge.ready)return;JSONObject device=json.optJSONObject("device");if(engineDeviceId.isEmpty())try{engineDeviceId=new String(java.nio.file.Files.readAllBytes(new File(new File(getFilesDir(),SpotifyClient.ENGINE_CACHE),"device-id").toPath()),StandardCharsets.UTF_8).trim();}catch(IOException ignored){}if(device==null||engineDeviceId.isEmpty()||!engineDeviceId.equals(device.optString("id")))return;JSONObject item=json.optJSONObject("item");if(item!=null){if(!expectedUri.isEmpty()){if(!expectedUri.equals(item.optString("uri"))&&SystemClock.elapsedRealtime()<expectedUntil)return;expectedUri="";}String confirmedContext=ContextQueue.contextUri(json);boolean confirmedShuffle=json.optBoolean("shuffle_state");if(!confirmedContext.isEmpty()&&!confirmedContext.equals(queueContext)){queueContext=confirmedContext;if(orderedQueue.isEmpty())queueRevision++;}if(json.has("shuffle_state")&&confirmedShuffle!=queueShuffled){queueShuffled=confirmedShuffle;if(orderedQueue.isEmpty())queueRevision++;}if(!item.optString("uri").equals(currentUri)||currentTrack==null||Artwork.url(currentTrack).isEmpty())setTrack(item);int remote=json.optInt("progress_ms");long now=SystemClock.elapsedRealtime();if((lastEnginePositionAt==0||now-lastEnginePositionAt>10000)&&(now>=seekGuardUntil||Math.abs(remote-seekTarget)<=SEEK_TOLERANCE_MS)){positionMs=PositionSync.reconcile(currentPosition(),remote,clockPlaying);positionAt=now;}else{positionMs=currentPosition();positionAt=now;}clockPlaying=NativeBridge.playing&&json.optBoolean("is_playing");durationMs=item.optInt("duration_ms");}}
     private static void changedText(TextView view,String value){if(!value.contentEquals(view.getText()))view.setText(value);}
     /** Posição no som: desconta a pré-rolagem das transições (o motor está adiantado). */

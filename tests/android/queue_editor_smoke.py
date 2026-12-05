@@ -179,7 +179,8 @@ for _ in range(40):
     time.sleep(0.5)
 (OUTPUT / "track-placeholder-checks.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 assert report and report.get("pass") is True, report
-print(f"PASS Android unresolved track title, repair query and full-collection Random window ({report['checks']} checks)")
+assert report.get("guestTrackChecks") is True, report
+print(f"PASS Android unresolved track title, Jam guest track from the engine, repair query and full-collection Random window ({report['checks']} checks)")
 
 def launch_long_queue(*extras):
     adb("shell", "am", "force-stop", PACKAGE)

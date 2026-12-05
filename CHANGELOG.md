@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.22.2 — 05/12/2026 (Música de convidado da Jam)
+
+- **Transição com a música de um amigo na Jam:**
+  - Quando alguém adicionava uma música à fila depois de o motor já ter pré-carregado a próxima, a nova não era pré-carregada.
+  - Ela chegava atrasada e a troca era feita sem efeito.
+  - Agora o motor pré-carrega a música que passou a ser a próxima (adição à fila, fila trocada ou atualização da Jam), no Android e no Windows.
+- **Nome e barra de tempo (Android):**
+  - O motor informa nome, artistas e capa da faixa que carregou. A música do convidado aparece com o nome real, também com a Web API limitada e com o app em segundo plano.
+  - A tela passa para a nova faixa na hora, com a duração do motor. A barra não fica mais parada no fim da música anterior.
+- Windows e Android em 0.22.2 (versionCode 65). Detalhes e limites: [docs/JAM_GUEST_TRACK_0222.md](docs/JAM_GUEST_TRACK_0222.md).
+
 ## 0.22.1 — 04/12/2026 (Nome da faixa, origem dos artistas em lote e modos sobre a seleção inteira)
 
 - **Nome estranho na música (Android):** com o app fechado ou em segundo plano, o serviço gravava "Faixa Spotify • <código>" como título de uma faixa ainda desconhecida, e o título ficava salvo.
