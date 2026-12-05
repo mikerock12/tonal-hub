@@ -1,0 +1,51 @@
+{
+  "version": "0.22.2",
+  "androidVersionCode": 65,
+  "release": "https://github.com/mikerock12/tonal-hub/releases/tag/v0.22.2",
+  "productCommit": "de29454",
+  "assets": [
+    {
+      "name": "Tonal-Android-0.22.2-arm64-v8a.apk",
+      "sha256": "1e1cf28b2d5399a5cfc2d13ee2f0bab2a9fc2116fcecf98463df3ce83c0d28b8",
+      "bytes": 36583872
+    },
+    {
+      "name": "Tonal-Android-0.22.2-local.apk",
+      "sha256": "d262d34c5fce39e71ac01599464355210042af83a2b961caf5e2c91301848267",
+      "bytes": 59336639
+    },
+    {
+      "name": "Tonal-Hub-0.22.2-local.zip",
+      "sha256": "90b138db7e362bbbf06e401627a0677772c9061aa3d1cf686c421d1b8abe510b",
+      "bytes": 125834273
+    },
+    {
+      "name": "Tonal-Hub-0.22.2.0-Windows-x64-Setup.exe",
+      "sha256": "1b9fe5c8dad876a8e6f624f582da7980b42ba5c930d8b0a670198c734d124a5f",
+      "bytes": 94087219
+    }
+  ],
+  "androidCertificateSha256": "464ae7cf34f4f145541569db215f8fcdef5deda1be31921d8e366eed20aa22c2",
+  "alignment16KiB": true,
+  "verifyApk": "verify_apk.py aprovado nos dois APKs (arm64 com --abis arm64-v8a): sem semente privada nem token de sessão; aapt: app.tonal.android versionCode 65, versionName 0.22.2",
+  "portableCheck": "TonalHub, IndieTonal e Tonalify iniciaram (exit 0), 1.450 arquivos, CRC do ZIP e executáveis idênticos ao build",
+  "librespotWindows": "librespot 0.8.0 recompilado por build-local.ps1 com o patch refresh_preload (4 ocorrências no spirc.rs preparado)",
+  "additionalPcToolsInstalled": [],
+  "productMerge": "ceff4489c40958f616ac5ac706f0124b661e8731",
+  "pullRequest": 101,
+  "remoteDigestsMatch": true,
+  "ci": "4/4 na primeira rodada (android-components, android-java, native-jam-transport, personal-library)",
+  "portal": {
+    "pullRequest": 117,
+    "merge": "be1b2d2",
+    "workerVersion": "d65965e4-5498-4c43-9337-b12deb19047a",
+    "verify": "npm run verify (npm test 68/68, build e dry-run) e wrangler deploy; o repositório do portal não tem checks no GitHub",
+    "productionChecked": [
+      "/api/releases/tonal-windows e tonal-android: v0.22.2 com SHA-256 iguais aos da release e nota com Jam",
+      "/download/tonal-windows e tonal-android: 302 para os assets v0.22.2",
+      "catalog.json com a nota 0.22.2"
+    ]
+  },
+  "privateBackupFolder": "1pRjBMO5x7acVV3ImUmKR7nbfNMFhr_x8",
+  "privateBackup": "18 arquivos (APK arm64, bundle e ZIP de fontes do merge ceff448 em partes de 7 MB na subpasta parts, dados pessoais permitidos do PC, documentação, evidências, MANIFEST, drive-parts e SHA256SUMS); tamanhos iguais aos locais, remontagem conferida localmente, bundle verificado e clonado, somente proprietário; hash remoto não fornecido pelo conector. A cópia de artifacts-0222.json no backup é anterior a este registro (pasta ainda pendente)."
+}
