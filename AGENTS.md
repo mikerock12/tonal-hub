@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 04/12/2026, Windows 0.22.1 e Android 0.22.1, versionCode 64. Para Living Sound 3D, Repertório V2 e fontes alternativas de letras, consulte a seção ao final. As seções anteriores são históricas.
+Estado atual: 05/12/2026, Windows 0.22.2 e Android 0.22.2, versionCode 65. Para Living Sound 3D, Repertório V2 e fontes alternativas de letras, consulte a seção ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -919,3 +919,15 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
   API, hashes, redirects, nota e catálogo conferidos). Backup privado `1QUhPmPmioLdG_EUCWYJjK9ZpmQCMpxPV` (18 arquivos,
   partes de 7 MB, somente proprietário). Evidências: docs/release-0221-tests.json e docs/artifacts-0221.json.
   Commits documentais posteriores não significam rebuild.
+
+## Música de convidado da Jam — 0.22.2 (05/12/2026)
+
+- Ler docs/JAM_GUEST_TRACK_0222.md. O player pede a próxima uma vez por faixa (`TimeToPreloadNextTrack`).
+  Toda mudança de fila depois disso (`AddToQueue`, `SetQueue`, contexto resolvido, atualização da Jam) chama
+  `refresh_preload` no Spirc. Nunca voltar a zerar `preloading_of_next_track_triggered` sem pedir a nova próxima.
+  O Windows recebe o mesmo trecho por `prepare-librespot-windows.py`.
+- Android: o nome, os artistas e a capa vêm do `AudioItem` do motor (`track_metadata` → `NativeBridge.onTrackMetadata`),
+  limitados e sem letras/credenciais. `MainActivity.engineRow` sempre troca a tela para a faixa do motor, com a
+  duração dele. Nenhuma leitura da Web API é necessária para mostrar a faixa; `tracks/{id}` só completa álbum/data.
+- Sem Jam real entre duas contas, Spotify autenticado no Android ou aparelho físico: não declarar a transição
+  com a música do convidado como testada ao vivo.

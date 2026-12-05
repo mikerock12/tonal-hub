@@ -1,0 +1,35 @@
+{
+  "version": "0.22.2",
+  "androidVersionCode": 65,
+  "recordedAtUtc": "2026-12-05T06:30:00Z",
+  "sample": "Fixtures sintéticas, build Windows real, AVD Tonal_Local_20261015 (x86_64); sem Jam real entre duas contas, sem Spotify ao vivo no Android e sem aparelho físico.",
+  "userReport": "Música adicionada por um amigo numa Jam: nome estranho, transição não aplicada e barra de tempo parada no fim por um bom tempo.",
+  "causes": {
+    "preload": "O player pede a próxima uma vez por faixa (TimeToPreloadNextTrack). AddToQueue/SetQueue só mudavam a fila e, no Android, a atualização da Jam que mantém a faixa audível zerava preloading_of_next_track_triggered sem pedir a nova próxima. A música do convidado era carregada do zero no fim da atual e a mescla terminava em 'a próxima música não chegou a tempo'.",
+    "ui": "A faixa do convidado não está na fila conhecida nem na biblioteca. A tela Android ficava na faixa anterior até ler tracks/{id} na Web API (que pode estar limitada) e ignorava os eventos de posição da nova URI: o relógio parava na duração da anterior."
+  },
+  "fix": {
+    "spirc": "refresh_preload depois de AddToQueue, SetQueue, contexto resolvido e da atualização da Jam (Android vendorizado; Windows por prepare-librespot-windows.py). Só age se o player já pediu a próxima.",
+    "engineMetadata": "lib.rs track_metadata envia nome, até 8 artistas, álbum, até 3 capas HTTPS e duração do AudioItem para NativeBridge.onTrackMetadata (16 KiB, 16 faixas por geração, cópias).",
+    "engineRow": "MainActivity.engineRow: fila conhecida, biblioteca, motor, senão 'Música do Spotify' com a duração do motor; a tela sempre troca para a faixa do motor com relógio em zero. PlaybackService grava o nome do motor."
+  },
+  "windows": {
+    "build": "packaging/build-local.ps1: CMake release e librespot 0.8.0 recompilado com o patch (4 ocorrências de refresh_preload no spirc.rs preparado)",
+    "ctestFirstRun": "22/24 (385,61 s): text_playlist_import 'asynchronous import timed out' e audio_integration 'no output underrun while reading ahead' falharam por tempo, com o emulador de outro projeto ligado no PC; nenhum dos dois usa o código alterado",
+    "ctestRerun": "24/24 (204,18 s), suíte inteira repetida",
+    "portable": "Tonal-Hub-0.22.2-local.zip: TonalHub, IndieTonal e Tonalify iniciaram (exit 0), 1.450 arquivos, CRC do ZIP e executáveis idênticos ao build",
+    "physicalAudio": false
+  },
+  "android": {
+    "nativeBuild": "Rust tonal_android (x86_64 e aarch64) recompilado com spirc.rs e lib.rs novos, sem avisos do crate",
+    "apk": "Tonal-Android-0.22.2-local.apk e -arm64-v8a.apk, versionCode 65, mesmo certificado (SHA-256 464ae7cf…22c2), zipalign 16 KiB, verify_apk aprovado",
+    "queueEditorSmoke": "tests/android/queue_editor_smoke.py 10/10 em 540×1200/210 e 10/10 em 320×640/160 (tela do CI)",
+    "trackChecks": "DebugTrackChecks 18 verificações (9 novas: metadados de outra geração e de outra URI ignorados, cópia independente, linha do convidado com nome/artista/capa reais e duração do motor, faixa sem dados com a duração do motor, fila e biblioteca com prioridade) + consulta de reparo; pass true nas duas resoluções",
+    "transitionSuites": "transitionSuite pass (0 underruns, 0 saídas diretas); transitionRealSuite pass (0 underruns nas transições, 1 no fim do fluxo, 0 quadros perdidos, 0 falhas do writer)",
+    "physicalDevice": false,
+    "spotifyAuthenticated": false,
+    "liveJam": false
+  },
+  "limits": "A pré-carga depois da mudança de fila foi conferida por revisão do código do Spirc e do player e por compilação, não numa Jam ao vivo. Transição com a música de um convidado ainda precisa ser confirmada no uso real.",
+  "additionalPcToolsInstalled": []
+}
