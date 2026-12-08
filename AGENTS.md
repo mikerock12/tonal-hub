@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 05/12/2026, Windows 0.22.2 e Android 0.22.2, versionCode 65. Para Living Sound 3D, Repertório V2 e fontes alternativas de letras, consulte a seção ao final. As seções anteriores são históricas.
+Estado atual: 07/12/2026, Windows 0.23.0 e Android 0.23.0, versionCode 66. Para Living Sound 3D, Repertório V2, fontes alternativas de letras e memória de reprodução, consulte as seções ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -937,3 +937,20 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
   API, hashes, redirects, nota e catálogo conferidos). Backup privado `1pRjBMO5x7acVV3ImUmKR7nbfNMFhr_x8` (18 arquivos,
   partes de 7 MB, somente proprietário). Evidências: docs/release-0222-tests.json e docs/artifacts-0222.json.
   Commits documentais posteriores não significam rebuild.
+
+## Memória de reprodução nos apps — 0.23.0 (07/12/2026)
+
+- Ler docs/PLAYBACK_MEMORY_0230.md. O núcleo compartilhado fica em `src/playback/PlaybackMemory.{hpp,cpp}`
+  (Windows direto via `PlaybackMemoryStore` + `QSaveFile`; Android via `android/muse/PlaybackMemoryJni.cpp` em
+  `libtonal_muse.so`). Não duplicar regras de sanitização, plano de retomada ou `shouldPreserveRestoredState` em QML/Java.
+- Nunca iniciar reprodução automaticamente ao abrir o app: restaurar sempre **pausado** e só iniciar som por ação
+  explícita do usuário (Play, Próxima/Anterior ou escolha na fila). Enquanto aguarda o Play, preservar o estado
+  restaurado frente a HTTP 204 e polls pausados obsoletos; ceder imediatamente a `is_playing == true`.
+- Nunca gravar credenciais, tokens, senhas ou URLs autenticadas (`OpenSubsonic`/`Jamendo`/`Spotify` `stream` removidos
+  na sanitização; apenas `https://` remoto; rejeitar `user:pass@`, parâmetros sensíveis, `..` e URIs internas).
+  Arquivos locais privados (`playback-memory*.json`) não entram no Git, nos pacotes nem no backup público; logout do
+  Spotify e Stop do IndieTonal apagam a memória local.
+- Windows `librespot` usa `tonal-queue-ready-v3` (`playqueue_at` e `playcontext_at`) com fallback Web API; Android Rust
+  `restore|...|queue|<index>|<uris>` usa `PlayingTrack::Index` para preservar ocorrências repetidas.
+- Sem Spotify autenticado ao vivo, servidor OpenSubsonic real ou aparelho físico nesta entrega; registrar limites
+  honestamente em docs/release-0230-tests.json.

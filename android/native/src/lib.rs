@@ -287,7 +287,7 @@ pub extern "system" fn Java_app_tonal_android_NativeBridge_nativeStart(mut env: 
                                     let Some(index)=selection_parts.next().and_then(|s|s.parse::<u32>().ok()) else {continue;};let source=selection_parts.next().unwrap_or_default();
                                     if options.playing_track.is_none(){options.playing_track=Some(PlayingTrack::Index(index));}
                                     if kind=="context"{spirc.load(LoadRequest::from_context_uri(source.to_owned(),options))}
-                                    else {let tracks:Vec<String>=source.split(',').filter(|s|s.starts_with("spotify:track:")).take(500).map(str::to_owned).collect();if tracks.is_empty(){continue;}spirc.load(LoadRequest::from_tracks(tracks,options))}
+                                    else {let tracks:Vec<String>=source.split(',').filter(|s|s.starts_with("spotify:track:")).take(500).map(str::to_owned).collect();if tracks.is_empty(){continue;}if !track.is_empty()&&tracks.get(index as usize).map(String::as_str)==Some(track){options.playing_track=Some(PlayingTrack::Index(index));}spirc.load(LoadRequest::from_tracks(tracks,options))}
                                 } else if selection.starts_with("spotify:album:")||selection.starts_with("spotify:playlist:") {spirc.load(LoadRequest::from_context_uri(selection.to_owned(),options))}
                                 else {let uri=if track.is_empty(){selection}else{track};if !uri.starts_with("spotify:track:"){continue;}spirc.load(LoadRequest::from_tracks(vec![uri.to_owned()],options))}
                             },

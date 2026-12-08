@@ -79,6 +79,12 @@ App::App(QObject *parent)
     });
     m_librespot->setAudioEngine(m_audio);
     m_player->setAudioEngine(m_audio);
+    m_player->setListeningMix(m_listeningMix);
+    if (QCoreApplication::organizationName() == QLatin1String("Tonal")) {
+        m_player->setMemoryFile(
+            QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) +
+            QStringLiteral("/playback-memory.json"));
+    }
     connect(m_music,&MusicCompanion::metadataRequested,this,[this](const QVariantMap &t){
         if(t.value("provider")!="Spotify"||!m_auth->isAuthenticated()||m_api->isRateLimited())return;
         if(!t.value("album").toString().isEmpty()&&!t.value("image").toString().isEmpty()&&!t.value("artistId").toString().isEmpty())return;
@@ -142,10 +148,13 @@ App::App(QObject *parent)
     });
     if (m_auth->isAuthenticated())
         m_librespot->start();
+    // Restaura última faixa, posição, contexto e fila em estado pausado (nunca auto-reproduz).
+    m_player->loadPlaybackMemory();
 }
 
 App::~App()
 {
+    m_player->savePlaybackMemoryNow();
     m_librespot->stop();
 }
 

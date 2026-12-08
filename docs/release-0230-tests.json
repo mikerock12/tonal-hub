@@ -1,0 +1,31 @@
+{
+  "version": "0.23.0",
+  "androidVersionCode": 66,
+  "recordedAtUtc": "2026-12-08T02:45:00Z",
+  "sample": "Fixtures sintéticas, builds reais Windows e Android, suítes CTest/QML/Java/Rust e AVD Tonal_Local_20261015 (x86_64); sem Spotify autenticado ao vivo, sem servidor OpenSubsonic real e sem aparelho físico.",
+  "userRequest": "Implementar memória nos apps para que, ao fechar e reabrir, continuem na última música, posição, playlist/álbum e fila em execução, bastando clicar em Play para continuar de onde estava.",
+  "windows": {
+    "build": "packaging/build-local.ps1: CMake release 0.23.0 (Tonal, IndieTonal, TonalHub) e librespot 0.8.0 recompilado com tonal-queue-ready-v3 (playqueue_at e playcontext_at)",
+    "ctestFull": "25/25 aprovados (189,42 s) incluindo playback_memory (56 verificações) e spotify_recovery (inclui SpotifyRecoveryTests::playbackMemory)",
+    "ctestTargeted0230": "5/5 aprovados (28,28 s) após bump para 0.23.0: playback_memory, indie_ui_smoke, hub_ui_smoke, spotify_recovery, audio_ui_smoke",
+    "companionCiSuite": "17/17 aprovados (135,83 s) em tests/companion (inclui TonalPlayerCompileCheck e TonalPlaybackMemoryChecks em /W4 sem avisos)",
+    "qmlAndThemes": "7/7 suítes aprovadas: lyrics/run_ui.py (9/9), playlist/run_ui.py (7/7), check_themes.py (358 checagens), check_style_lists.py, mix/run_ui.py (43/43), halloween_ui.py (3/3), christmas_ui.py (8/8)",
+    "jamTransport": "cargo test --manifest-path native/jam-transport/Cargo.toml --locked --release: 3/3 aprovados",
+    "portable": "Tonal-Hub-0.23.0-local.zip (125.932.237 bytes) e Tonal-Hub-0.23.0.0-Windows-x64-Setup.exe (94.158.972 bytes): TonalHub, IndieTonal e Tonalify iniciaram isolados (exit 0), 1.439 arquivos, zero arquivos privados/memória empacotados, CRC do ZIP e executáveis idênticos ao build",
+    "physicalAudio": false,
+    "spotifyAuthenticated": false
+  },
+  "android": {
+    "nativeBuild": "Rust tonal_android (x86_64 e aarch64) com restore|queue usando PlayingTrack::Index; C++ libtonal_muse.so (x86_64 e arm64-v8a) com PlaybackMemoryJni.cpp e binário tonal_playback_memory_checks",
+    "javaHostChecks": "6/6 suítes JDK 17 aprovadas: PlaybackSafetyChecks (20.084), SpotifyCatalogPolicyChecks (87), CatalogFormatChecks (21), LyricColorChecks (17), LivingCoreJavaChecks, PlaybackMemoryChecks (12)",
+    "gradleVariants": "compileReleaseJavaWithJavac, compileBenchmarkJavaWithJavac, compileComparisonJavaWithJavac e :automation:compileDebugJavaWithJavac aprovados; assembleRelease e assembleBenchmark aprovados",
+    "apk": "Tonal-Android-0.23.0-local.apk (59.483.715 bytes) e Tonal-Android-0.23.0-arm64-v8a.apk (36.673.268 bytes), versionCode 66, versionName 0.23.0, certificado SHA-256 464ae7cf34f4f145541569db215f8fcdef5deda1be31921d8e366eed20aa22c2, alinhamento 16 KiB e verify_apk.py aprovados nos dois APKs",
+    "avdNativeBinary": "out/android/muse/x86_64/tonal_playback_memory_checks executado na AVD Tonal_Local_20261015: PLAYBACK_MEMORY_CHECKS_PASS (56 checks)",
+    "avdDebugTrackChecks": "track-placeholder-checks.json gerado na AVD Tonal_Local_20261015 com 24/24 verificações aprovadas (pass: true, guestTrackChecks: true, playbackMemoryChecks: true — JNI real libtonal_muse.so, round-trip de álbum e fila de descoberta, descarte de segredos OpenSubsonic e IndieTonal)",
+    "avdQueueEditorSmoke": "8/10 etapas iniciais aprovadas na AVD local Tonal_Local_20261015 (incluindo DebugTrackChecks 24/24); timeout de 30 s no adb uiautomator dump na etapa 9 (teclado de pesquisa na fila). Suíte completa + halloweenTests também validada pelo job android-components do CI no PR.",
+    "physicalDevice": false,
+    "spotifyAuthenticated": false
+  },
+  "limits": "Não houve execução ao vivo com conta autenticada do Spotify, servidor OpenSubsonic real nem aparelho físico Android. Na AVD local sem KVM acelerado Linux, o uiautomator dump atingiu timeout de 30 s na etapa 9 de queue_editor_smoke após aprovar as 8 primeiras etapas e os 24 checks nativos/JNI de DebugTrackChecks.",
+  "additionalPcToolsInstalled": []
+}

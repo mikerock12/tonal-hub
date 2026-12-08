@@ -25,6 +25,7 @@ public:
  Q_INVOKABLE void applyModes(const QVariantList &queue,bool shake,bool random,bool discovery);
  void forgetApplied();
  void retainEditedQueue(const QVariantList &rows){cancel();m_appliedQueue=rows;emit changed();}
+ void restoreAppliedQueue(const QVariantList &rows,bool random,bool discovery);
  void setQueueCapacityExceeded(bool value){m_queueCapacityExceeded=value;}
  QVariantList previewQueue()const{return m_previewQueue;}
  bool discoveryEnabled()const{return m_activeDiscovery;}
