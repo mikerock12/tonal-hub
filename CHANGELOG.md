@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.23.2 — 08/12/2026 (Natal, Papai Noel e aba Letras)
+
+- **Aba Letras pelos favoritos (Tonalify, Windows):** abre a página Letras do próprio player, em vez de um segundo player flutuante. O painel da música ganhou botão de fechar e passou a consumir cliques e rolagem que nenhum controle tratou.
+- **Configurações gráficas (Windows):** perfis numa grade de botões arredondados de mesma largura, seções com divisória, controles alinhados e rodapé com botões em pílula.
+- **Estrela do seek no Natal (Windows e Android):** gira devagar e alterna suavemente entre ouro e prata a cada 7 s. Para com a música pausada.
+- **Papai Noel (Windows e Android):**
+  - quatro clipes novos: cerveja, guitarra, canto e cócegas;
+  - coreografia no motor C++ compartilhado: troca de clipe na batida, pelo menos 4 s por clipe, sino raro (no máximo a cada 6 s) e repertório conforme a energia da música;
+  - balanço e pulo na fase da batida; no Windows, a velocidade dos clipes segue o BPM;
+  - toque ou clique sorteia uma reação: aceno, cerveja, guitarra, canto, sino ou cócegas com o balão "Hô hô hô!";
+  - no Windows, a troca de clipe é uma transição suave entre duas camadas.
+- Windows e Android em 0.23.2 (versionCode 68). Detalhes e limites: [docs/NATAL_SANTA_LYRICS_0232.md](docs/NATAL_SANTA_LYRICS_0232.md).
+
 ## 0.23.1 — 08/12/2026 (Fila restaurada)
 
 - **A fila lembrada deixa de travar (Tonalify, Windows e Android):**

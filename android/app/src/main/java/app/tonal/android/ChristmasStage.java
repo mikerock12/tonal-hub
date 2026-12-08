@@ -31,8 +31,10 @@ import java.util.function.BooleanSupplier;
  */
 final class ChristmasStage extends FrameLayout implements Runnable {
     static final float SANTA_SHARE = .28f;
-    static final String DEFAULT_CLIP = "seasonal/santa.webp";
-    private static final long AMBIENT_HOLD_MS = 2500L;
+    static final String DEFAULT_CLIP = ChristmasMoves.DEFAULT_CLIP;
+    // O motor já segura cada clipe da coreografia por 4 s ou mais; aqui só absorve oscilações.
+    private static final long AMBIENT_HOLD_MS = 1200L;
+    private static final long BALLOON_MS = 1700L;
     private static final long CROSSFADE_MS = 200L;
     private static final int MAX_CACHED_CLIPS = 3;
     private static final ExecutorService CLIP_DECODER = Executors.newSingleThreadExecutor(r -> {
@@ -61,10 +63,15 @@ final class ChristmasStage extends FrameLayout implements Runnable {
     boolean running;
     float phase;
     LivingSceneView living;
-    // Toque no Papai Noel: sino ou giro por um instante, mesmo com a música pausada.
-    private long pokeUntilMs;
-    private int pokePose = 4, pokeCount;
+    // Toque no Papai Noel (0.23.2): uma reação sorteada (aceno, cerveja, guitarra, canto,
+    // sino) ou cócegas, com a duração do próprio clipe, mesmo com a música pausada.
+    private long pokeUntilMs, lastTapMs, squashStartMs, balloonUntilMs;
+    private int pokePose = ChristmasMoves.POSE_ACCENT, pokeCount;
     private float downX, downY;
+    private final java.util.Random reactions = new java.util.Random();
+    private final Paint balloonPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint balloonText = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF balloonBox = new RectF();
     private final Runnable configListener = () -> { removeCallbacks(this); post(this); invalidate(); };
 
     ChristmasStage(Context context, ImageView cover, BooleanSupplier playing, int overhang) {
@@ -85,31 +92,7 @@ final class ChristmasStage extends FrameLayout implements Runnable {
     }
 
     static String clipAssetForPose(int pose) {
-        switch (pose) {
-            case 0: // Idle
-            case 8: // Paused
-            case 9: // Buffering
-                return "seasonal/santa_idle.webp";
-            case 1: // Sway
-                return "seasonal/santa_sway.webp";
-            case 3: // DanceB
-                return "seasonal/santa_dance_b.webp";
-            case 4: // Accent
-                return "seasonal/santa_accent.webp";
-            case 5: // Handoff
-                return "seasonal/santa_handoff.webp";
-            case 6: // SkipTurn
-                return "seasonal/santa_skip.webp";
-            case 7: // Farewell
-                return "seasonal/santa_farewell.webp";
-            case 2: // DanceA
-            default:
-                return DEFAULT_CLIP;
-        }
-    }
-
-    static boolean isUrgentPose(int pose) {
-        return pose >= 4 && pose <= 7;
+        return ChristmasMoves.clipAssetForPose(pose);
     }
 
     private void syncSantaClip() {
@@ -123,7 +106,7 @@ final class ChristmasStage extends FrameLayout implements Runnable {
             return;
         }
         long now = SystemClock.uptimeMillis();
-        boolean urgent = (poked || !living.isLowBudgetProfile()) && isUrgentPose(pose);
+        boolean urgent = poked || (!living.isLowBudgetProfile() && ChristmasMoves.isUrgentPose(pose));
         if (urgent || santa == null || lastSwitchMs == 0L || (now - lastSwitchMs) >= AMBIENT_HOLD_MS) {
             pendingAsset = null;
             ambientPendingSinceMs = 0L;
@@ -280,9 +263,15 @@ final class ChristmasStage extends FrameLayout implements Runnable {
         if (a == MotionEvent.ACTION_UP && Math.abs(ev.getX() - downX) + Math.abs(ev.getY() - downY) < 24 * getResources().getDisplayMetrics().density) {
             LivingConfig c = LivingConfig.current;
             if (c.animationsOn() && c.profile != LivingNative.PROFILE_STATIC) {
+                long now = SystemClock.uptimeMillis();
+                boolean quick = now - lastTapMs < ChristmasMoves.QUICK_TAP_MS;
+                lastTapMs = now;
                 pokeCount++;
-                pokePose = pokeCount % 2 == 1 ? 4 : 6; // sino, depois giro
-                pokeUntilMs = SystemClock.uptimeMillis() + 1600;
+                pokePose = ChristmasMoves.pickReaction(reactions.nextDouble(), reactions.nextDouble(), quick);
+                pokeUntilMs = now + ChristmasMoves.reactionMs(pokePose);
+                squashStartMs = c.reduceMotion ? 0L : now;
+                balloonUntilMs = ChristmasMoves.showsBalloon(pokePose)
+                    ? now + Math.min(BALLOON_MS, ChristmasMoves.reactionMs(pokePose) - 100L) : 0L;
                 removeCallbacks(this);
                 post(this);
                 performClick();
@@ -298,6 +287,7 @@ final class ChristmasStage extends FrameLayout implements Runnable {
         boolean next = shouldRun();
         if (next != running) {
             running = next;
+            invalidate(); // apaga balão/tremor ao parar
             if (santa != null) {
                 if (next) santa.start();
                 else santa.stop();
@@ -395,6 +385,12 @@ final class ChristmasStage extends FrameLayout implements Runnable {
             int side = Math.round(art.width() * share), right = Math.round(art.right + art.width() * .008f), bottom = Math.round(art.bottom + art.width() * .006f);
             float dx = living != null ? living.santaOffsetX() * side : 0f, dy = living != null ? living.santaOffsetY() * side : 0f;
             float tilt = living != null ? living.santaTiltDeg() : 0f, bounce = living != null ? living.santaBounce() : 1f;
+            long now = SystemClock.uptimeMillis();
+            boolean motion = !LivingConfig.current.reduceMotion && running;
+            // Cócegas: tremor curto; toque: achatamento rápido (ambos terminam sozinhos).
+            if (motion && now < pokeUntilMs && pokePose == ChristmasMoves.POSE_TICKLE)
+                dx += (float) Math.sin(now / 19.0) * side * 0.014f;
+            float squash = motion && squashStartMs > 0L ? ChristmasMoves.squashAt(now - squashStartMs) : 1f;
             // Sombra de contato discreta sob o Noel para integração 3D na moldura.
             shadowPaint.setStyle(Paint.Style.FILL);
             shadowPaint.setColor(0x52050d16);
@@ -405,6 +401,7 @@ final class ChristmasStage extends FrameLayout implements Runnable {
             canvas.rotate(tilt);
             canvas.scale(bounce, bounce);
             canvas.translate(-cx, -cy);
+            if (squash != 1f) canvas.scale(2f - squash, squash, cx, bottom);
             target.set(Math.round(right - side + dx), Math.round(bottom - side + dy), Math.round(right + dx), Math.round(bottom + dy));
             if (previousSanta != null) {
                 float t = LivingConfig.current.reduceMotion ? 1f : Math.max(0f, Math.min(1f, (SystemClock.uptimeMillis() - crossfadeStartMs) / (float) CROSSFADE_MS));
@@ -426,7 +423,25 @@ final class ChristmasStage extends FrameLayout implements Runnable {
             santa.draw(canvas);
             if (previousSanta != null) santa.setAlpha(255);
             canvas.restore();
+            if (now < balloonUntilMs) drawBalloon(canvas, right - side * 0.98f, bottom - side * 1.02f, side);
         }
+    }
+
+    private void drawBalloon(Canvas canvas, float left, float top, int side) {
+        String text = pokePose == ChristmasMoves.POSE_SING ? "\u266A Jingle bells! \u266A" : "H\u00f4 h\u00f4 h\u00f4!";
+        balloonText.setTextSize(Math.max(9f * getResources().getDisplayMetrics().density, side * 0.085f));
+        balloonText.setFakeBoldText(true);
+        balloonText.setColor(0xFF8A1210);
+        float w = balloonText.measureText(text) + side * 0.12f, h = balloonText.getTextSize() + side * 0.07f;
+        balloonBox.set(left, top, left + w, top + h);
+        balloonPaint.setStyle(Paint.Style.FILL);
+        balloonPaint.setColor(0xFFF7F9FF);
+        canvas.drawRoundRect(balloonBox, h / 2f, h / 2f, balloonPaint);
+        balloonPaint.setStyle(Paint.Style.STROKE);
+        balloonPaint.setStrokeWidth(Math.max(1f, side * 0.008f));
+        balloonPaint.setColor(0xFFCF1C19);
+        canvas.drawRoundRect(balloonBox, h / 2f, h / 2f, balloonPaint);
+        canvas.drawText(text, left + side * 0.06f, top + h / 2f - (balloonText.descent() + balloonText.ascent()) / 2f, balloonText);
     }
 
     /** Holds the cover in its usual place while the layers reach into the card's padding. */

@@ -88,6 +88,10 @@ Dialog {
     property bool textPlaylistAvailable:false
     signal textPlaylistRequested()
     signal homeRequested()
+    // Tonalify (0.23.2): a aba Letras abre a página de letra do próprio player, sem um
+    // segundo player flutuante. O IndieTonal continua usando a página da música daqui.
+    property bool externalLyrics:false
+    signal lyricsRequested()
     signal jamRequested()
     signal textPlaylistResume(string id)
     property int position: 0
@@ -146,6 +150,7 @@ Dialog {
         if(lyricTrack!==track){lyricTrack=track;translatedTrack="";if(!controller.lines.length&&!controller.busy)controller.fetchLyrics()}
         if(autoTranslation&&!controller.busy&&controller.lines.length&&translatedTrack!==track){translatedTrack=track;controller.translate("auto")}
     }
+    function openLyricsTab(){if(externalLyrics){lyricsRequested();close();return}tabs.currentIndex=2;songPages.positionViewAtIndex(1,ListView.Beginning)}
     function showSong(){tabs.currentIndex=2;songPages.positionViewAtIndex(0,ListView.Beginning);open();ensureLyrics()}
     property bool followLyrics: true
     property int highlighted: -1
@@ -163,7 +168,8 @@ Dialog {
     title: "Sua música"
     palette.window:tone.panel;palette.windowText:tone.text;palette.text:tone.text;palette.base:tone.card;palette.button:tone.accentDeep;palette.buttonText:tone.text;palette.highlight:tone.accent;palette.light:Qt.rgba(1,1,1,0.12);palette.midlight:Qt.rgba(1,1,1,0.2)
     standardButtons: Dialog.NoButton
-    background: Rectangle { color: panel.tone.panel; radius: 18; border.color: panel.tone.divider }
+    background: Rectangle { color: panel.tone.panel; radius: 18; border.color: panel.tone.divider
+        MouseArea {objectName:"songPanelEdgeGuard";anchors.fill:parent;acceptedButtons:Qt.AllButtons;onWheel:wheel=>wheel.accepted=true} }
     function playSelection(index){
         if(pagedLibrary&&allLibrary&&drillTracks===null){
             if(mixController)mixController.play([displayTracks[index]],0,false,false,false)
@@ -214,6 +220,9 @@ Dialog {
     onVisibleChanged: if(audioEngine) audioEngine.visualizerActive=visible && tabs.currentIndex===2 && songPages.currentIndex===1 && (controller.background==="Ondas" || controller.background==="Espectro")
     Rectangle {
         objectName:"songPanelBody";anchors.fill:parent;color:panel.tone.panel
+        // O painel não é modal: um clique numa área sem controle (capa, cenário, margens)
+        // não pode atravessar e acionar o que está atrás, como os álbuns do início.
+        MouseArea {objectName:"songPanelClickGuard";anchors.fill:parent;z:-1;acceptedButtons:Qt.AllButtons;preventStealing:false;onWheel:wheel=>wheel.accepted=true}
     ColumnLayout {
         anchors.fill: parent; spacing: 10
         RowLayout {
@@ -223,7 +232,8 @@ Dialog {
             ActionIcon { accentInk:panel.tone.accent;symbol:"plus";description:"Adicionar à playlist"; enabled: !!panel.controller.current.title; onClicked: addMenu.open() }
             ActionIcon {accentInk:panel.tone.accent;symbol:"share";description:"Compartilhar música";visible:panel.controller.current.provider==="Spotify";onClicked:shareSong.present(panel.controller.current)}
 
-            ActionIcon {accentInk:panel.tone.accent;symbol:tabs.currentIndex===2?"home":"close";description:tabs.currentIndex===2?"Ir para o início":"Fechar";onClicked:{if(tabs.currentIndex===2)panel.homeRequested();panel.close()}}
+            ActionIcon {objectName:"songHomeButton";accentInk:panel.tone.accent;symbol:"home";description:"Ir para o início";visible:tabs.currentIndex===2;onClicked:{panel.homeRequested();panel.close()}}
+            ActionIcon {objectName:"musicPanelClose";accentInk:panel.tone.accent;symbol:"close";description:"Fechar";onClicked:panel.close()}
             Menu { id: addMenu; Repeater { model: panel.controller.playlists; MenuItem { required property var modelData; text: modelData.name; onTriggered: panel.controller.addToPlaylist(modelData.id,panel.controller.current) } } MenuItem { text: "Criar playlist…"; onTriggered: createDialog.open() } MenuItem {text:"Criar com Text to Tonalify…";visible:panel.textPlaylistAvailable;onTriggered:panel.textPlaylistRequested()} }
         }
         Label { visible: panel.notice.length>0; text: panel.notice; textFormat: Text.PlainText; wrapMode: Text.WordWrap; color: "#ffcc8d"; Layout.fillWidth: true }
@@ -233,7 +243,7 @@ Dialog {
             onCurrentIndexChanged: {if(panel.audioEngine)panel.audioEngine.visualizerActive=panel.visible && currentIndex===2 && songPages.currentIndex===1 && (panel.controller.background==="Ondas" || panel.controller.background==="Espectro");Qt.callLater(panel.ensureLyrics);if(currentIndex===0)panel.reloadLibrary(false)}
             TabButton { Accessible.name:"Biblioteca";contentItem:ActionIcon{accentInk:panel.tone.accent;symbol:"library";description:"Biblioteca";filled:tabs.currentIndex===0;onClicked:tabs.currentIndex=0} }
             TabButton { visible:false;width:0;implicitWidth:0;Accessible.name:"Estatísticas";contentItem:ActionIcon{accentInk:panel.tone.accent;symbol:"chart";description:"Estatísticas";filled:tabs.currentIndex===1;onClicked:tabs.currentIndex=1} }
-            TabButton { Accessible.name:"Letras";contentItem:ActionIcon{accentInk:panel.tone.accent;symbol:"lyrics";description:"Letras";filled:tabs.currentIndex===2;onClicked:{tabs.currentIndex=2;songPages.positionViewAtIndex(1,ListView.Beginning)}} }
+            TabButton { Accessible.name:"Letras";contentItem:ActionIcon{accentInk:panel.tone.accent;symbol:"lyrics";description:"Letras";filled:tabs.currentIndex===2;onClicked:panel.openLyricsTab()} }
         }
         StackLayout {
             Layout.fillWidth: true; Layout.fillHeight: true; currentIndex: tabs.currentIndex

@@ -51,7 +51,7 @@ public:
   Q_INVOKABLE void onSeekConfirmed(quint64 epoch);
   Q_INVOKABLE void reportUnderruns(int totalUnderruns);
   // Interação direta com o Papai Noel (clique/toque): aceno ou sino por um instante.
-  Q_INVOKABLE void pokeSanta(const QString &pose);
+  Q_INVOKABLE void pokeSanta(const QString &pose, int durationMs = 1600);
 
   // Superfícies (LivingSceneItem) avisam quando o relógio delas está rodando.
   void setSurfaceRunning(QObject *surface, bool running);

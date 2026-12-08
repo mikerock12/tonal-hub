@@ -29,8 +29,8 @@ int main(int argc, char **argv)
         }
         ++images;
     }
-    if (images < 23) {
-        std::printf("FAIL only %d seasonal images (expected >= 23 with multi-pose Santa)\n", images);
+    if (images < 29) {
+        std::printf("FAIL only %d seasonal images (expected >= 29 with multi-pose Santa)\n", images);
         return 1;
     }
 
@@ -42,7 +42,8 @@ int main(int argc, char **argv)
     const QJsonObject manifest = QJsonDocument::fromJson(manifestFile.readAll()).object();
     const QJsonArray clips = manifest.value("clips").toArray();
     const QJsonObject poses = manifest.value("poses").toObject();
-    if (clips.size() != 8 || poses.size() < 10) {
+    // 0.23.2: 12 clipes (cerveja, guitarra, canto e cócegas somados aos oito anteriores).
+    if (clips.size() != 12 || poses.size() < 14) {
         std::printf("FAIL santa-clips.json invalid: clips=%d poses=%d\n", int(clips.size()), int(poses.size()));
         return 1;
     }

@@ -67,15 +67,17 @@ void LivingSceneController::emitQualityIfChanged() {
   }
 }
 
-void LivingSceneController::pokeSanta(const QString &pose) {
+void LivingSceneController::pokeSanta(const QString &pose, int durationMs) {
   const auto &s = m_engine.settings();
   if (!s.santaEnabled || s.decorativePaused)
     return;
+  // 0.23.2: a duração segue o clipe escolhido (um ou dois ciclos), limitada a 4 s.
+  const int hold = std::clamp(durationMs, 600, 4000);
   m_pokePose = pose.isEmpty() ? QStringLiteral("accent") : pose;
-  m_pokeUntilMs = monoMs() + 1600;
+  m_pokeUntilMs = monoMs() + hold;
   emit stateChanged();
-  // Garante o fim do aceno mesmo sem nenhuma superfície animando o relógio.
-  QTimer::singleShot(1650, this, [this] { emit stateChanged(); });
+  // Garante o fim da reação mesmo sem nenhuma superfície animando o relógio.
+  QTimer::singleShot(hold + 50, this, [this] { emit stateChanged(); });
 }
 
 void LivingSceneController::loadSettings() {
@@ -212,6 +214,7 @@ QVariantMap LivingSceneController::directorMap() const {
       {"santaOffsetY", double(d.santaOffsetY)},
       {"santaTiltDeg", double(d.santaTiltDeg)},
       {"santaBounceScale", double(d.santaBounceScale)},
+      {"santaTempo", double(d.santaTempo)},
       {"ambientFallback", d.ambientFallback},
   };
 }
