@@ -44,6 +44,15 @@ Pane {
   SeekBar{id:seek;x:40;y:680;width:600;value:.25;showThumb:true;playing:root.playing}
   Label{x:40;y:760;text:"Natal 0.15.9 · dados sintéticos";color:"#efe6c8";font.pixelSize:20}
  }
+ QtObject{
+  id:fakeLiving
+  property var director:({santaPose:"dance-a",poked:false,santaTempo:1.0})
+  property var settings:({santaEnabled:true})
+  property string effectiveProfile:"balanced"
+  property var calls:[]
+  function pokeSanta(pose,ms){calls.push({pose:pose,ms:ms});director={santaPose:pose,poked:true,santaTempo:director.santaTempo}}
+ }
+ ChristmasSanta{id:touchSanta;objectName:"touchSanta";x:800;y:660;width:220;height:220;musicPlaying:root.playing;living:fakeLiving}
  TestCase{
   name:"ChristmasVisual";when:windowShown
   function lamps(surface){let found=[];for(let i=0;i<surface.children.length;i++)if(surface.children[i].hasOwnProperty("lit"))found.push(surface.children[i]);return found}
@@ -79,6 +88,16 @@ Pane {
    App.player.isPlaying=false;wait(150);const held=santa.currentFrame;wait(300);compare(santa.currentFrame,held)
    Nav.rightPanel=""
   }
+  function test_star_spins_and_shifts_gold_to_silver(){
+   Theme.setTheme("natal");seek.value=.4;wait(120)
+   const surface=findChild(seek,"christmasSurface");const star=findChild(surface,"seekStar");verify(star!==null&&star.visible)
+   root.playing=false;wait(80);surface.phase=0;compare(star.silver,0);compare(star.spin,0)
+   wait(120);grabImage(seek).save("seek-star-gold.png")
+   surface.phase=3.5;fuzzyCompare(star.silver,1,.001);verify(star.spin>60);wait(120);grabImage(seek).save("seek-star-silver.png")
+   const held=surface.phase;wait(350);compare(surface.phase,held,"paused: no clock, star keeps colour and angle")
+   surface.phase=0;root.playing=true;tryVerify(()=>star.spin>4&&star.silver>0,3000,"playing: the star turns and starts to change colour")
+   root.playing=false;wait(120);const still=star.spin;wait(300);compare(star.spin,still)
+  }
   function test_album_covers_stay_still(){
    Theme.setTheme("natal");wait(100)
    const effects=findChild(album,"coverEffects");verify(effects.visible);verify(!effects.animationRunning,"album covers run no clock")
@@ -94,7 +113,7 @@ Pane {
   }
   function test_santa_multi_clip_poses(){
    Theme.setTheme("natal");wait(80)
-   const poses=["idle","sway","dance-b","accent","handoff","skip-turn","farewell"]
+   const poses=["idle","sway","dance-b","accent","handoff","skip-turn","farewell","beer","guitar","sing","tickle"]
    for(const pose of poses){
     santa.poseOverride=pose
     tryVerify(()=>santa.status===AnimatedImage.Ready&&santa.frameCount>=16&&santa.frameCount<81,6000)
@@ -104,6 +123,31 @@ Pane {
    santa.poseOverride=""
    tryVerify(()=>santa.status===AnimatedImage.Ready&&santa.frameCount===81,6000)
    compare(santa.frameCount,81)
+  }
+  function test_santa_touch_tempo_and_tickle(){
+   Theme.setTheme("natal");root.playing=true;wait(80)
+   tryVerify(()=>touchSanta.status===AnimatedImage.Ready&&touchSanta.frameCount===81,6000)
+   // Dance clips follow the tempo the engine measured.
+   fakeLiving.director={santaPose:"dance-b",poked:false,santaTempo:1.3}
+   tryVerify(()=>touchSanta.status===AnimatedImage.Ready&&touchSanta.frameCount===20,6000)
+   compare(touchSanta.front.speed,1.3);compare(String(touchSanta.back.source),"")
+   fakeLiving.director={santaPose:"beer",poked:false,santaTempo:1.3}
+   tryVerify(()=>touchSanta.status===AnimatedImage.Ready&&touchSanta.frameCount===20&&String(touchSanta.front.source).indexOf("santa_beer")>=0,6000)
+   compare(touchSanta.front.speed,1.0)
+   // Taps pick reactions with the length of their clip; quick repeats end in a tickle.
+   const allowed={"farewell":1710,"beer":1700,"guitar":1600,"sing":1700,"accent":1440,"tickle":2520}
+   fakeLiving.calls=[]
+   for(let i=0;i<14;i++){mouseClick(touchSanta,110,120);wait(60)}
+   compare(fakeLiving.calls.length,14)
+   let tickles=0
+   for(const c of fakeLiving.calls){verify(allowed.hasOwnProperty(c.pose),"unexpected reaction "+c.pose);compare(c.ms,allowed[c.pose]);if(c.pose==="tickle")tickles++}
+   verify(tickles>=1,"repeated taps tickle Santa")
+   fakeLiving.calls=[];touchSanta.lastTapMs=0;touchSanta.react("tickle");fakeLiving.director={santaPose:"tickle",poked:true,santaTempo:1.0}
+   const balloon=findChild(touchSanta,"santaBalloon");tryVerify(()=>balloon.opacity>.95,2000)
+   tryVerify(()=>touchSanta.status===AnimatedImage.Ready&&touchSanta.frameCount===18,6000)
+   wait(120);grabImage(root).save("santa-tickle-stage.png")
+   tryVerify(()=>balloon.opacity<.01,4000)
+   fakeLiving.director={santaPose:"dance-a",poked:false,santaTempo:1.0};root.playing=false
   }
  }
 }
@@ -130,4 +174,7 @@ assert ImageChops.difference(back, layers).getbbox(), 'The front garland must cr
 santa_idle = Image.open(OUT / 'santa-idle.png').convert('RGB')
 santa_accent = Image.open(OUT / 'santa-accent.png').convert('RGB')
 assert ImageChops.difference(santa_idle, santa_accent).getbbox(), 'Distinct Santa pose clips must render differently'
-print('CHRISTMAS_VISUAL_PASS: lights follow the star, Santa follows playback, multi-pose clips switch, layers on both sides of the cover')
+gold = Image.open(OUT / 'seek-star-gold.png').convert('RGB')
+silver = Image.open(OUT / 'seek-star-silver.png').convert('RGB')
+assert ImageChops.difference(gold, silver).getbbox(), 'The seek star must change between gold and silver'
+print('CHRISTMAS_VISUAL_PASS: lights follow the star, the star turns gold/silver, Santa follows playback, multi-pose clips switch, layers on both sides of the cover')

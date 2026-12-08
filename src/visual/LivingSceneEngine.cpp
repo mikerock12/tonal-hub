@@ -99,6 +99,10 @@ std::string_view santaPoseId(SantaPose pose) {
   case SantaPose::Farewell: return "farewell";
   case SantaPose::Paused: return "paused";
   case SantaPose::Buffering: return "buffering";
+  case SantaPose::Beer: return "beer";
+  case SantaPose::Guitar: return "guitar";
+  case SantaPose::Sing: return "sing";
+  case SantaPose::Tickle: return "tickle";
   default: return "idle";
   }
 }
@@ -874,21 +878,12 @@ void LivingSceneEngine::updateDirector(float dtSec, int64_t nowMonoMs) {
   } else if (m_mixing) {
     m_director.state = DirectorState::Transition;
     m_director.santaPose = SantaPose::Handoff;
-  } else if (reactive && (m_beat.beatConfidence >= 0.45f || m_beat.energy >= 0.30f)) {
-    m_director.state = DirectorState::Dancing;
-    if (m_beat.strongAccent) {
-      m_director.santaPose = SantaPose::Accent;
-      m_eventHoldUntilMs = nowMonoMs + 450;
-    } else {
-      if (nowMonoMs - m_lastClipSwitchMs >= 3500) {
-        m_lastClipSwitchMs = nowMonoMs;
-        m_danceVariant = (m_danceVariant + 1) & 1;
-      }
-      m_director.santaPose = m_danceVariant == 0 ? SantaPose::DanceA : SantaPose::DanceB;
-    }
   } else {
-    m_director.state = DirectorState::Listening;
-    m_director.santaPose = SantaPose::Sway;
+    // 0.23.2: dança, guitarra, canto, brinde e aceno seguem uma coreografia com histerese;
+    // o estado (luzes) continua refletindo a energia do momento.
+    m_director.state = reactive && (m_beat.beatConfidence >= 0.45f || m_beat.energy >= 0.30f)
+                           ? DirectorState::Dancing : DirectorState::Listening;
+    updateChoreography(reactive, dtSec, nowMonoMs);
   }
 
   // Luzes dos 4 grupos físicos (sempre respeita intensity e anti-cintilação).
@@ -922,27 +917,63 @@ void LivingSceneEngine::updateDirector(float dtSec, int64_t nowMonoMs) {
                                     : (m_playing ? 0.25f + 0.12f * std::sin(m_phase * 1.6f) : 0.12f);
   m_director.coverHaloPulse += std::min(1.0f, dtSec * 6.0f) * (haloTarget - m_director.coverHaloPulse);
 
-  // Transformações suaves de coreografia do Noel (blend 150-250 ms sobre santa.webp).
+  // Transformações suaves de coreografia do Noel (blend 150-250 ms sobre o clipe).
+  // 0.23.2: a fase acompanha a batida detectada: o pulo termina no ataque (hop = 0).
+  const bool beatLocked = reactive && m_beat.bpm > 40.0f;
+  const float beatMs = beatLocked ? 60000.0f / m_beat.bpm : 600.0f;
+  float beatFrac = 0.0f;
+  uint64_t beatParity = 0;
+  if (beatLocked) {
+    beatFrac = std::fmod(std::max(0.0f, float(nowMonoMs - m_lastOnsetMonoMs)) / beatMs, 1.0f);
+    beatParity = m_beat.beatSeq & 1u;
+  } else {
+    const float beats = m_phase * 1000.0f / beatMs;
+    beatFrac = beats - std::floor(beats);
+    beatParity = uint64_t(std::floor(beats)) & 1u;
+  }
+  const float sweep = kPi * (float(beatParity) + beatFrac); // meio ciclo por batida, contínuo
+  const float hop = std::sin(kPi * beatFrac);              // 0 no ataque de cada batida
+  m_director.santaTempo = beatLocked ? std::clamp(m_beat.bpm / 110.0f, 0.8f, 1.35f) : 1.0f;
   float tx = 0.0f, ty = 0.0f, tilt = 0.0f, bounce = 1.0f;
   if (m_settings.santaEnabled && m_settings.santaReactive && m_playing && !m_settings.reduceMotion) {
     const float rateMul = m_beat.bpm > 40.0f ? std::clamp(m_beat.bpm / 110.0f, 0.85f, 1.20f) : 1.0f;
     const float t = m_phase * 3.1f * rateMul;
     switch (m_director.santaPose) {
     case SantaPose::Sway:
-      tilt = 2.5f * std::sin(t * 0.7f);
-      ty = -0.01f * std::abs(std::sin(t * 0.7f));
+      tilt = 2.5f * std::sin(sweep * 0.5f);
+      ty = -0.01f * hop;
       break;
     case SantaPose::DanceA:
-      tx = 0.025f * std::sin(t);
-      ty = -0.028f * std::abs(std::sin(t)) - 0.02f * m_beat.bass;
-      tilt = 5.5f * std::sin(t);
+      tx = 0.025f * std::sin(sweep);
+      ty = -0.028f * hop - 0.02f * m_beat.bass;
+      tilt = 5.5f * std::sin(sweep);
       bounce = 1.0f + 0.035f * m_beat.bass;
       break;
     case SantaPose::DanceB:
-      tx = 0.032f * std::cos(t * 0.9f);
-      ty = -0.032f * (0.5f + 0.5f * std::sin(t * 1.8f));
-      tilt = -6.0f * std::cos(t * 0.9f);
+      tx = 0.032f * std::cos(sweep);
+      ty = -0.032f * hop;
+      tilt = -6.0f * std::cos(sweep);
       bounce = 1.0f + 0.04f * m_beat.mid;
+      break;
+    case SantaPose::Guitar:
+      tx = 0.012f * std::sin(sweep);
+      ty = -0.018f * hop;
+      tilt = 3.0f * std::sin(sweep);
+      bounce = 1.0f + 0.02f * m_beat.bass;
+      break;
+    case SantaPose::Sing:
+      tilt = 3.5f * std::sin(sweep * 0.5f);
+      ty = -0.010f * hop;
+      bounce = 1.0f + 0.025f * m_beat.mid;
+      break;
+    case SantaPose::Beer:
+      tilt = 2.0f * std::sin(t * 0.6f);
+      ty = -0.008f * std::abs(std::sin(t * 0.6f));
+      break;
+    case SantaPose::Tickle:
+      tx = 0.018f * std::sin(t * 6.0f);
+      tilt = 4.0f * std::sin(t * 6.0f);
+      bounce = 1.02f;
       break;
     case SantaPose::Accent:
       ty = -0.055f;
@@ -972,6 +1003,44 @@ void LivingSceneEngine::updateDirector(float dtSec, int64_t nowMonoMs) {
   m_director.santaOffsetY += blend * (ty - m_director.santaOffsetY);
   m_director.santaTiltDeg += blend * (tilt - m_director.santaTiltDeg);
   m_director.santaBounceScale += blend * (bounce - m_director.santaBounceScale);
+}
+
+void LivingSceneEngine::updateChoreography(bool reactive, float dtSec, int64_t nowMonoMs) {
+  // Energia suavizada (~1,5 s) decide o perfil; picos isolados não trocam o clipe.
+  m_energySmooth += std::min(1.0f, dtSec / 1.5f) * (m_beat.energy - m_energySmooth);
+  int profile = 0; // 0 = calmo, 1 = vocal, 2 = animado
+  if (reactive) {
+    if (m_energySmooth >= 0.45f || (m_beat.beatConfidence >= 0.55f && m_energySmooth >= 0.30f))
+      profile = 2;
+    else if (m_energySmooth >= 0.18f && m_beat.mid + m_beat.treble > 1.4f * m_beat.bass + 0.10f)
+      profile = 1;
+  }
+  static constexpr SantaPose kSequence[3][4] = {
+      {SantaPose::Sway, SantaPose::Beer, SantaPose::Sway, SantaPose::Farewell},
+      {SantaPose::Sing, SantaPose::DanceB, SantaPose::Sing, SantaPose::Sway},
+      {SantaPose::DanceA, SantaPose::Guitar, SantaPose::DanceB, SantaPose::Sing},
+  };
+  const float beatMs = reactive && m_beat.bpm > 40.0f ? 60000.0f / m_beat.bpm : 500.0f;
+  const int64_t minHold = std::max<int64_t>(kSantaMinClipMs, int64_t(8.0f * beatMs));
+  const bool beatEdge = m_beat.beatSeq != m_choreoBeatSeq;
+  m_choreoBeatSeq = m_beat.beatSeq;
+  const int64_t held = nowMonoMs - m_lastClipSwitchMs;
+  const bool fresh = m_choreoPose == SantaPose::Idle;
+  if (fresh || (held >= minHold && (beatEdge || !reactive || held >= minHold + 1200))) {
+    SantaPose next = kSequence[profile][m_choreoStep % 4];
+    if (next == m_choreoPose)
+      next = kSequence[profile][++m_choreoStep % 4];
+    ++m_choreoStep;
+    m_choreoPose = next;
+    m_lastClipSwitchMs = nowMonoMs;
+  }
+  // Sino raro em ataques fortes: no máximo a cada 6 s, segurado por um ciclo do clipe.
+  if (reactive && profile == 2 && m_beat.strongAccent && nowMonoMs >= m_accentUntilMs &&
+      nowMonoMs - m_lastAccentMs >= kSantaAccentGapMs) {
+    m_lastAccentMs = nowMonoMs;
+    m_accentUntilMs = nowMonoMs + kSantaAccentHoldMs;
+  }
+  m_director.santaPose = nowMonoMs < m_accentUntilMs ? SantaPose::Accent : m_choreoPose;
 }
 
 void LivingSceneEngine::step(float dtSec, int64_t nowMonoMs) {

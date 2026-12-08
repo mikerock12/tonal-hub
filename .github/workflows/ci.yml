@@ -132,5 +132,9 @@ jobs:
         run: |
           javac -d out/ci-playback android/app/src/main/java/app/tonal/android/PlaybackMemoryNative.java android/app/src/main/java/app/tonal/android/PlaybackIntent.java android/app/src/main/java/app/tonal/android/RepeatMode.java tests/android/PlaybackMemoryChecks.java
           java -cp out/ci-playback app.tonal.android.PlaybackMemoryChecks
+      - name: Test Christmas Santa reactions and seek star
+        run: |
+          javac -encoding UTF-8 -d out/ci-playback android/app/src/main/java/app/tonal/android/ChristmasMoves.java tests/android/ChristmasMovesChecks.java
+          java -cp out/ci-playback app.tonal.android.ChristmasMovesChecks
       - name: Compile Android variants
         run: gradle -p android compileReleaseJavaWithJavac compileBenchmarkJavaWithJavac compileComparisonJavaWithJavac :automation:compileDebugJavaWithJavac --console=plain
