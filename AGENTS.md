@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 07/12/2026, Windows 0.23.0 e Android 0.23.0, versionCode 66. Para Living Sound 3D, Repertório V2, fontes alternativas de letras e memória de reprodução, consulte as seções ao final. As seções anteriores são históricas.
+Estado atual: 08/12/2026, Windows 0.23.1 e Android 0.23.1, versionCode 67. Para Living Sound 3D, Repertório V2, fontes alternativas de letras, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -964,3 +964,9 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
   `G:\Meu Drive\Softwares Smells Like Tech — Site e Apps\2026-12-08 — Portal e Tonal Hub 0.23.0 (025d17f)` (4 arquivos,
   66.712.956 bytes), ambos verificados por tamanho, SHA-256, CRC e clone de teste. Evidências:
   docs/release-0230-tests.json e docs/artifacts-0230.json. Commits documentais posteriores não significam rebuild.
+
+## Fila restaurada — 0.23.1 (08/12/2026)
+
+- Ler docs/PLAYBACK_QUEUE_0231.md. A fila que a memória de reprodução já aceitou não volta a ser janela parcial do Spotify. A regra é `spotifyWindowBlocksEditing` em `src/playback/PlaybackMemory` (Windows direto; Android via JNI). Não duplicar em QML/Java.
+- Janela desconhecida continua bloqueada, como na 0.16.0. Abrir o app continua pausado; Play, Próxima, Anterior ou uma faixa da fila é que inicia o som.
+- Windows e Android 0.23.1 / versionCode 67. Sem Spotify ao vivo, aparelho físico ou teste acústico nesta correção.

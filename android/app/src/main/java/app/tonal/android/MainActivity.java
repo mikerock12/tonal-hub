@@ -40,6 +40,8 @@ public final class MainActivity extends Activity {
     private int contextCursor;
     private PlaybackMemory.TonalifySnapshot restoredMemory;
     private boolean restoredPending;
+    // Fila que este aparelho já aceitou (memória ou edição). A janela parcial do Spotify não a trava.
+    private boolean deviceQueueKnown;
     private File currentLocalFile;
     private String currentLocalTitle="";
     private long lastMemorySaveAt;
@@ -194,7 +196,7 @@ public final class MainActivity extends Activity {
         api=new SpotifyClient(this);engineApi=new SpotifyClient(this,true);ui=new Ui(this);artwork=new Artwork(this);jamClient=new JamClient(this,api);
         diagnostics=BuildConfig.DEBUG&&(getIntent().getBooleanExtra("benchmark",false)||getIntent().getBooleanExtra("selfTest",false)||getIntent().getBooleanExtra("streamingBenchmark",false)||getIntent().getBooleanExtra("catalogTest",false));
         buildShell();catalog=new CatalogScreen(this,api,artwork,body);
-        setContentView(root);updates.onOpen();if(BuildConfig.DEBUG&&getIntent().getBooleanExtra("songPageFixture",false))handler.post(()->DebugSongPage.show(this,api));if(BuildConfig.DEBUG&&getIntent().getBooleanExtra("openSetlists",false))handler.post(()->DebugSongPage.setlists(this,api));if(BuildConfig.DEBUG&&(getIntent().getBooleanExtra("mixUiFixture",false)||queueFixture()))handler.post(this::mixUiFixture);if(BuildConfig.DEBUG&&getIntent().getBooleanExtra("openTextPlaylist",false))handler.post(()->TextPlaylistWizard.show(this,api));if(BuildConfig.DEBUG&&getIntent().getBooleanExtra("openLyricStyle",false))handler.post(()->LyricAppearance.show(this,MusicStore.get(this),()->{}));NativeBridge.listeners.add(statusListener);NativeBridge.commandListeners.add(commandObserver);NativeBridge.progressObserver=progressObserver;NativeBridge.trackInfoObserver=trackInfoObserver;NativeBridge.queueEditObserver=queueEditObserver;home();if(!anyFixtureIntent()&&!NativeBridge.ready&&currentTrack==null)restorePlaybackMemory();String literal=getIntent().getStringExtra("literalQuery");if(literal!=null)catalog.search(literal);
+        setContentView(root);updates.onOpen();if(BuildConfig.DEBUG&&getIntent().getBooleanExtra("songPageFixture",false))handler.post(()->DebugSongPage.show(this,api));if(BuildConfig.DEBUG&&getIntent().getBooleanExtra("openSetlists",false))handler.post(()->DebugSongPage.setlists(this,api));if(BuildConfig.DEBUG&&(getIntent().getBooleanExtra("mixUiFixture",false)||queueFixture()))handler.post(this::mixUiFixture);if(BuildConfig.DEBUG&&getIntent().getBooleanExtra("openTextPlaylist",false))handler.post(()->TextPlaylistWizard.show(this,api));if(BuildConfig.DEBUG&&getIntent().getBooleanExtra("openLyricStyle",false))handler.post(()->LyricAppearance.show(this,MusicStore.get(this),()->{}));NativeBridge.listeners.add(statusListener);NativeBridge.commandListeners.add(commandObserver);NativeBridge.progressObserver=progressObserver;NativeBridge.trackInfoObserver=trackInfoObserver;NativeBridge.queueEditObserver=queueEditObserver;home();if(!anyFixtureIntent()&&currentTrack==null&&!NativeBridge.playing)restorePlaybackMemory();String literal=getIntent().getStringExtra("literalQuery");if(literal!=null)catalog.search(literal);
         if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,()->{if(!catalog.back())leaveToHub();});
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},10);
         loadDsp();
@@ -383,7 +385,7 @@ public final class MainActivity extends Activity {
             case "Refazer autorização do áudio":stopService(new Intent(this,PlaybackService.class));engineApi.logout();clearAudioCredentials();connectSpotify();break;
             case "Parar motor de áudio":pendingPlayback=null;connecting=false;stopService(new Intent(this,PlaybackService.class));notice("Motor parado");break;
             case "Sobre":updates.about();break;
-            case "Sair do Spotify":pendingPlayback=null;connecting=false;restoredPending=false;restoredMemory=null;PlaybackMemory.clearTonalify(this);stopService(new Intent(this,PlaybackService.class));api.logout();engineApi.logout();clearAudioCredentials();contextQueue.clear();contextTracks.clear();contextCursor=0;queueContext="";sourceContextUri="";contextTitle="";queueRevision++;local=false;currentLocalFile=null;currentLocalTitle="";currentTrack=null;currentUri="";now.setText("Escolha sua música");byline.setText("Spotify e arquivos locais");nowCover.setImageDrawable(new Ui.Symbol("image",Ui.MUTED));home();break;
+            case "Sair do Spotify":pendingPlayback=null;connecting=false;restoredPending=false;restoredMemory=null;deviceQueueKnown=false;PlaybackMemory.clearTonalify(this);stopService(new Intent(this,PlaybackService.class));api.logout();engineApi.logout();clearAudioCredentials();contextQueue.clear();contextTracks.clear();contextCursor=0;queueContext="";sourceContextUri="";contextTitle="";queueRevision++;local=false;currentLocalFile=null;currentLocalTitle="";currentTrack=null;currentUri="";now.setText("Escolha sua música");byline.setText("Spotify e arquivos locais");nowCover.setImageDrawable(new Ui.Symbol("image",Ui.MUTED));home();break;
         }}).setNegativeButton("Fechar",null).show();
     }
     final ArrayList<JSONObject> orderedQueue=new ArrayList<>();int orderedCursor;
@@ -445,6 +447,7 @@ public final class MainActivity extends Activity {
         contextTracks.clear();
         contextCursor=0;
         contextQueue.clear();
+        deviceQueueKnown=false;
         if(completeCatalog)contextQueue.rememberCatalog(context,tracks);
         queueRevision++;
         ArrayList<String> uris=new ArrayList<>();
@@ -463,6 +466,7 @@ public final class MainActivity extends Activity {
         prefetchOrigins(tracks.subList(index,Math.min(tracks.size(),index+PlaylistNative.queueMax())));
         if(context.isEmpty())orderedCursor=selectedIndex;
         else contextCursor=selectedIndex;
+        deviceQueueKnown=!uris.isEmpty()&&(context.isEmpty()||completeCatalog);
         queueContext=context;sourceContextUri=memoryContextUri==null?"":memoryContextUri;contextTitle=memoryContextTitle==null?"":memoryContextTitle;queueShuffled=false;
         String command=context.isEmpty()?"queue|"+selectedIndex+"|"+String.join(",",uris):"context|"+selected.optInt("_contextIndex",index)+"|"+context;
         final String selectionCommand=command;
@@ -491,6 +495,7 @@ public final class MainActivity extends Activity {
         orderedQueue.clear();
         orderedQueue.addAll(rows);
         orderedCursor=0;
+        deviceQueueKnown=!rows.isEmpty();
         queueRevision++;
         prefetchOrigins(rows);
         savePlaybackMemory(false);
@@ -641,11 +646,15 @@ public final class MainActivity extends Activity {
     void queueSnapshot(Consumer<ContextQueue.Snapshot> ready,Consumer<String> error){
         if(restoredPending&&restoredMemory!=null&&"spotify".equals(restoredMemory.mode)&&!restoredMemory.queue.isEmpty()){
             int start=Math.max(0,Math.min(restoredMemory.queueIndex,restoredMemory.queue.size()-1));
-            ready.accept(new ContextQueue.Snapshot(new ArrayList<>(restoredMemory.queue.subList(start,restoredMemory.queue.size())),false));
+            ready.accept(new ContextQueue.Snapshot(new ArrayList<>(restoredMemory.queue.subList(start,restoredMemory.queue.size())),PlaybackMemoryNative.blocksEditing(true,false)));
             return;
         }
         if(orderedCursor<orderedQueue.size()&&isCurrentTrack(orderedQueue.get(orderedCursor).optString("uri"))){
-            ready.accept(new ContextQueue.Snapshot(new ArrayList<>(orderedQueue.subList(orderedCursor,orderedQueue.size())),false));
+            ready.accept(new ContextQueue.Snapshot(new ArrayList<>(orderedQueue.subList(orderedCursor,orderedQueue.size())),PlaybackMemoryNative.blocksEditing(true,false)));
+            return;
+        }
+        if(deviceQueueKnown&&contextCursor>=0&&contextCursor<contextTracks.size()&&isCurrentTrack(contextTracks.get(contextCursor).optString("uri"))){
+            ready.accept(new ContextQueue.Snapshot(new ArrayList<>(contextTracks.subList(contextCursor,contextTracks.size())),PlaybackMemoryNative.blocksEditing(true,false)));
             return;
         }
         int revision=queueRevision;
@@ -655,6 +664,11 @@ public final class MainActivity extends Activity {
         ContextQueue.Reader reader=BuildConfig.DEBUG&&queueTestReader!=null?queueTestReader:api::get;
         contextQueue.read(reader,currentTrack,anchor,context,selected,queueShuffled,
                 ()->revision==queueRevision&&isCurrentTrack(anchor),snapshot->{
+                    if(deviceQueueKnown&&contextCursor>=0&&contextCursor<contextTracks.size()&&isCurrentTrack(contextTracks.get(contextCursor).optString("uri"))
+                            &&!PlaybackMemoryNative.blocksEditing(true,snapshot.partial())){
+                        ready.accept(new ContextQueue.Snapshot(new ArrayList<>(contextTracks.subList(contextCursor,contextTracks.size())),false));
+                        return;
+                    }
                     if(!snapshot.partial()&&!snapshot.tracks().isEmpty()){
                         contextTracks.clear();
                         contextTracks.addAll(snapshot.tracks());
@@ -683,8 +697,8 @@ public final class MainActivity extends Activity {
     }
     void playPersonalMix(JSONArray values,boolean random,boolean discovery){ArrayList<JSONObject> tracks=new ArrayList<>();for(Object v:MusicStore.values(values)){JSONObject t=(JSONObject)v;if(t.optString("provider").equals("Local")){if(tracks.isEmpty()){playLocal(new File(t.optString("localFile")),t.optString("title"));return;}continue;}if(!t.optString("provider").equals("Spotify"))continue;JSONObject item=new JSONObject();MusicStore.put(item,"uri",t.optString("uri"));MusicStore.put(item,"name",t.optString("title"));MusicStore.put(item,"duration_ms",t.optInt("durationMs"));JSONObject artist=new JSONObject();MusicStore.put(artist,"name",t.optString("artist"));MusicStore.put(artist,"id",t.optString("artistId"));MusicStore.put(item,"artists",new JSONArray().put(artist));JSONObject album=new JSONObject();MusicStore.put(album,"name",t.optString("album"));MusicStore.put(album,"id",t.optString("albumId"));if(t.optInt("year")>0)MusicStore.put(album,"release_date",String.valueOf(t.optInt("year")));JSONObject img=new JSONObject();MusicStore.put(img,"url",t.optString("image"));MusicStore.put(album,"images",new JSONArray().put(img));MusicStore.put(item,"album",album);tracks.add(item);}if(!tracks.isEmpty()){if(random||discovery)playMix(tracks,0,random,discovery,false);else playTracks(tracks,0,"",tracks.get(0));}}
     void trackPersonalMenu(JSONObject track){MusicPanel.trackMenu(this,api,track);}
-    private void setTrack(JSONObject item){boolean changed=!item.optString("uri").equals(currentUri);if(changed){seekGuardUntil=0;lastEnginePositionAt=0;queueRevision++;}if(changed&&!orderedQueue.isEmpty()){int found=-1;for(int i=orderedCursor;i<orderedQueue.size();i++)if(item.optString("uri").equals(orderedQueue.get(i).optString("uri"))){found=i;break;}if(found<0){if(jamClient==null||!jamClient.active()){orderedQueue.clear();orderedCursor=0;}}else orderedCursor=found;}if(changed&&!contextTracks.isEmpty()){for(int i=contextCursor;i<contextTracks.size();i++)if(item.optString("uri").equals(contextTracks.get(i).optString("uri"))){contextCursor=i;break;}}MusicStore journal=MusicStore.get(this);journal.select(item.optBoolean("unresolved")?MusicStore.unresolvedSpotify(item.optString("uri")):MusicStore.spotifyTrack(item));if(musicMetadata==null){if(journal.metadata!=null)journal.metadata.close();musicMetadata=new MusicMetadata(journal,api);journal.metadata=musicMetadata;}musicMetadata.enrich(journal.current);currentTrack=item;currentUri=item.optString("uri");if(!currentUri.isEmpty()&&!currentUri.equals(queriedLikeUri)){queriedLikeUri=currentUri;String requested=currentUri;String likePath="me/library/contains?uris="+SpotifyClient.encode(requested);if(!api.isBlocked("GET",likePath)||api.hasCached(likePath))api.get(likePath,r->{JSONArray items=r.optJSONArray("items");if(requested.equals(currentUri)&&items!=null&&items.length()>0)MusicStore.get(this).favorite(MusicStore.spotifyTrack(item),items.optBoolean(0));},error->{});}now.setText(item.optString("name"));byline.setText(CatalogScreen.artists(item));durationMs=item.optInt("duration_ms");artwork.load(nowCover,journal.current.optString("image"));if(changed&&!restoredPending)savePlaybackMemory(false);}
-    private void updatePlayer(JSONObject json){if(local||!NativeBridge.ready)return;if(PlaybackMemoryNative.preserveRestored(restoredPending,json.optBoolean("is_playing")))return;if(restoredPending&&json.optBoolean("is_playing")){restoredPending=false;restoredMemory=null;}JSONObject device=json.optJSONObject("device");if(engineDeviceId.isEmpty())try{engineDeviceId=new String(java.nio.file.Files.readAllBytes(new File(new File(getFilesDir(),SpotifyClient.ENGINE_CACHE),"device-id").toPath()),StandardCharsets.UTF_8).trim();}catch(IOException ignored){}if(device==null||engineDeviceId.isEmpty()||!engineDeviceId.equals(device.optString("id")))return;JSONObject item=json.optJSONObject("item");if(item!=null){if(!expectedUri.isEmpty()){if(!expectedUri.equals(item.optString("uri"))&&SystemClock.elapsedRealtime()<expectedUntil)return;expectedUri="";}String confirmedContext=ContextQueue.contextUri(json);boolean confirmedShuffle=json.optBoolean("shuffle_state");if(!confirmedContext.isEmpty()&&!confirmedContext.equals(queueContext)){queueContext=confirmedContext;if(orderedQueue.isEmpty())queueRevision++;}if(json.has("shuffle_state")&&confirmedShuffle!=queueShuffled){queueShuffled=confirmedShuffle;if(orderedQueue.isEmpty())queueRevision++;}if(!item.optString("uri").equals(currentUri)||currentTrack==null||Artwork.url(currentTrack).isEmpty())setTrack(item);int remote=json.optInt("progress_ms");long now=SystemClock.elapsedRealtime();if((lastEnginePositionAt==0||now-lastEnginePositionAt>10000)&&(now>=seekGuardUntil||Math.abs(remote-seekTarget)<=SEEK_TOLERANCE_MS)){positionMs=PositionSync.reconcile(currentPosition(),remote,clockPlaying);positionAt=now;}else{positionMs=currentPosition();positionAt=now;}clockPlaying=NativeBridge.playing&&json.optBoolean("is_playing");durationMs=item.optInt("duration_ms");}}
+    private void setTrack(JSONObject item){boolean changed=!item.optString("uri").equals(currentUri);if(changed){seekGuardUntil=0;lastEnginePositionAt=0;queueRevision++;}if(changed&&!orderedQueue.isEmpty()){boolean holdRestored=restoredPending||(!expectedUri.isEmpty()&&!item.optString("uri").equals(expectedUri)&&SystemClock.elapsedRealtime()<expectedUntil);if(!holdRestored){int found=-1;for(int i=orderedCursor;i<orderedQueue.size();i++)if(item.optString("uri").equals(orderedQueue.get(i).optString("uri"))){found=i;break;}if(found<0){if(jamClient==null||!jamClient.active()){orderedQueue.clear();orderedCursor=0;deviceQueueKnown=false;}}else orderedCursor=found;}}if(changed&&!contextTracks.isEmpty()){for(int i=contextCursor;i<contextTracks.size();i++)if(item.optString("uri").equals(contextTracks.get(i).optString("uri"))){contextCursor=i;break;}}MusicStore journal=MusicStore.get(this);journal.select(item.optBoolean("unresolved")?MusicStore.unresolvedSpotify(item.optString("uri")):MusicStore.spotifyTrack(item));if(musicMetadata==null){if(journal.metadata!=null)journal.metadata.close();musicMetadata=new MusicMetadata(journal,api);journal.metadata=musicMetadata;}musicMetadata.enrich(journal.current);currentTrack=item;currentUri=item.optString("uri");if(!currentUri.isEmpty()&&!currentUri.equals(queriedLikeUri)){queriedLikeUri=currentUri;String requested=currentUri;String likePath="me/library/contains?uris="+SpotifyClient.encode(requested);if(!api.isBlocked("GET",likePath)||api.hasCached(likePath))api.get(likePath,r->{JSONArray items=r.optJSONArray("items");if(requested.equals(currentUri)&&items!=null&&items.length()>0)MusicStore.get(this).favorite(MusicStore.spotifyTrack(item),items.optBoolean(0));},error->{});}now.setText(item.optString("name"));byline.setText(CatalogScreen.artists(item));durationMs=item.optInt("duration_ms");artwork.load(nowCover,journal.current.optString("image"));if(changed&&!restoredPending)savePlaybackMemory(false);}
+    private void updatePlayer(JSONObject json){if(local||!NativeBridge.ready)return;if(PlaybackMemoryNative.preserveRestored(restoredPending,json.optBoolean("is_playing")))return;JSONObject device=json.optJSONObject("device");if(engineDeviceId.isEmpty())try{engineDeviceId=new String(java.nio.file.Files.readAllBytes(new File(new File(getFilesDir(),SpotifyClient.ENGINE_CACHE),"device-id").toPath()),StandardCharsets.UTF_8).trim();}catch(IOException ignored){}boolean ours=device!=null&&!engineDeviceId.isEmpty()&&engineDeviceId.equals(device.optString("id"));if(restoredPending&&json.optBoolean("is_playing")){if(!ours||json.optJSONObject("item")==null)return;restoredPending=false;restoredMemory=null;}if(!ours)return;JSONObject item=json.optJSONObject("item");if(item!=null){if(!expectedUri.isEmpty()){if(!expectedUri.equals(item.optString("uri"))&&SystemClock.elapsedRealtime()<expectedUntil)return;expectedUri="";}String confirmedContext=ContextQueue.contextUri(json);boolean confirmedShuffle=json.optBoolean("shuffle_state");if(!confirmedContext.isEmpty()&&!confirmedContext.equals(queueContext)){queueContext=confirmedContext;if(orderedQueue.isEmpty())queueRevision++;}if(json.has("shuffle_state")&&confirmedShuffle!=queueShuffled){queueShuffled=confirmedShuffle;if(orderedQueue.isEmpty())queueRevision++;}if(!item.optString("uri").equals(currentUri)||currentTrack==null||Artwork.url(currentTrack).isEmpty())setTrack(item);int remote=json.optInt("progress_ms");long now=SystemClock.elapsedRealtime();if((lastEnginePositionAt==0||now-lastEnginePositionAt>10000)&&(now>=seekGuardUntil||Math.abs(remote-seekTarget)<=SEEK_TOLERANCE_MS)){positionMs=PositionSync.reconcile(currentPosition(),remote,clockPlaying);positionAt=now;}else{positionMs=currentPosition();positionAt=now;}clockPlaying=NativeBridge.playing&&json.optBoolean("is_playing");durationMs=item.optInt("duration_ms");}}
     private static void changedText(TextView view,String value){if(!value.contentEquals(view.getText()))view.setText(value);}
     /** Posição no som: desconta a pré-rolagem das transições (o motor está adiantado). */
     int audiblePosition(){return Math.max(0,currentPosition()-NativeBridge.audio.transitionLatencyMs());}
@@ -704,7 +718,7 @@ public final class MainActivity extends Activity {
     }catch(Exception error){runOnUiThread(()->status.setText(error.getMessage()));}});}}
     private File copyAsset() throws IOException {File file=new File(getCacheDir(),"benchmark.ogg");if(!file.exists())try(InputStream input=getAssets().open("benchmark.ogg");OutputStream output=new FileOutputStream(file)){byte[] bytes=new byte[65536];int n;while((n=input.read(bytes))!=-1)output.write(bytes,0,n);}return file;}
     private void playLocal(File file,String name){
-        restoredPending=false;restoredMemory=null;
+        restoredPending=false;restoredMemory=null;deviceQueueKnown=false;
         NativeBridge.playing=false;NativeBridge.ready=false;clockPlaying=false;positionMs=0;
         playbackRevision++;queueRevision++;expectedUri="";local=true;currentLocalFile=file;currentLocalTitle=name;NativeBridge.command("stop");NativeBridge.audio.release();pendingPlayback=null;connecting=false;currentTrack=null;currentUri="";durationMs=0;now.setText(name);byline.setText("Preparando áudio local…");nowCover.setImageDrawable(new Ui.Symbol("image",Ui.MUTED));
         JSONObject localTrack=new JSONObject();MusicStore.put(localTrack,"provider","Local");MusicStore.put(localTrack,"id",file.getAbsolutePath());MusicStore.put(localTrack,"title",name);MusicStore.put(localTrack,"localFile",file.getAbsolutePath());MusicStore.put(localTrack,"playable",true);MusicStore.get(this).select(localTrack);
@@ -799,6 +813,7 @@ public final class MainActivity extends Activity {
             contextTracks.addAll(snap.queue);
             contextCursor=Math.max(0,Math.min(snap.queueIndex,contextTracks.size()-1));
         }
+        deviceQueueKnown=!snap.queue.isEmpty();
         currentTrack=snap.currentTrack;
         currentUri=currentTrack.optString("uri");
         durationMs=currentTrack.optInt("duration_ms");

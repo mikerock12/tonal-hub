@@ -1,0 +1,12 @@
+{
+  "version": "0.23.1",
+  "date": "2026-12-08",
+  "host": {
+    "cpp": "g++ 13.3 -std=c++20 tests/playback/PlaybackMemoryChecks.cpp + src/playback/PlaybackMemory.cpp: PLAYBACK_MEMORY_CHECKS_PASS (60 checks), incluindo spotifyWindowBlocksEditing",
+    "java": "javac --release 17 e java em PlaybackMemoryNative, PlaybackIntent, RepeatMode e tests/android/PlaybackMemoryChecks.java: PLAYBACK_MEMORY_JAVA_CHECKS_PASS (15 checks). Sem libtonal_muse.so; vale o fallback Java da mesma regra"
+  },
+  "notRun": [
+    "TonalSpotifyRecoveryTests (o caso publishQueue parcial sobre a fila restaurada) não rodou: este ambiente não tem Qt",
+    "Build Windows, APK, AVD, Spotify autenticado, aparelho físico e teste acústico não foram executados"
+  ]
+}

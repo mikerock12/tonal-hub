@@ -10,6 +10,8 @@ A base original C++/Qt e a integração inicial Spotify são de Matheus. As
 extensões deste fork preservam os [créditos](CREDITS.md) e a [licença MIT](LICENSE).
 As entregas pessoais não são releases oficiais do projeto original ou do Spotify.
 
+**0.23.1 — Fila restaurada (Windows e Android):** ao reabrir o app, a fila lembrada pela memória de reprodução volta a aceitar Limpar, Editar, modos, Ordenar e a troca de faixa. Uma fila que o Spotify só mostrou em parte, e que o app não tinha aceito, continua protegida. O app abre pausado. Ver [docs/PLAYBACK_QUEUE_0231.md](docs/PLAYBACK_QUEUE_0231.md).
+
 **0.23.0 — Memória de reprodução nos apps (Windows e Android):** ao fechar e reabrir o Tonalify ou o IndieTonal, o app lembra a última música, a posição, o álbum/playlist e a fila em execução (até 500 faixas, mantendo ordem, Aleatório, Repetição e Descoberta). Ele reabre pausado, sem tocar sozinho — basta clicar em **Play** para continuar exatamente de onde estava, com o núcleo compartilhado em C++20 descartando credenciais e URLs autenticadas antes de salvar. Ver [docs/PLAYBACK_MEMORY_0230.md](docs/PLAYBACK_MEMORY_0230.md).
 
 **0.22.2 — Música de convidado da Jam (Windows e Android):** a música que um amigo adiciona na Jam é pré-carregada a tempo da transição. No Android, ela aparece com o nome, os artistas e a capa informados pelo próprio motor, e a barra de tempo acompanha a nova faixa em vez de parar no fim da anterior. Ver [docs/JAM_GUEST_TRACK_0222.md](docs/JAM_GUEST_TRACK_0222.md).
