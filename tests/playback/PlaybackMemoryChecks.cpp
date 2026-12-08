@@ -296,6 +296,14 @@ int main() {
         require(!shouldPreserveRestoredState(false, false), "do not preserve when not restored");
     }
 
+    // 10. A queue this device already accepted is not locked by a partial Spotify window.
+    {
+        require(!spotifyWindowBlocksEditing(true, true), "known device queue stays editable");
+        require(!spotifyWindowBlocksEditing(true, false), "known complete queue stays editable");
+        require(spotifyWindowBlocksEditing(false, true), "unknown partial window stays locked");
+        require(!spotifyWindowBlocksEditing(false, false), "complete unknown window is editable");
+    }
+
     std::cout << "PLAYBACK_MEMORY_CHECKS_PASS (" << g_checks << " checks)\n";
     return 0;
 }

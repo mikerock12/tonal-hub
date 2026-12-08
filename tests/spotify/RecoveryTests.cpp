@@ -1953,6 +1953,10 @@ public:
       require(b.contextUri() == albumUri && b.contextTitle() == "Live Through This", "album context restored");
       require(b.positionMs() == 62500 && b.queue().size() == 2, "position and upcoming queue restored");
       require(b.shuffle() && b.repeatMode() == "context", "shuffle and repeat restored");
+      require(!b.queuePartial() && !b.queueEditToken().isEmpty(), "restored album queue is editable before play");
+      b.publishQueue({QVariantMap{{"uri", t2}, {"name", "Miss World"}}}, true);
+      require(!b.queuePartial() && b.queue().size() == 2 && b.queue().at(1).toMap().value("uri").toString() == t3,
+              "partial Spotify window does not replace or lock the restored queue");
 
       // HTTP 204 and stale paused state must NOT erase restored memory.
       b.clearState();
@@ -1971,6 +1975,8 @@ public:
       require(eng.contextCalls == 1 && eng.lastContext == albumUri && eng.lastOffsetUri == t1 &&
                   eng.lastPos == 45000 && eng.lastShuffle && eng.lastRepeat == "context",
               "engine resumed album context at exact position with shuffle and repeat");
+      b.publishQueue({QVariantMap{{"uri", t2}, {"name", "Miss World"}}}, true);
+      require(!b.queuePartial() && b.queue().size() == 2, "partial window after resume keeps the restored queue editable");
     }
 
     // 2. Ordered queue with Descoberta 2+1 + editQueue + playQueueEntry + ListeningMix restoration + logout wipe.

@@ -792,4 +792,8 @@ bool shouldPreserveRestoredState(bool restoredPending, bool remotePlaying) {
     return restoredPending && !remotePlaying;
 }
 
+bool spotifyWindowBlocksEditing(bool deviceQueueKnown, bool windowPartial) {
+    return windowPartial && !deviceQueueKnown;
+}
+
 }  // namespace tonal::playback

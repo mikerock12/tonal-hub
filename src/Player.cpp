@@ -551,6 +551,16 @@ void Player::applyState(const QJsonObject &obj, bool acceptVolume) {
     clearRestoredPending();
   const QJsonObject item = obj.value(QStringLiteral("item")).toObject();
   const QString uri = item.value(QStringLiteral("uri")).toString();
+  if (m_deviceQueueKnown && !uri.isEmpty() && uri != m_trackUri) {
+    const auto stillKnown = [&](const QVariantList &rows) {
+      for (const auto &row : rows)
+        if (row.toMap().value(QStringLiteral("uri")).toString() == uri)
+          return true;
+      return false;
+    };
+    if (!stillKnown(m_orderedRows) && !stillKnown(m_queue))
+      m_deviceQueueKnown = false;
+  }
 
   const bool sameTrack = uri == m_trackUri;
   const bool wasPlaying = m_isPlaying;
@@ -700,6 +710,7 @@ void Player::clearState() {
     m_queueContext.clear();
     m_queue.clear();
     m_orderedRows.clear();
+    m_deviceQueueKnown = false;
     ++m_queueRevision;
     emit queueChanged();
     m_trackUri.clear();
@@ -1485,6 +1496,7 @@ void Player::skipLeavesTrackRepeat() {
 void Player::setOrderedQueue(const QVariantList &rows) {
   m_orderedRows = rows.mid(0, 500);
   m_orderedQueueDevice = targetDeviceForPlay();
+  m_deviceQueueKnown = !m_orderedRows.isEmpty();
   if (!m_restoredPending)
     scheduleMemorySave(600);
 }
@@ -1567,6 +1579,7 @@ void Player::toggleLike() {
 void Player::playContext(const QString &contextUri, const QString &offsetUri,
                          int offsetIndex, const QString &contextTitle) {
   emit playbackRequested();
+  m_deviceQueueKnown = false;
   clearRestoredPending();
   cancelTransition();
   ++m_transportGeneration;
@@ -1587,6 +1600,7 @@ void Player::playContext(const QString &contextUri, const QString &offsetUri,
 
 void Player::playUris(const QStringList &uris, int offsetIndex) {
   emit playbackRequested();
+  m_deviceQueueKnown = false;
   clearRestoredPending();
   cancelTransition();
   ++m_transportGeneration;
@@ -1684,6 +1698,12 @@ void Player::addToQueue(const QString &uri) {
 
 void Player::publishQueue(QVariantList rows, bool partial) {
   const auto device = targetDeviceForPlay();
+  const bool sameKnown = m_deviceQueueKnown && m_queueTrack == m_trackUri && !m_queue.isEmpty();
+  if (partial && sameKnown &&
+      !tonal::playback::spotifyWindowBlocksEditing(true, partial)) {
+    rows = m_queue;
+    partial = false;
+  }
   if (partial && !m_shuffle && m_queueTrack == m_trackUri && m_queueDevice == device &&
       !m_contextUri.isEmpty() && m_queueContext == m_contextUri && rows.size() >= 2 &&
       rows.size() < m_queue.size()) {
@@ -2298,6 +2318,7 @@ void Player::applyRestoredSnapshotToUi(const tonal::playback::PlaybackSnapshot &
     m_queueTrack.clear();
     m_queueContext.clear();
     m_queuePartial = false;
+    m_deviceQueueKnown = false;
     ++m_queueRevision;
     setPositionBase(snap.positionMs);
     emit trackChanged();
@@ -2348,6 +2369,7 @@ void Player::applyRestoredSnapshotToUi(const tonal::playback::PlaybackSnapshot &
   m_queueContext = m_contextUri;
   m_queueDevice = targetDeviceForPlay();
   m_queuePartial = false;
+  m_deviceQueueKnown = !snap.queue.empty();
   ++m_queueRevision;
 
   if (snap.queueOrdered) {
