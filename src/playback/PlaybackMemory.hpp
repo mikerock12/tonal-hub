@@ -118,4 +118,9 @@ std::string androidRestoreCommand(const PlaybackSnapshot &snapshot);
 // respostas 204 ou pausadas antigas não podem apagar a memória restaurada na tela.
 bool shouldPreserveRestoredState(bool restoredPending, bool remotePlaying);
 
+// 0.23.1: a fila que este aparelho já aceitou (memória de reprodução ou edição
+// confirmada) continua editável. Uma janela do Spotify que não prova a ordem
+// inteira só bloqueia a edição quando não há essa fila (trava da 0.16.0).
+bool spotifyWindowBlocksEditing(bool deviceQueueKnown, bool windowPartial);
+
 }  // namespace tonal::playback

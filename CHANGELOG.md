@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.23.1 — 08/12/2026 (Fila restaurada)
+
+- **A fila lembrada deixa de travar (Tonalify, Windows e Android):**
+  - Reabrir o app mostrava a fila e a frase «Fila parcial do Spotify. A ordem atual foi preservada.». Limpar, Editar, modos, Ordenar e a troca de faixa não faziam efeito.
+  - A fila que a memória de reprodução já aceitou permanece editável. A regra está no núcleo C++ (`spotifyWindowBlocksEditing`). Uma janela do Spotify que o app não conhece continua bloqueada.
+  - O app abre pausado. O som só volta com Play, Próxima, Anterior ou uma faixa escolhida na fila.
+- Windows e Android em 0.23.1 (versionCode 67). Detalhes e limites: [docs/PLAYBACK_QUEUE_0231.md](docs/PLAYBACK_QUEUE_0231.md).
+
 ## 0.23.0 — 07/12/2026 (Memória de reprodução nos apps)
 
 - **Continuar de onde parou (Tonalify e IndieTonal, Windows e Android):**
