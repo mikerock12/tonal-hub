@@ -954,3 +954,13 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
   `restore|...|queue|<index>|<uris>` usa `PlayingTrack::Index` para preservar ocorrências repetidas.
 - Sem Spotify autenticado ao vivo, servidor OpenSubsonic real ou aparelho físico nesta entrega; registrar limites
   honestamente em docs/release-0230-tests.json.
+- Entrega 0.23.0 (07–08/12/2026): PR103 merge `90345fbe45f9ca1bb34721fd41263478459c4d58` (CI 4/4 na primeira rodada),
+  código de produto `5df3b5c`, release v0.23.0 com Windows, ZIP, APKs (versionCode 66) e `SHA256SUMS.txt` (digests
+  remotos iguais). Portal PR124 merge `025d17fb3b638c144521f8943c565c3f189dfa6d`, Worker
+  `5c899101-5196-46c1-b0ad-a54af1b1d5ef` (npm run verify 70/70 local; API, hashes, redirects, nota, catálogo e
+  `/server/download` 401 conferidos em produção; Actions do repositório privado do portal bloqueado por limite de
+  cobrança da conta). Backup privado sincronizado pelo Google Drive Desktop em
+  `G:\Meu Drive\Tonal\Tonal Hub 0.23.0 — Memoria de Reproducao — 2026-12-08` (18 arquivos, 359.154.095 bytes) e
+  `G:\Meu Drive\Softwares Smells Like Tech — Site e Apps\2026-12-08 — Portal e Tonal Hub 0.23.0 (025d17f)` (4 arquivos,
+  66.712.956 bytes), ambos verificados por tamanho, SHA-256, CRC e clone de teste. Evidências:
+  docs/release-0230-tests.json e docs/artifacts-0230.json. Commits documentais posteriores não significam rebuild.
