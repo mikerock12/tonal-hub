@@ -1,6 +1,7 @@
 #pragma once
 
 #include "audio/AudioEngine.hpp"
+#include "playback/PlaybackMemoryStore.h"
 #include <QElapsedTimer>
 #include <QJsonObject>
 #include <QObject>
@@ -11,6 +12,7 @@
 class SpotifyApi;
 class LibrespotProcess;
 class AuthManager;
+class ListeningMix;
 
 // Estado de reprodução + comandos (play, pause, próxima, seek, volume...).
 // O estado vem de GET /me/player; a posição da barra é interpolada localmente
@@ -28,6 +30,8 @@ class Player : public QObject {
   Q_PROPERTY(QString coverUrlLarge READ coverUrlLarge NOTIFY trackChanged)
   Q_PROPERTY(int durationMs READ durationMs NOTIFY trackChanged)
   Q_PROPERTY(QString contextUri READ contextUri NOTIFY stateChanged)
+  Q_PROPERTY(QString contextTitle READ contextTitle NOTIFY stateChanged)
+  Q_PROPERTY(bool hasRestoredSession READ hasRestoredSession NOTIFY stateChanged)
   Q_PROPERTY(bool isPlaying READ isPlaying NOTIFY stateChanged)
   Q_PROPERTY(bool shuffle READ shuffle NOTIFY stateChanged)
   Q_PROPERTY(QString repeatMode READ repeatMode NOTIFY stateChanged)
@@ -60,7 +64,13 @@ class Player : public QObject {
 public:
   Player(SpotifyApi *api, LibrespotProcess *librespot, AuthManager *auth,
          QObject *parent = nullptr);
+  ~Player() override;
   void setAudioEngine(tonal::audio::AudioEngine *engine);
+  void setListeningMix(ListeningMix *mix) { m_listeningMix = mix; }
+  void setMemoryFile(const QString &path);
+  bool loadPlaybackMemory();
+  void savePlaybackMemoryNow();
+  void clearPlaybackMemory();
   bool localPlayback() const { return m_audio && m_audio->localActive(); }
 
   bool hasTrack() const { return localPlayback() || !m_trackUri.isEmpty(); }
@@ -86,6 +96,8 @@ public:
     return localPlayback() ? m_audio->durationMs() : m_durationMs;
   }
   QString contextUri() const { return m_contextUri; }
+  QString contextTitle() const { return m_contextTitle; }
+  bool hasRestoredSession() const { return m_restoredPending; }
   bool isPlaying() const {
     return localPlayback() ? m_audio->localPlaying() : m_isPlaying;
   }
@@ -147,7 +159,8 @@ public:
   // inicial.
   Q_INVOKABLE void playContext(const QString &contextUri,
                                const QString &offsetUri = {},
-                               int offsetIndex = -1);
+                               int offsetIndex = -1,
+                               const QString &contextTitle = {});
   // Toca uma lista solta de faixas (ex.: resultados de busca).
   Q_INVOKABLE void playUris(const QStringList &uris, int offsetIndex = 0);
   Q_INVOKABLE void playOrderedUris(const QStringList &uris);
@@ -207,11 +220,24 @@ private:
   void setPositionBase(int ms);
   void rememberForResume();
   void resumeAfterEngineRestart();
+  void scheduleMemorySave(int delayMs = 1500);
+  tonal::playback::PlaybackSnapshot buildMemorySnapshot() const;
+  void applyRestoredSnapshotToUi(const tonal::playback::PlaybackSnapshot &snap);
+  void resumeRestoredPlayback();
+  void clearRestoredPending();
 
   SpotifyApi *m_api;
   LibrespotProcess *m_librespot;
   AuthManager *m_auth;
   tonal::audio::AudioEngine *m_audio = nullptr;
+  ListeningMix *m_listeningMix = nullptr;
+  PlaybackMemoryStore m_memory;
+  QTimer m_memorySaveTimer;
+  QElapsedTimer m_memoryPeriodicClock;
+  tonal::playback::PlaybackSnapshot m_restoredSnapshot;
+  bool m_restoredPending = false;
+  bool m_deferredRestorePlay = false;
+  QString m_contextTitle;
 
   QTimer m_pollTimer;
   QTimer m_tickTimer;

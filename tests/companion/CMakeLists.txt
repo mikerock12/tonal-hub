@@ -144,6 +144,14 @@ if(MSVC)
 endif()
 add_test(NAME transition_mixer COMMAND TonalTransitionChecks)
 
+add_executable(TonalPlaybackMemoryChecks ../playback/PlaybackMemoryChecks.cpp
+    "${ROOT}/src/playback/PlaybackMemory.cpp")
+target_include_directories(TonalPlaybackMemoryChecks PRIVATE "${ROOT}/src")
+if(MSVC)
+    target_compile_options(TonalPlaybackMemoryChecks PRIVATE /utf-8 /W4)
+endif()
+add_test(NAME playback_memory COMMAND TonalPlaybackMemoryChecks)
+
 qt_add_executable(TonalLyricsProvidersChecks ../lyrics/LyricsProvidersChecks.cpp
     "${ROOT}/src/LyricsProviders.cpp" "${ROOT}/src/companion/GenreNormalizer.cpp" "${ROOT}/src/companion/RepertoireReport.cpp"
     "${ROOT}/src/companion/MusicCompanion.h" "${ROOT}/src/companion/MusicCompanion.cpp"

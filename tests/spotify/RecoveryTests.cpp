@@ -1877,6 +1877,173 @@ public:
     require(received==400&&requests==2,"catalog token could reach another origin");
     std::cout<<"PASS playlist raw transport: no uncertain POST retry, JPEG MIME and same-origin bearer guard\n";
   }
+  static void playbackMemory() {
+    struct ResumeFakeEngine : LibrespotProcess {
+      bool resumeReady = true;
+      int queueCalls = 0, contextCalls = 0;
+      QStringList lastUris;
+      QString lastContext, lastOffsetUri, lastRepeat;
+      int lastIndex = -1, lastPos = -1;
+      bool lastShuffle = false;
+      explicit ResumeFakeEngine(const QString &root) : LibrespotProcess(nullptr, root) {}
+      bool queueEditingAvailable() const override { return resumeReady; }
+      bool queueResumeAvailable() const override { return resumeReady; }
+      bool playQueueAt(const QStringList &uris, int index, int positionMs, const QString &repeatMode) override {
+        ++queueCalls; lastUris = uris; lastIndex = index; lastPos = positionMs; lastRepeat = repeatMode;
+        return resumeReady;
+      }
+      bool playContextAt(const QString &contextUri, const QString &offsetUri, int offsetIndex,
+                         bool, int positionMs, bool shuffle, const QString &repeatMode) override {
+        ++contextCalls; lastContext = contextUri; lastOffsetUri = offsetUri;
+        lastIndex = offsetIndex; lastPos = positionMs; lastShuffle = shuffle; lastRepeat = repeatMode;
+        return resumeReady;
+      }
+    };
+
+    QTemporaryDir storage;
+    const QString memPath = storage.filePath("playback-memory.json");
+    const QString albumUri = QStringLiteral("spotify:album:0000000000000000000099");
+    const QString t1 = QStringLiteral("spotify:track:0000000000000000000001");
+    const QString t2 = QStringLiteral("spotify:track:0000000000000000000002");
+    const QString t3 = QStringLiteral("spotify:track:0000000000000000000003");
+    const QString ext = QStringLiteral("spotify:track:0000000000000000000090");
+
+    // 1. Save album context + upcoming queue on Player A, restore paused on Player B.
+    {
+      FakeNetwork net; AuthManager auth(&net); fakeAuth(auth);
+      SpotifyApi api(&net, &auth); ResumeFakeEngine eng(storage.path());
+      Player a(&api, &eng, &auth);
+      a.setMemoryFile(memPath);
+      a.m_contextUri = albumUri;
+      a.m_contextTitle = QStringLiteral("Live Through This");
+      a.m_trackUri = t1;
+      a.m_trackName = QStringLiteral("Violet");
+      a.m_artists = {QVariantMap{{"name", "Hole"}, {"id", "0000000000000000000101"}}};
+      a.m_albumName = QStringLiteral("Live Through This");
+      a.m_albumUri = albumUri;
+      a.m_coverUrl = QStringLiteral("https://i.scdn.co/image/cover1");
+      a.m_coverUrlLarge = QStringLiteral("https://i.scdn.co/image/cover1_lg");
+      a.m_durationMs = 204000;
+      a.m_shuffle = true;
+      a.m_repeatMode = a.m_repeatWanted = QStringLiteral("context");
+      a.setPositionBase(62500);
+      a.publishQueue({
+          QVariantMap{{"uri", t2}, {"name", "Miss World"}, {"artists", "Hole"}, {"album", "Live Through This"}, {"durationMs", 180000}},
+          QVariantMap{{"uri", t3}, {"name", "Plump"}, {"artists", "Hole"}, {"album", "Live Through This"}, {"durationMs", 154000}},
+      });
+      a.savePlaybackMemoryNow();
+    }
+    require(QFileInfo::exists(memPath), "playback memory file saved");
+
+    {
+      FakeNetwork net; AuthManager auth(&net); fakeAuth(auth);
+      int networkCalls = 0;
+      net.respond = [&](const QNetworkRequest &req, const QByteArray &) {
+        ++networkCalls;
+        if (req.url().path() == "/v1/me/player") return Response{204, ""};
+        return Response{200, "[false]"};
+      };
+      SpotifyApi api(&net, &auth); ResumeFakeEngine eng(storage.path());
+      Player b(&api, &eng, &auth);
+      b.setMemoryFile(memPath);
+      require(b.loadPlaybackMemory(), "album memory loaded");
+      require(!b.isPlaying() && b.hasRestoredSession(), "restores paused without auto-play");
+      require(eng.contextCalls == 0 && eng.queueCalls == 0, "no unsolicited engine play on restore");
+      require(b.trackUri() == t1 && b.trackName() == "Violet", "track metadata restored");
+      require(b.contextUri() == albumUri && b.contextTitle() == "Live Through This", "album context restored");
+      require(b.positionMs() == 62500 && b.queue().size() == 2, "position and upcoming queue restored");
+      require(b.shuffle() && b.repeatMode() == "context", "shuffle and repeat restored");
+
+      // HTTP 204 and stale paused state must NOT erase restored memory.
+      b.clearState();
+      require(b.hasRestoredSession() && b.trackUri() == t1 && b.queue().size() == 2, "204 preserves restored session");
+      b.applyState(QJsonObject{{"is_playing", false}, {"item", QJsonObject{{"uri", t3}, {"name", "Other"}}}}, true);
+      require(b.hasRestoredSession() && b.trackUri() == t1, "stale paused remote state preserves restored session");
+
+      // Seek before Play updates position without sending Web API seek.
+      const int callsBeforeSeek = networkCalls;
+      b.seek(45000);
+      require(b.positionMs() == 45000 && networkCalls == callsBeforeSeek, "seek before play is local and updates position");
+
+      // Clicking Play resumes the album context at the exact position.
+      b.togglePlay();
+      require(!b.hasRestoredSession() && b.isPlaying(), "play resumes restored session");
+      require(eng.contextCalls == 1 && eng.lastContext == albumUri && eng.lastOffsetUri == t1 &&
+                  eng.lastPos == 45000 && eng.lastShuffle && eng.lastRepeat == "context",
+              "engine resumed album context at exact position with shuffle and repeat");
+    }
+
+    // 2. Ordered queue with Descoberta 2+1 + editQueue + playQueueEntry + ListeningMix restoration + logout wipe.
+    {
+      FakeNetwork net; AuthManager auth(&net); fakeAuth(auth);
+      SpotifyApi api(&net, &auth); ResumeFakeEngine eng(storage.path());
+      MusicCompanion music(nullptr, storage.path() + "/music-a");
+      ListeningMix mix(&api, &music);
+      Player a(&api, &eng, &auth);
+      a.setListeningMix(&mix);
+      a.setMemoryFile(memPath);
+      QVariantList rows{
+          QVariantMap{{"provider", "Spotify"}, {"id", t1}, {"uri", t1}, {"title", "One"}, {"artist", "Band"}, {"durationMs", 180000}},
+          QVariantMap{{"provider", "Spotify"}, {"id", t2}, {"uri", t2}, {"title", "Two"}, {"artist", "Band"}, {"durationMs", 190000}},
+          QVariantMap{{"provider", "Spotify"}, {"id", ext}, {"uri", ext}, {"title", "Discovery"}, {"artist", "New"}, {"durationMs", 200000}, {"mixExternal", true}},
+      };
+      mix.restoreAppliedQueue(rows, true, true);
+      a.m_trackUri = t1; a.m_trackName = "One"; a.m_durationMs = 180000;
+      a.setOrderedQueue(rows);
+      a.setPositionBase(33000);
+      a.m_repeatMode = a.m_repeatWanted = QStringLiteral("track");
+      a.savePlaybackMemoryNow();
+    }
+    {
+      FakeNetwork net; AuthManager auth(&net); fakeAuth(auth);
+      SpotifyApi api(&net, &auth); ResumeFakeEngine eng(storage.path());
+      MusicCompanion music(nullptr, storage.path() + "/music-b");
+      ListeningMix mix(&api, &music);
+      Player b(&api, &eng, &auth);
+      b.setListeningMix(&mix);
+      b.setMemoryFile(memPath);
+      require(b.loadPlaybackMemory(), "ordered discovery queue loaded");
+      require(mix.discoveryEnabled() && mix.randomEnabled(), "ListeningMix flags restored");
+      require(b.queue().size() == 2 && b.queue().at(1).toMap().value("mixExternal").toBool(),
+              "upcoming queue preserves discovery flag");
+      // Reorder before Play works locally and keeps restored pending.
+      const QString token = b.queueEditToken();
+      require(!token.isEmpty(), "restored queue offers edit token");
+      require(b.editQueue(token, QVariantList{1, 0}), "reorder restored queue succeeds");
+      require(b.queue().at(0).toMap().value("uri").toString() == ext, "reordered discovery moved first");
+      b.togglePlay();
+      require(eng.queueCalls == 1 && eng.lastUris.size() == 3 && eng.lastUris[0] == t1 &&
+                  eng.lastUris[1] == ext && eng.lastUris[2] == t2 && eng.lastIndex == 0 &&
+                  eng.lastPos == 33000 && eng.lastRepeat == "track",
+              "ordered queue resumed with exact reordered tracks, position, and repeat");
+
+      // Logout clears playback memory from disk.
+      b.clearPlaybackMemory();
+      require(!QFileInfo::exists(memPath), "logout/clear removes memory file");
+    }
+
+    // 3. IndieTonal store round-trip and secret stripping.
+    {
+      PlaybackMemoryStore store(storage.filePath("indie-memory.json"));
+      QVariantMap sub{{"provider", "OpenSubsonic"}, {"id", "sub1"}, {"title", "Sub Song"},
+                      {"artist", "Band"}, {"server", "https://sub.example.com"}, {"account", "u"},
+                      {"stream", "https://sub.example.com/rest/stream.view?t=secret&s=salt"},
+                      {"durationMs", 150000}, {"playable", true}};
+      QVariantMap aud{{"provider", "Audius"}, {"id", "aud1"}, {"title", "Public"},
+                      {"artist", "Band"}, {"stream", "https://api.audius.co/v1/tracks/aud1/stream?app_name=IndieTonal"},
+                      {"durationMs", 170000}, {"playable", true}};
+      require(store.saveIndieState(sub, QVariantList{sub, aud}, 0, 41000, "Meu Show", "album"),
+              "indie memory saved");
+      const QVariantMap loaded = store.loadIndieState();
+      require(loaded.value("valid").toBool() && loaded.value("positionMs").toInt() == 41000 &&
+                  loaded.value("queueIndex").toInt() == 0 && loaded.value("queue").toList().size() == 2 &&
+                  loaded.value("contextTitle").toString() == "Meu Show",
+              "indie memory loaded with queue and context");
+      require(loaded.value("current").toMap().value("stream").toString().isEmpty(),
+              "OpenSubsonic stream secret stripped on save");
+    }
+    std::cout << "PASS playback memory: album context, ordered discovery queue, 204 guard, seek/edit before play, and indie sanitization\n";
+  }
   static int countRuns(const QString &path) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
@@ -2062,6 +2229,7 @@ int main(int argc, char **argv) {
         SpotifyRecoveryTests::listeningMix();
         SpotifyRecoveryTests::contextQueue();
         SpotifyRecoveryTests::desktopUpdate();
+        SpotifyRecoveryTests::playbackMemory();
 #ifdef _WIN32
         for (const auto *mode : {"crash-once", "eof-once", "stall-once",
                                  "panic-once", "paused", "natural-end", "always-crash",

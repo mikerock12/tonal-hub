@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.23.0 — 07/12/2026 (Memória de reprodução nos apps)
+
+- **Continuar de onde parou (Tonalify e IndieTonal, Windows e Android):**
+  - Ao fechar e reabrir o app, ele preserva a última música, a posição exata (ms), o álbum/playlist/contexto e a fila de reprodução ativa (até 500 faixas, incluindo ordem personalizada, Descoberta, Aleatório e Repetição).
+  - O app abre sempre **pausado** (nunca toca sozinho ao iniciar): basta clicar em **Play** para retomar do mesmo ponto, ou usar barra de progresso, Próxima/Anterior e fila antes de dar Play.
+- **Núcleo C++20 compartilhado (`src/playback/PlaybackMemory`) e segurança:**
+  - Mesmas regras de normalização, plano de retomada e privacidade no Windows e no Android (JNI em `libtonal_muse.so`).
+  - Credenciais, tokens e URLs autenticadas de stream (`OpenSubsonic`, `Jamendo`, `Spotify`) nunca são salvas em disco; logout do Spotify e Stop do IndieTonal limpam a memória local.
+- **Motor nativo:**
+  - Windows `librespot` atualizado para `tonal-queue-ready-v3` (`playqueue_at` e `playcontext_at` com posição e índice exato, mais fallback Web API); `AudioEngine` ganha `openFileAt`/`openStreamAt`.
+  - Android Rust `restore|...|queue|<index>|<uris>` preserva o índice exato (inclusive em faixas repetidas) e `IndieDecoder` passa a retomar na posição salva (`seekTo`).
+- Windows e Android em 0.23.0 (versionCode 66). Detalhes e limites: [docs/PLAYBACK_MEMORY_0230.md](docs/PLAYBACK_MEMORY_0230.md).
+
 ## 0.22.2 — 05/12/2026 (Música de convidado da Jam)
 
 - **Transição com a música de um amigo na Jam:**

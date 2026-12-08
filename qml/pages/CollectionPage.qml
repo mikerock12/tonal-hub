@@ -498,15 +498,15 @@ Item {
         }
         // playlist: posição (aguenta faixas repetidas); álbum/curtidas: URI da faixa
         if (kind === "playlist")
-            App.player.playContext(playUri, "", index)
+            App.player.playContext(playUri, "", index, root.title)
         else
-            App.player.playContext(playUri, row ? row.uri : "", row ? -1 : 0)
+            App.player.playContext(playUri, row ? row.uri : "", row ? -1 : 0, root.title)
     }
 
     function playAll() {
         if (isCurrentContext&&!mixTouched) { App.player.togglePlay(); return }
         if (trackModel.count > 0) playFrom(root.randomPlayback?Math.floor(Math.random()*trackModel.count):0)
-        else if (playUri !== "") App.player.playContext(playUri)
+        else if (playUri !== "") App.player.playContext(playUri, "", -1, root.title)
     }
 
     // Playlist, curtidas ou álbum inteiro na fila (0.20.0: também álbuns). O carregamento para no teto

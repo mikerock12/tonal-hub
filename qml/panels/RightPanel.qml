@@ -33,7 +33,9 @@ Rectangle {
             anchors.leftMargin: 16
             anchors.right: closeBtn.left
             anchors.verticalCenter: parent.verticalCenter
-            text: Nav.rightPanel === "queue" ? qsTr("Fila") : (root.player.albumName || qsTr("Tocando agora"))
+            text: Nav.rightPanel === "queue"
+                  ? (root.player.contextTitle ? qsTr("Fila · %1").arg(root.player.contextTitle) : qsTr("Fila"))
+                  : (root.player.contextTitle || root.player.albumName || qsTr("Tocando agora"))
             color: Theme.textPrimary
             font.pixelSize: 16
             font.weight: Font.Bold

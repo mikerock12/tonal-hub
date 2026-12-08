@@ -80,6 +80,39 @@ final class DebugTrackChecks {
             JSONObject library=new JSONObject().put("title","Library Title").put("artist","Library Band").put("durationMs",150000);
             require(MainActivity.engineRow(queue,0,guestUri,0,library,NativeBridge.engineTrack(guestUri)).optString("name").equals("Library Title"),"library title wins over the engine");checks++;
             report.put("guestTrackChecks",true);
+
+            // 0.23.0: memória de reprodução via núcleo C++ compartilhado (JNI libtonal_muse.so).
+            require(PlaybackMemoryNative.READY,"PlaybackMemoryNative JNI loaded");checks++;
+            require(PlaybackMemoryNative.preserveRestored(true,false)&&!PlaybackMemoryNative.preserveRestored(true,true),"preserveRestored JNI contract");checks++;
+            List<JSONObject> memQueue=new ArrayList<>();
+            for(int i=1;i<=4;i++){
+                String id=String.format(Locale.ROOT,"%022d",i);
+                memQueue.add(new JSONObject().put("uri","spotify:track:"+id).put("name","Mem "+i).put("duration_ms",200000)
+                    .put("artists",new JSONArray().put(new JSONObject().put("name","Mem Band").put("id","mb"+i)))
+                    .put("album",new JSONObject().put("name","Mem Album").put("id","ma"+i)));
+            }
+            String memCtx="spotify:album:"+String.format(Locale.ROOT,"%022d",99);
+            String albumJson=PlaybackMemory.buildTonalifyJson(memQueue.get(1),memQueue,1,false,memCtx,"Mem Album",55400,true,RepeatMode.QUEUE,false,false);
+            PlaybackMemory.TonalifySnapshot albumSnap=PlaybackMemory.parseTonalify(albumJson);
+            require(albumSnap!=null&&albumSnap.positionMs==55400&&albumSnap.queueIndex==1&&albumSnap.queue.size()==4
+                &&memCtx.equals(albumSnap.contextUri)&&albumSnap.repeatMode==RepeatMode.QUEUE
+                &&albumSnap.restoreCommand.equals("restore|55400|"+memQueue.get(1).getString("uri")+"|context|1|"+memCtx),"album memory round-trip via JNI");checks++;
+            memQueue.get(3).put("_mixExternal",true);
+            String mixJson=PlaybackMemory.buildTonalifyJson(memQueue.get(1),memQueue,1,false,memCtx,"Mem Album",31000,false,RepeatMode.TRACK,true,true);
+            PlaybackMemory.TonalifySnapshot mixSnap=PlaybackMemory.parseTonalify(mixJson);
+            require(mixSnap!=null&&mixSnap.queueOrdered&&mixSnap.mixDiscovery&&mixSnap.queue.get(3).optBoolean("_mixExternal")
+                &&mixSnap.restoreCommand.startsWith("restore|31000|"+memQueue.get(1).getString("uri")+"|queue|1|"),"discovery queue memory via JNI");checks++;
+            List<IndieCatalog.Item> indieMem=new ArrayList<>();
+            IndieCatalog.Item sub=new IndieCatalog.Item("OpenSubsonic","sub-1","track","Secret Stream");
+            sub.artist="Indie";sub.server="https://music.example.com";sub.account="user";sub.stream="https://music.example.com/rest/stream.view?t=secret&s=salt";sub.playable=true;
+            IndieCatalog.Item aud=new IndieCatalog.Item("Audius","aud-1","track","Public Track");
+            aud.artist="Indie";aud.stream="https://api.audius.co/v1/tracks/aud-1/stream?app_name=IndieTonal";aud.playable=true;
+            indieMem.add(sub);indieMem.add(aud);
+            String indieJson=PlaybackMemory.buildIndieJson(indieMem,0,42000,"Show Indie");
+            require(!indieJson.contains("secret")&&!indieJson.contains("salt"),"JNI strips OpenSubsonic secrets");checks++;
+            PlaybackMemory.IndieSnapshot indieSnap=PlaybackMemory.parseIndie(indieJson);
+            require(indieSnap!=null&&indieSnap.queue.size()==2&&indieSnap.positionMs==42000&&"Show Indie".equals(indieSnap.contextTitle)&&indieSnap.queue.get(0).stream.isEmpty(),"indie memory round-trip via JNI");checks++;
+            report.put("playbackMemoryChecks",true);
             report.put("checks",checks).put("placeholderPersisted",false);
             // The repair query runs on the saved database: wait for the batched write, off the main thread.
             store.flush();

@@ -127,9 +127,9 @@ public final class PlaybackService extends Service {
         long position;boolean local;synchronized(NativeBridge.intent){position=NativeBridge.intent.position;local=NativeBridge.intent.local;}
         statePosition=-1;publishState(local?statePosition:position,local);
     }
-    private long historyFrames;private final Runnable historyTick=new Runnable(){public void run(){if(destroyed)return;MusicStore store=MusicStore.get(PlaybackService.this);long frames=NativeBridge.audio.frames.get();String uri;int position;boolean local;synchronized(NativeBridge.intent){uri=NativeBridge.intent.track;position=NativeBridge.intent.position;local=NativeBridge.intent.local;}
+    private long historyFrames,lastMemoryTick;private final Runnable historyTick=new Runnable(){public void run(){if(destroyed)return;MusicStore store=MusicStore.get(PlaybackService.this);long frames=NativeBridge.audio.frames.get();String uri;int position;boolean local;synchronized(NativeBridge.intent){uri=NativeBridge.intent.track;position=NativeBridge.intent.position;local=NativeBridge.intent.local;}
         if(!local&&!uri.isEmpty()&&!uri.equals(store.current.optString("uri"))){org.json.JSONObject known=store.storedTrack("Spotify|||"+uri);if(known.length()==0||MusicStore.unresolved(known)){org.json.JSONObject engine=NativeBridge.engineTrack(uri);if(engine!=null)known=MusicStore.spotifyTrack(engine);else if(known.length()==0)known=MusicStore.unresolvedSpotify(uri);}store.select(known);}
-        store.setPlaybackPriority(NativeBridge.intent.desired);if(local)position=(int)(frames*1000/Math.max(1,NativeBridge.audio.sampleRate()));store.pulse(NativeBridge.playing&&frames!=historyFrames,position);historyFrames=frames;refreshMetadata();publishState(position,local);control.postDelayed(this,1000);}};
+        store.setPlaybackPriority(NativeBridge.intent.desired);if(local)position=(int)(frames*1000/Math.max(1,NativeBridge.audio.sampleRate()));store.pulse(NativeBridge.playing&&frames!=historyFrames,position);historyFrames=frames;long now=SystemClock.elapsedRealtime();if(!local&&NativeBridge.playing&&!uri.isEmpty()&&now-lastMemoryTick>=10000){lastMemoryTick=now;PlaybackMemory.updateTonalifyPosition(PlaybackService.this,uri,position,false);}refreshMetadata();publishState(position,local);control.postDelayed(this,1000);}};
     private long resumeRevision;
     private final Runnable resume=()->{
         if(destroyed||!spotify||!NativeBridge.ready)return;
@@ -172,7 +172,7 @@ public final class PlaybackService extends Service {
         return START_NOT_STICKY;
     }
     @Override public void onDestroy(){
-        destroyed=true;MusicStore.get(this).setPlaybackPriority(false);MusicStore.get(this).pulse(false,NativeBridge.intent.position);MusicStore.get(this).flush();control.removeCallbacksAndMessages(null);connectivity.unregisterNetworkCallback(network);NativeBridge.commandListener=null;unregisterReceiver(switchPlayer);
+        destroyed=true;if(!NativeBridge.intent.local&&!NativeBridge.intent.track.isEmpty())PlaybackMemory.updateTonalifyPosition(this,NativeBridge.intent.track,NativeBridge.intent.position,true);MusicStore.get(this).setPlaybackPriority(false);MusicStore.get(this).pulse(false,NativeBridge.intent.position);MusicStore.get(this).flush();control.removeCallbacksAndMessages(null);connectivity.unregisterNetworkCallback(network);NativeBridge.commandListener=null;unregisterReceiver(switchPlayer);
         NativeBridge.command("stop");NativeBridge.audio.release();NativeBridge.ready=false;NativeBridge.playing=false;
         NativeBridge.listeners.remove(statusListener);coverWorker.shutdownNow();media.release();audioManager.abandonAudioFocusRequest(focus);
         unregisterReceiver(noisy);
