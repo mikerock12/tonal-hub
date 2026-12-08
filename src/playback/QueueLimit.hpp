@@ -21,9 +21,9 @@ struct QueueFit {
 
 // current: entradas já na fila (inclui a atual); requested: quantas a pessoa pediu para adicionar.
 constexpr QueueFit fitQueue(int current, int requested, int maxEntries = kQueueMaxEntries) {
-    const int free = std::max(0, maxEntries - std::max(0, current));
-    const int wanted = std::max(0, requested);
-    const int accepted = std::min(free, wanted);
+    const int free = (std::max)(0, maxEntries - (std::max)(0, current));
+    const int wanted = (std::max)(0, requested);
+    const int accepted = (std::min)(free, wanted);
     return {accepted, wanted - accepted, free};
 }
 

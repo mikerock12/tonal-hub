@@ -6,6 +6,7 @@
 #include "ThemeIcon.h"
 #include "audio/AudioEngine.hpp"
 #include "companion/MusicCompanion.h"
+#include "playback/PlaybackMemoryStore.h"
 #include "sync/DriveSync.h"
 #include "visual/LivingSceneController.h"
 #include "visual/LivingSceneItem.h"
@@ -23,6 +24,7 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QWindow>
 #include "../GraphicsSafety.h"
@@ -81,12 +83,19 @@ int main(int argc, char **argv) {
   if (!hubMode)
     audio = std::make_unique<tonal::audio::AudioEngine>(
         nullptr, smoke ? QDir::tempPath() + "/TonalIndieSmoke" : QString());
+  PlaybackMemoryStore playbackMemory(
+      smoke || hubMode
+          ? QString()
+          : QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) +
+                QStringLiteral("/playback-memory.json"));
   // URL query parameters can hold library tokens. Diagnostics use safe
   // messages.
   av_log_set_level(AV_LOG_QUIET);
   if (audio)
     QObject::connect(&catalog, &CatalogService::playable, audio.get(),
-                     &tonal::audio::AudioEngine::openStream);
+                     [audioPtr = audio.get(), &playbackMemory](const QUrl &url, const QString &title) {
+                       audioPtr->openStreamAt(url, title, playbackMemory.takeResumePosition());
+                     });
   ThemeCatalog theme;
   if (smoke) {
     const int themeArg = args.indexOf("--theme");
@@ -128,6 +137,7 @@ int main(int argc, char **argv) {
   engine.rootContext()->setContextProperty("catalog", &catalog);
   engine.rootContext()->setContextProperty("hub", &hub);
   engine.rootContext()->setContextProperty("music", &music);
+  engine.rootContext()->setContextProperty("playbackMemory", &playbackMemory);
   QTimer historyTimer;historyTimer.setInterval(1000);
   QObject::connect(&historyTimer,&QTimer::timeout,&app,[&] {if(audio){music.stories()->setPlaying(audio->localPlaying());music.pulse(audio->localPlaying(),audio->positionMs());}});historyTimer.start();
   // Estado de reprodução para o diretor visual (Papai Noel, luzes e partículas).

@@ -236,6 +236,9 @@ void AudioEngine::setSpotifyPaused(bool paused) {
     m_pause = paused;
 }
 void AudioEngine::openFile(const QUrl &url) {
+  openFileAt(url, 0);
+}
+void AudioEngine::openFileAt(const QUrl &url, int startPositionMs) {
   const auto path = url.isLocalFile() ? url.toLocalFile() : url.toString();
   if (!QFileInfo(path).isFile()) {
     postStatus(tr("Arquivo não encontrado"));
@@ -244,14 +247,16 @@ void AudioEngine::openFile(const QUrl &url) {
   if (!advancedEnabled()) {
     setSetting("enabled", true);
   }
+  const int startMs = std::max(0, startPositionMs);
   m_local = true;
   m_sourceFailed = false;
   m_localPlaying = true;
   m_localName = QFileInfo(path).fileName();
   m_durationMs = 0;
-  m_positionMs = 0;
+  m_positionMs = startMs;
   m_iamf = false;
   emit localChanged();
+  emit positionChanged();
   emit localModeRequested();
   {
     std::lock_guard l(m_mutex);
@@ -260,21 +265,26 @@ void AudioEngine::openFile(const QUrl &url) {
     m_localEmbeddedLyrics.clear();
     m_network = false;
     m_pause = false;
-    m_seek = -1;
+    m_seek = startMs > 0 ? startMs / 1000. : -1.;
     ++m_generation;
   }
 }
 void AudioEngine::openStream(const QUrl &url, const QString &title) {
+  openStreamAt(url, title, 0);
+}
+void AudioEngine::openStreamAt(const QUrl &url, const QString &title, int startPositionMs) {
   if (!url.isValid() || url.scheme() != "https" || url.host().isEmpty() ||
       !url.userInfo().isEmpty()) {
     postStatus(tr("Endereço de streaming inválido"));
     return;
   }
+  const int startMs = std::max(0, startPositionMs);
   m_local = true;
   m_sourceFailed = false;
   m_localPlaying = true;
   m_localName = title;
-  m_durationMs = m_positionMs = 0;
+  m_durationMs = 0;
+  m_positionMs = startMs;
   m_iamf = false;
   emit localModeRequested();
   {
@@ -283,10 +293,11 @@ void AudioEngine::openStream(const QUrl &url, const QString &title) {
     m_file = url.toString(QUrl::FullyEncoded);
     m_network = true;
     m_pause = false;
-    m_seek = -1;
+    m_seek = startMs > 0 ? startMs / 1000. : -1.;
     ++m_generation;
   }
   emit localChanged();
+  emit positionChanged();
 }
 void AudioEngine::returnToSpotify() {
   m_local = false;
@@ -544,6 +555,13 @@ void AudioEngine::run() {
         if (m_generation != generation)
           continue;
         const int duration = int(decoder->duration() * 1000);
+        if (seek >= 0 && duration > 0) {
+          const double durSec = duration / 1000.0;
+          if (durSec > 5.0 && seek >= durSec - 1.0)
+            seek = 0.0;
+          else if (seek > durSec)
+            seek = std::max(0.0, durSec - 1.0);
+        }
         const bool binaural = format.binaural;
         QString embedded;
         if (auto *ff = dynamic_cast<FfmpegDecoder *>(decoder.get()))
@@ -675,7 +693,7 @@ void AudioEngine::run() {
     if (seek >= 0 && decoder) {
       output.clear();
       if (!decoder->seek(seek, error)) {
-        postStatus(error);
+        postStatus(network ? tr("Esta fonte não permite pular; iniciando do começo.") : error);
       } else {
         dsp.reset();
         drained = false;

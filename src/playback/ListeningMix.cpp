@@ -20,6 +20,23 @@ QString ListeningMix::enrichmentStatus()const{return m_enrichment->status();}
 QVariantList ListeningMix::order(int count,quint32 seed)const{QVariantList out;for(int i:tonal::mix::order(count,seed))out<<i;return out;}
 void ListeningMix::cancel(){++m_generation;m_busy=false;m_autoApply=false;emit changed();}
 void ListeningMix::forgetApplied(){m_queueCapacityExceeded=false;if(m_appliedQueue.isEmpty()&&!m_activeDiscovery&&!m_activeRandom)return;m_appliedQueue.clear();m_activeDiscovery=m_activeRandom=false;emit changed();}
+void ListeningMix::restoreAppliedQueue(const QVariantList &rows,bool random,bool discovery){
+ cancel();
+ m_appliedQueue=rows.mid(0,500);
+ m_activeRandom=random;
+ m_activeDiscovery=discovery;
+ m_retainedSource.clear();
+ m_retainedExternal.clear();
+ if(discovery){
+  for(const auto &v:m_appliedQueue){
+   const auto row=v.toMap();
+   if(row["mixExternal"].toBool())m_retainedExternal<<row;
+   else m_retainedSource<<row["uri"].toString();
+  }
+  std::sort(m_retainedSource.begin(),m_retainedSource.end());
+ }
+ emit changed();
+}
 void ListeningMix::applyModes(const QVariantList &queue,bool shake,bool random,bool discovery){
  if(m_queueCapacityExceeded){emit m_music->message("A fila do Jam excede 500 músicas. Aguarde espaço antes de reaplicar os modos.");return;}
  if(queue.isEmpty())return;

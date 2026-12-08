@@ -14,17 +14,19 @@ final class IndieDecoder implements AutoCloseable {
     interface Observer {void status(String text);void ended();}
     private final Observer observer;private final File cache;
     IndieDecoder(File cache,Observer observer){this.cache=cache;this.observer=observer;}
-    void play(String url){closeTrack();closed=false;paused=false;position=0;long epoch=generation.incrementAndGet();worker=new Thread(()->decode(epoch,url),"indie-decoder");worker.start();}
+    void play(String url){play(url,0);}
+    void play(String url,long startPositionMs){closeTrack();closed=false;paused=false;long start=Math.max(0,startPositionMs);position=start;long epoch=generation.incrementAndGet();worker=new Thread(()->decode(epoch,url,start),"indie-decoder");worker.start();}
     void pause(){paused=true;ProgressiveSource s=source;if(s!=null)s.pausePrefetch(true);NativeBridge.onAudioPause();}
     void resume(){paused=false;ProgressiveSource s=source;if(s!=null)s.pausePrefetch(false);NativeBridge.onAudioResume();}
     boolean playing(){return !paused&&worker!=null&&worker.isAlive();}
     long position(){return position;}
     long bufferedBytes(){ProgressiveSource s=source;return s==null?0:s.bufferedBytes();}
-    private void decode(long epoch,String url){MediaExtractor extractor=new MediaExtractor();MediaCodec codec=null;ProgressiveSource own=null;
+    private void decode(long epoch,String url,long startPositionMs){MediaExtractor extractor=new MediaExtractor();MediaCodec codec=null;ProgressiveSource own=null;
         try{
             observer.status("Preenchendo a reserva de áudio…");own=new ProgressiveSource(cache,url,text->{if(epoch==generation.get())observer.status(text);});if(epoch!=generation.get()){own.close();return;}source=own;own.pausePrefetch(paused);extractor.setDataSource(own);
             int audio=-1;MediaFormat format=null;for(int n=0;n<extractor.getTrackCount();n++){MediaFormat f=extractor.getTrackFormat(n);String mime=f.getString(MediaFormat.KEY_MIME);if(mime!=null&&mime.startsWith("audio/")){audio=n;format=f;break;}}
             if(audio<0||format==null)throw new IOException("Nenhuma faixa de áudio compatível");extractor.selectTrack(audio);
+            if(startPositionMs>0){try{extractor.seekTo(startPositionMs*1000L,MediaExtractor.SEEK_TO_CLOSEST_SYNC);position=startPositionMs;}catch(Exception ignored){position=0;}}
             codec=MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME));codec.configure(format,null,null,0);codec.start();boolean inputEnd=false,outputEnd=false,opened=false;int encoding=AudioFormat.ENCODING_PCM_16BIT,channels=2;MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
             while(epoch==generation.get()&&!closed&&!outputEnd){
                 if(paused){Thread.sleep(10);continue;}

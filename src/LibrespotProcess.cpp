@@ -194,6 +194,7 @@ void LibrespotProcess::start() {
   m_restartRequested = false;
   m_queueControlReady = false;
   m_queueLoadReady = false;
+  m_queueResumeReady = false;
 
   if (m_exe.isEmpty() || !QFileInfo::exists(m_exe))
     m_exe = findExecutable();
@@ -268,6 +269,10 @@ bool LibrespotProcess::queueEditingAvailable() const {
   return m_queueControlReady && m_state == Ready && m_process.state() == QProcess::Running;
 }
 
+bool LibrespotProcess::queueResumeAvailable() const {
+  return m_queueResumeReady && queueEditingAvailable();
+}
+
 bool LibrespotProcess::writeQueueEdit(quint64 serial, const QStringList &uris) {
   if (!queueEditingAvailable() || m_process.bytesToWrite() > 0 ||
       uris.isEmpty() || uris.size() > 500)
@@ -283,6 +288,53 @@ bool LibrespotProcess::playQueue(const QStringList &uris) {
       !std::all_of(uris.cbegin(), uris.cend(), [](const QString &uri){ return valid.match(uri).hasMatch(); }))
     return false;
   const auto command = "playqueue|" + uris.join(QLatin1Char(',')).toLatin1() + "\n";
+  return m_process.write(command) == command.size();
+}
+
+bool LibrespotProcess::playQueueAt(const QStringList &uris, int index, int positionMs,
+                                   const QString &repeatMode) {
+  static const QRegularExpression valid("^spotify:(track|episode):[A-Za-z0-9]{22}$");
+  if (!queueResumeAvailable() || uris.isEmpty() || uris.size() > 500 ||
+      index < 0 || index >= uris.size() ||
+      !std::all_of(uris.cbegin(), uris.cend(), [](const QString &uri){ return valid.match(uri).hasMatch(); }))
+    return false;
+  const QString repeat = (repeatMode == QLatin1String("context") || repeatMode == QLatin1String("track"))
+                             ? repeatMode
+                             : QStringLiteral("off");
+  const auto command = "playqueue_at|" + QByteArray::number(qMax(0, positionMs)) + "|" +
+                       QByteArray::number(index) + "|" + repeat.toLatin1() + "|" +
+                       uris.join(QLatin1Char(',')).toLatin1() + "\n";
+  return m_process.write(command) == command.size();
+}
+
+bool LibrespotProcess::playContextAt(const QString &contextUri, const QString &offsetUri,
+                                     int offsetIndex, bool useOffsetIndex, int positionMs,
+                                     bool shuffle, const QString &repeatMode) {
+  static const QRegularExpression validCtx("^spotify:(album|playlist|artist|show):[A-Za-z0-9]{22}$");
+  static const QRegularExpression validTrack("^spotify:(track|episode):[A-Za-z0-9]{22}$");
+  const bool likedCtx = contextUri.startsWith(QLatin1String("spotify:user:")) &&
+                        contextUri.endsWith(QLatin1String(":collection")) &&
+                        contextUri.size() <= 160;
+  if (!queueResumeAvailable() || (!validCtx.match(contextUri).hasMatch() && !likedCtx))
+    return false;
+  QByteArray offsetKind;
+  QByteArray offsetValue;
+  if (useOffsetIndex && offsetIndex >= 0) {
+    offsetKind = "index";
+    offsetValue = QByteArray::number(offsetIndex);
+  } else if (validTrack.match(offsetUri).hasMatch()) {
+    offsetKind = "uri";
+    offsetValue = offsetUri.toLatin1();
+  } else if (offsetIndex >= 0) {
+    offsetKind = "index";
+    offsetValue = QByteArray::number(offsetIndex);
+  }
+  const QString repeat = (repeatMode == QLatin1String("context") || repeatMode == QLatin1String("track"))
+                             ? repeatMode
+                             : QStringLiteral("off");
+  const auto command = "playcontext_at|" + QByteArray::number(qMax(0, positionMs)) + "|" +
+                       (shuffle ? "1" : "0") + "|" + repeat.toLatin1() + "|" +
+                       offsetKind + "|" + offsetValue + "|" + contextUri.toLatin1() + "\n";
   return m_process.write(command) == command.size();
 }
 
@@ -469,9 +521,11 @@ void LibrespotProcess::onReadyRead() {
 }
 
 void LibrespotProcess::handleLine(const QString &line) {
-  if (line == QLatin1String("tonal-queue-ready") || line == QLatin1String("tonal-queue-ready-v2")) {
+  if (line == QLatin1String("tonal-queue-ready") || line == QLatin1String("tonal-queue-ready-v2") ||
+      line == QLatin1String("tonal-queue-ready-v3")) {
     m_queueControlReady = true;
-    m_queueLoadReady = line.endsWith("-v2");
+    m_queueLoadReady = line.endsWith(QLatin1String("-v2")) || line.endsWith(QLatin1String("-v3"));
+    m_queueResumeReady = line.endsWith(QLatin1String("-v3"));
     emit stateChanged();
     return;
   }
