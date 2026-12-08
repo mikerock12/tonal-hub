@@ -1,0 +1,23 @@
+{
+  "version": "0.23.2",
+  "date": "2026-12-08",
+  "windows": {
+    "ctest": "25/25 em série (197,4 s). Uma primeira rodada com -j 2, em paralelo ao empacotamento, teve 2 falhas: seasonal_resources (esperava 8 clipes; corrigido para 12 no commit f681f2c) e audio_integration (1 underrun na leitura adiantada sob carga; passou isolado e na rodada em série). Causa do underrun sob carga não investigada além disso.",
+    "livingScene": "TonalLivingSceneChecks etapa 8: batidas sintéticas a 120 BPM por 60 s; música animada com 14 trocas, intervalo mínimo 4.026 ms e 9 sinos espaçados por >= 6 s; música calma sem guitarra nem sino; música vocal canta.",
+    "qmlMix": "tests/mix/run_ui.py 45/45, incluindo test_graphics_settings_aligned_and_rounded e test_lyrics_tab_close_and_click_guard",
+    "qmlChristmas": "tests/themes/christmas_ui.py 10/10: estrela gira e troca ouro/prata, clipes das 11 poses, toque com sorteio e durações, velocidade pelo BPM, cócegas com balão",
+    "themes": "tests/themes/check_themes.py: 392 checagens (12 clipes, cópias Android idênticas, estrelas prata)",
+    "portable": "verify-portable-0232: três programas iniciados offscreen (exit 0), 1.450 arquivos, CRC do ZIP"
+  },
+  "android": {
+    "javaHost": "tests/android/ChristmasMovesChecks.java (JVM, também no CI): 14 poses com clipe no APK, durações das reações = santa-clips.json = QML, sorteio do toque, achatamento, estrela ouro/prata",
+    "apk": "verify_apk.py, aapt2 (versionCode 68), apksigner (certificado da 0.23.1) e zipalign -P 16 nos dois APKs"
+  },
+  "ci": "PR 106: android-components, native-jam-transport, personal-library e android-java aprovados no commit f681f2c",
+  "notRun": [
+    "Aparelho físico Android, AVD com Spotify autenticado ou Spotify ao vivo no Windows",
+    "Medição acústica, de CPU, GPU ou bateria da coreografia, do tremor e da estrela",
+    "Reprodução no app instalado do clique que atravessava o painel: o harness QML não reproduziu o problema",
+    "Teste visual na AVD do Papai Noel novo no Android (só regras puras na JVM e verificação do APK)"
+  ]
+}

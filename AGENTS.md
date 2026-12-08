@@ -985,3 +985,13 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
 - Estrela do seek: os sprites prata vêm de `packaging/generate-christmas-star-silver.py`, como cópia byte a byte para o Android.
 - `MusicPanel` do Tonalify usa `externalLyrics`: a aba Letras vai à página do player. Não reintroduzir o segundo player flutuante.
 - Sem teste físico, Spotify ao vivo, acústica ou medição de CPU/bateria nesta entrega. O clique atravessando o painel não foi reproduzido no harness.
+- Entrega 0.23.2 (08/12/2026):
+  - **App:** PR106, merge `92aac71ad1a45fd69b249ff0c8b4419f320e6c30` (CI 4/4), código de produto `093308d`.
+  - **Release:** v0.23.2 com Windows, ZIP, APKs (versionCode 68) e `SHA256SUMS.txt`; digests remotos iguais.
+  - **Portal:** PR131, merge `cfe4e82`, Worker `7da896cd-2206-4073-9c88-429b9e7dd8ee`.
+    - `npm run verify` local 70/70.
+    - O Actions do portal não iniciou por limite de cobrança da conta.
+    - Em produção: API, hashes, redirects e catálogo conferidos.
+  - **Backup privado:** Drive Desktop em `G:\Meu Drive\Tonal\Tonal Hub 0.23.2 — Natal, Papai Noel e aba Letras — 2026-12-08` (19 arquivos, inclui os quatro quadros-chave JPG) e no backup do portal (4 arquivos). Pastas `1AG2WaSCkGhNfx5pYh_nDEmLhGsjwALdK` e `1CeO2Wd9iuMdOUEVSRZr0-cpm0KB9v956`, ambas privadas.
+  - **Evidências:** docs/release-0232-tests.json e docs/artifacts-0232.json.
+  - Commits documentais posteriores não significam rebuild.

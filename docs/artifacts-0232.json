@@ -1,0 +1,53 @@
+{
+  "version": "0.23.2",
+  "androidVersionCode": 68,
+  "release": "https://github.com/mikerock12/tonal-hub/releases/tag/v0.23.2",
+  "productCommit": "093308d",
+  "productMerge": "92aac71ad1a45fd69b249ff0c8b4419f320e6c30",
+  "pullRequest": 106,
+  "assets": [
+    {
+      "name": "Tonal-Android-0.23.2-arm64-v8a.apk",
+      "sha256": "14bf154cd74b2b56e89938598dac38a36b3aed6ea72348a5ef94661180151843",
+      "bytes": 37897541
+    },
+    {
+      "name": "Tonal-Android-0.23.2-local.apk",
+      "sha256": "17f9aebeed85a645047446007c9d909c130cf64a5b57d5c6cfd972688626af2d",
+      "bytes": 60708116
+    },
+    {
+      "name": "Tonal-Hub-0.23.2-local.zip",
+      "sha256": "f787fe1159cff05f59ecc0a459357e1d2d27be3fa3502a7939908a3dba5bd8b8",
+      "bytes": 131609289
+    },
+    {
+      "name": "Tonal-Hub-0.23.2.0-Windows-x64-Setup.exe",
+      "sha256": "85f6ad707b3e190b91fbd8f7b84669407059ec1196cfd880ae330a67f10519e6",
+      "bytes": 96578070
+    }
+  ],
+  "remoteDigestsMatch": true,
+  "androidCertificateSha256": "464ae7cf34f4f145541569db215f8fcdef5deda1be31921d8e366eed20aa22c2",
+  "alignment16KiB": true,
+  "verifyApk": "verify_apk.py aprovado nos dois APKs (arm64 com --abis arm64-v8a e universal arm64-v8a,x86_64): sem semente privada nem token de sessão. aapt2: app.tonal.android versionCode 68, versionName 0.23.2. apksigner: mesmo certificado da 0.23.1. Os quatro clipes novos e as estrelas prata estão nos assets dos dois APKs.",
+  "portableCheck": "TonalHub, IndieTonal e Tonalify iniciaram isolados (exit 0), 1.450 arquivos, CRC do ZIP, nenhum arquivo privado empacotado e executáveis idênticos aos do build.",
+  "portal": {
+    "pullRequest": 131,
+    "merge": "cfe4e827a2d5a731603295b2659288e9b792a1a9",
+    "workerVersion": "7da896cd-2206-4073-9c88-429b9e7dd8ee",
+    "verify": "npm run verify local: 70/70 testes, build e wrangler deploy --dry-run. GitHub Actions do portal não iniciou o job (limite de cobrança da conta).",
+    "production": "API tonal-windows e tonal-android em v0.23.2 com os SHA-256 da release e a nota nova; /download redireciona 302 aos assets da v0.23.2; /catalog.json com Aplicativo 0.23.2; /server/download 401."
+  },
+  "backup": {
+    "tonalFolder": "G:/Meu Drive/Tonal/Tonal Hub 0.23.2 — Natal, Papai Noel e aba Letras — 2026-12-08",
+    "tonalFolderId": "1AG2WaSCkGhNfx5pYh_nDEmLhGsjwALdK",
+    "tonalFiles": 19,
+    "tonalBytes": 375979212,
+    "portalFolder": "G:/Meu Drive/Softwares Smells Like Tech — Site e Apps/2026-12-08 — Portal e Tonal Hub 0.23.2 (cfe4e82)",
+    "portalFolderId": "1CeO2Wd9iuMdOUEVSRZr0-cpm0KB9v956",
+    "portalFiles": 4,
+    "contents": "git archive no merge 92aac71, git bundle --all (253 refs, clone de teste com o merge), quatro pacotes da release, SHA256SUMS, dados pessoais do PC sem credenciais e os quatro quadros-chave JPG dos clipes novos. Portal: fontes, bundle, SHA256SUMS e LEIA-ME.",
+    "verification": "Tamanho e SHA-256 de cada arquivo conferidos após a cópia; o conector do Drive mostra as duas pastas como PRIVATE, proprietário único, sem compartilhamento adicionado. Hash remoto não fornecido pelo Drive."
+  }
+}
