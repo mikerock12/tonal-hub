@@ -8,6 +8,7 @@ Atualizado em **07/12/2026**. Versão de trabalho **Windows 0.23.0 e Android 0.2
 - Android: `PlaybackMemoryJni.cpp` em `libtonal_muse.so` + `PlaybackMemoryNative`/`PlaybackMemory`, Rust `restore|...|queue|<index>|<uris>` com `PlayingTrack::Index`, `MainActivity` + `PlaybackService` + `MusicPanel`, e `IndieDecoder.play(url, startPositionMs)` + `IndiePlaybackService` + `IndieActivity`.
 - Sempre restaura **pausado** (nunca auto-play ao abrir); basta clicar em Play para retomar. Logout limpa memória do Tonalify; Stop/troca de servidor limpa memória do IndieTonal.
 - Ver docs/PLAYBACK_MEMORY_0230.md e docs/release-0230-tests.json. Sem Spotify autenticado ao vivo, servidor OpenSubsonic real ou aparelho físico.
+- Entrega: PR103 merge 90345fb, release v0.23.0, portal PR124 merge 025d17f (Worker 5c899101), backups privados no Google Drive (`Tonal Hub 0.23.0 — Memoria de Reproducao — 2026-12-08` e `2026-12-08 — Portal e Tonal Hub 0.23.0 (025d17f)`). Ver docs/artifacts-0230.json.
 
 0.22.2 (música de convidado da Jam):
 - O Spirc (Android vendorizado e Windows via `prepare-librespot-windows.py`) chama `refresh_preload` depois de `AddToQueue`, `SetQueue`, contexto resolvido e, no Android, da atualização da Jam que mantém a faixa audível. Se o player já pediu a próxima, a nova próxima é pré-carregada. Antes, a música do convidado chegava sem pré-carga e a transição caía em "a próxima não chegou a tempo".
