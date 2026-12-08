@@ -123,14 +123,25 @@ final class SeasonalDrawables {
         public void setAlpha(int a){paint.setAlpha(a);}public void setColorFilter(ColorFilter f){paint.setColorFilter(f);}public int getOpacity(){return PixelFormat.TRANSLUCENT;}
     }
 
-    /** Thumb: faceted star over a slowly turning glow; both may spill past its bounds. */
+    /** 0 = ouro, 1 = prata celestial; um ciclo a cada 7 s de música (mesma curva do Windows). */
+    static float starSilver(float phase){return ChristmasMoves.starSilver(phase);}
+    /** Giro lento do corpo da estrela, em graus. */
+    static float starSpin(float phase){return ChristmasMoves.starSpin(phase);}
+
+    /** Thumb: faceted star over a slowly turning glow; both may spill past its bounds.
+     *  0.23.2: the body turns slowly and fades between gold and silver on the shared clock. */
     static final class Star extends Drawable {
         private final int size;private final Context context;private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);private final RectF tile=new RectF();private ChristmasAssets art;float phase;
         Star(int size,Context context){this.size=size;this.context=context;art=ChristmasAssets.get(context,()->{art=ChristmasAssets.get(context,null);invalidateSelf();});}
         public void draw(Canvas c){
             if(art==null)return;Rect b=getBounds();float cx=b.exactCenterX(),cy=b.exactCenterY(),pulse=.5f+.5f*(float)Math.sin(phase*2.7f),glow=size*(3.1f+.42f*pulse),body=size*1.9f;
-            c.save();c.rotate(phase*9,cx,cy);paint.setAlpha((int)(255*(.62f+.38f*pulse)));tile.set(cx-glow,cy-glow,cx+glow,cy+glow);c.drawBitmap(art.glow,null,tile,paint);c.restore();
-            paint.setAlpha(255);tile.set(cx-body,cy-body,cx+body,cy+body);c.drawBitmap(art.star,null,tile,paint);
+            float silver=starSilver(phase),shine=.62f+.38f*pulse;
+            c.save();c.rotate(phase*9,cx,cy);tile.set(cx-glow,cy-glow,cx+glow,cy+glow);
+            paint.setAlpha((int)(255*shine*(1-silver)));c.drawBitmap(art.glow,null,tile,paint);
+            paint.setAlpha((int)(255*shine*silver));c.drawBitmap(art.glowSilver,null,tile,paint);c.restore();
+            c.save();c.rotate(starSpin(phase),cx,cy);tile.set(cx-body,cy-body,cx+body,cy+body);
+            paint.setAlpha(255);c.drawBitmap(art.star,null,tile,paint);
+            paint.setAlpha((int)(255*silver));c.drawBitmap(art.starSilver,null,tile,paint);c.restore();paint.setAlpha(255);
         }
         public int getIntrinsicWidth(){return size;}public int getIntrinsicHeight(){return size;}public void setAlpha(int a){paint.setAlpha(a);}public void setColorFilter(ColorFilter f){paint.setColorFilter(f);}public int getOpacity(){return PixelFormat.TRANSLUCENT;}
     }

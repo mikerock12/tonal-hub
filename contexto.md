@@ -1,6 +1,18 @@
 # Contexto do Tonal Hub
 
-Atualizado em **08/12/2026**. Versão de trabalho **Windows 0.23.1 e Android 0.23.1**, versionCode 67.
+Atualizado em **08/12/2026**. Versão de trabalho **Windows 0.23.2 e Android 0.23.2**, versionCode 68.
+
+0.23.2 (Natal, Papai Noel e aba Letras):
+- **Aba Letras dos favoritos (Tonalify):** leva à página Letras do player (`externalLyrics`/`lyricsRequested`), sem segundo player. O painel tem sempre o botão Fechar e consome cliques soltos. O IndieTonal mantém a letra embutida.
+- **Configurações gráficas:** grade de perfis com botões arredondados e rodapé em pílula.
+- **Estrela do seek:** gira e alterna ouro/prata (`star_silver*.webp`, `ChristmasMoves.starSilver`), no relógio existente.
+- **Papai Noel:**
+  - quatro clipes novos (cerveja, guitarra, canto, cócegas);
+  - coreografia em `LivingSceneEngine::updateChoreography`: troca só na batida, pelo menos 4 s por clipe, sino com pelo menos 6 s de intervalo;
+  - `santaTempo` controla a velocidade do clipe no Windows; o Android não muda a velocidade do `AnimatedImageDrawable`;
+  - toque sorteia uma reação com a duração do clipe (`pokeSanta(pose, durationMs)`, `ChristmasMoves`);
+  - no QML, transição entre duas camadas.
+- **Validação:** apenas testes sintéticos. Ver docs/NATAL_SANTA_LYRICS_0232.md.
 
 0.23.1 (fila restaurada editável):
 - A fila aceita pela memória de reprodução deixa de ser tratada como janela parcial do Spotify. `spotifyWindowBlocksEditing` no núcleo C++ mantém Limpar, Editar, modos, Ordenar e a troca de faixa. Uma janela que o aparelho não conhece continua bloqueada, como na 0.16.0.

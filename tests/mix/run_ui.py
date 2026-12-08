@@ -121,6 +121,10 @@ Pane {id:harness;width:1000;height:800;padding:0;palette.button:"#263440";palett
  JamToast{id:jamToast;controller:jam;width:380;z:1000}
  StoryCard{id:progressCard;controller:personal;width:700;visible:false}
  MusicPanel{id:personalPanel;controller:personal;audioEngine:null;mixController:App.listeningMix;transportPlayer:App.player;position:12345;themeTokens:Theme.palette}
+ SignalSpy{id:lyricsTabSpy;target:personalPanel;signalName:"lyricsRequested"}
+ QtObject{id:fakeLiving;property var settings:({profile:"balanced",particlesEnabled:true,particleDensity:1,themeDecorations:true,santaEnabled:true,musicReactiveLights:true,touchInteraction:true,coverScale:1,santaScale:0.28});property var quality:({running:true,effective:"balanced",targetFps:30,maxParticles:96,degradeReason:""});function setSetting(k,v){let s=Object.assign({},settings);s[k]=v;settings=s}function resetDefaults(){}}
+ GraphicsSettingsDialog{id:graphicsDialog;living:fakeLiving}
+ Item{id:behindProbe;anchors.fill:parent;z:9999;enabled:false;property int clicks:0;TapHandler{onTapped:behindProbe.clicks++}MouseArea{anchors.fill:parent;onClicked:behindProbe.clicks++}}
  SeekBar{id:themedSeek;x:20;y:760;width:300;value:0.5}
  ThemeDialog{id:themeDialog}
  PlayerBar{id:playerBar;x:0;y:700;z:10;width:1000;height:80}
@@ -298,6 +302,31 @@ Pane {id:harness;width:1000;height:800;padding:0;palette.button:"#263440";palett
    verify(editor.player.editQueue(editor.loadedToken,[]))
    compare(summary.text,"1 mús. · 0 álb. · 0 art. · 0min 0s")
    card.destroy()
+  }
+  function test_graphics_settings_aligned_and_rounded(){
+   graphicsDialog.open();tryCompare(graphicsDialog,"opened",true);wait(150);
+   const body=graphicsDialog.contentItem;const ids=["auto","ultra","balanced","eco","static"];let top=-1;
+   for(const id of ids){const chip=findChild(body,"profile_"+id);verify(chip!==null,id);const p=chip.mapToItem(body,0,0);
+    verify(p.x>=0&&p.x+chip.width<=body.width-10,"chip "+id+" stays inside the dialog: "+p.x+"+"+chip.width+" of "+body.width);
+    compare(chip.background.radius,chip.height/2);if(top<0)top=p.y;else compare(p.y,top,"chips share one row")}
+   verify(findChild(body,"profile_balanced").selected);mouseClick(findChild(body,"profile_eco"));compare(fakeLiving.settings.profile,"eco");
+   for(const name of ["graphicsReset","graphicsClose"]){const b=findChild(graphicsDialog.footer,name);verify(b!==null,name);compare(b.background.radius,b.height/2);
+    const p=b.mapToItem(graphicsDialog.background,0,0);verify(p.x+b.width<=graphicsDialog.background.width-17,name+" keeps the right margin")}
+   wait(250);grabImage(graphicsDialog.background.Window.window.contentItem).save("graphics-settings-0232.png");
+   fakeLiving.setSetting("profile","balanced");graphicsDialog.close();tryCompare(graphicsDialog,"visible",false)
+  }
+  function test_lyrics_tab_close_and_click_guard(){
+   personalPanel.externalLyrics=true;personalPanel.section=0;personalPanel.open();tryCompare(personalPanel,"opened",true);
+   let close=findChild(personalPanel,"musicPanelClose");verify(close!==null&&close.visible,"close button in the library tab");
+   lyricsTabSpy.clear();personalPanel.openLyricsTab();compare(lyricsTabSpy.count,1);tryCompare(personalPanel,"visible",false);
+   personalPanel.externalLyrics=false;personalPanel.showSong();tryCompare(personalPanel,"opened",true);
+   verify(findChild(personalPanel,"musicPanelClose").visible,"close button in the song tab");verify(findChild(personalPanel,"songHomeButton").visible);
+   let pages=findChild(personalPanel,"songPages");pages.currentIndex=0;wait(300);
+   behindProbe.clicks=0;behindProbe.enabled=true;let art=findChild(personalPanel,"songArt");
+   mouseClick(art,art.width/2,art.height/2);mouseClick(art,art.width/2,art.height*0.2);
+   let body=findChild(personalPanel,"songPanelBody");mouseClick(body,4,body.height-4);
+   compare(behindProbe.clicks,0,"clicks on the player must not reach the page behind it");behindProbe.enabled=false;
+   mouseClick(findChild(personalPanel,"musicPanelClose"));tryCompare(personalPanel,"visible",false);
   }
   function test_song_queue_preview(){personalPanel.showSong();tryCompare(personalPanel,"visible",true);let button=findChild(personalPanel,"songQueueButton");verify(button!==null);verify(button.visible);personalPanel.openQueue();compare(personalPanel.queuedRows.length,2);compare(personalPanel.queuedRows[0].title,"Current song");let dialog=findChild(personalPanel,"songQueueDialog");verify(dialog.visible);personalPanel.remixSong(true);compare(App.listeningMix.previewQueue.length,2);compare(App.listeningMix.appliedPosition,-1);App.listeningMix.applyPreview(personalPanel.position);compare(App.listeningMix.appliedPosition,12345);grabImage(dialog.contentItem).save("song-queue.png");dialog.close();personalPanel.close()}
   function test_track_switch_cancels_queue_request(){

@@ -33,6 +33,11 @@ DEFAULT_ARTIFACT_DIR = Path(
     r"C:\Users\Maicon\.gemini\antigravity\brain\b8d3097d-79b1-4d54-b031-96d169cea332"
 )
 
+# 0.23.2: keyframes of the beer / guitar / sing / tickle clips (image-generator, 08/12/2026).
+NEW_ARTIFACT_DIR = Path(
+    r"C:\Users\Maicon\.gemini\antigravity\brain\d1c074cd-0b09-4a40-b763-bcfaeaf042bb"
+)
+
 OUT_SIDE = 384
 WEBP_QUALITY = 74
 WEBP_ALPHA_QUALITY = 85
@@ -122,6 +127,59 @@ CLIP_SPECS = [
         "foot_y": 344,
         "center_x": 157,
         "title": "Papai Noel acenando em despedida",
+    },
+    # 0.23.2 — novos clipes (keyframes em NEW_ARTIFACT_DIR, fora do Git; cópia no backup privado).
+    {
+        "id": "beer",
+        "file": "santa_beer.webp",
+        "source": "santa_beer_1796751899918.jpg",
+        "source_dir": "new",
+        "poses": ["beer"],
+        "frames": 20,
+        "duration_ms": 85,
+        "target_height": 238,
+        "foot_y": 344,
+        "center_x": 158,
+        "title": "Papai Noel brindando e bebendo cerveja",
+    },
+    {
+        "id": "guitar",
+        "file": "santa_guitar.webp",
+        "source": "santa_guitar_1796751913810.jpg",
+        "source_dir": "new",
+        "poses": ["guitar"],
+        "frames": 20,
+        "duration_ms": 80,
+        "target_height": 238,
+        "foot_y": 344,
+        "center_x": 150,
+        "title": "Papai Noel tocando guitarra no ritmo",
+    },
+    {
+        "id": "sing",
+        "file": "santa_sing.webp",
+        "source": "santa_sing_1796751926960.jpg",
+        "source_dir": "new",
+        "poses": ["sing"],
+        "frames": 20,
+        "duration_ms": 85,
+        "target_height": 238,
+        "foot_y": 344,
+        "center_x": 152,
+        "title": "Papai Noel cantando ao microfone",
+    },
+    {
+        "id": "tickle",
+        "file": "santa_tickle.webp",
+        "source": "santa_tickle_1796751953259.jpg",
+        "source_dir": "new",
+        "poses": ["tickle"],
+        "frames": 18,
+        "duration_ms": 70,
+        "target_height": 238,
+        "foot_y": 344,
+        "center_x": 158,
+        "title": "Papai Noel gargalhando com cocegas",
     },
 ]
 
@@ -707,6 +765,171 @@ def deform_farewell(xx, yy, m, t):
     return dx, dy, overlay
 
 
+def draw_note(od: ImageDraw.ImageDraw, x: float, y: float, size: float, color: tuple[int, int, int, int], double: bool = False) -> None:
+    """Small eighth note (or beamed pair) for the music overlays."""
+    if size <= 1.0 or color[3] <= 4:
+        return
+    hw, hh = size * 0.42, size * 0.30
+    stem = max(1, int(round(size * 0.14)))
+    heads = [(x, y), (x + size * 0.95, y - size * 0.22)] if double else [(x, y)]
+    for hx, hy in heads:
+        od.ellipse((hx - hw, hy - hh, hx + hw, hy + hh), fill=color)
+        od.line((hx + hw - stem * 0.5, hy, hx + hw - stem * 0.5, hy - size * 1.45), fill=color, width=stem)
+    tx, ty = heads[0][0] + hw - stem * 0.5, heads[0][1] - size * 1.45
+    if double:
+        ex, ey = heads[1][0] + hw - stem * 0.5, heads[1][1] - size * 1.45
+        od.polygon([(tx, ty), (ex, ey), (ex, ey + size * 0.28), (tx, ty + size * 0.28)], fill=color)
+    else:
+        od.polygon([(tx, ty), (tx + size * 0.55, ty + size * 0.42), (tx + size * 0.42, ty + size * 0.62), (tx, ty + size * 0.34)], fill=color)
+
+
+def body_weight(yy, m, reach: float = 0.88):
+    return np.clip((m["foot_y"] - yy) / max(m["h"] * reach, 1.0), 0.0, 1.0)
+
+
+def deform_beer(xx, yy, m, t):
+    """Toast with the raised mug, then a sip: forearm and mug turn around the elbow."""
+    th = 2.0 * math.pi * t
+    X = lambda f: m["x0"] + m["w"] * f
+    Y = lambda f: m["y0"] + m["h"] * f
+    dx, dy = rotate_around(xx, yy, m["cx"], m["foot_y"] - 8.0, 2.4 * math.sin(th), body_weight(yy, m))
+    # Toast (up and out) in the first half, sip towards the beard in the second.
+    toast = -7.5 * max(0.0, math.sin(th)) + 8.5 * max(0.0, -math.sin(th))
+    w_arm = soft_blob(xx, yy, X(0.16), Y(0.16), m["w"] * 0.17, m["h"] * 0.17)
+    adx, ady = rotate_around(xx, yy, X(0.14), Y(0.33), toast, w_arm)
+    dx += adx
+    dy += ady
+    # Belly laugh jiggle and a happy nod.
+    w_belly = soft_blob(xx, yy, X(0.57), Y(0.58), m["w"] * 0.26, m["h"] * 0.14)
+    dy += 1.8 * math.sin(4.0 * th) * w_belly
+    dx += 1.2 * math.sin(4.0 * th + 0.6) * w_belly
+    w_head = soft_blob(xx, yy, X(0.60), Y(0.22), m["w"] * 0.22, m["h"] * 0.15)
+    hdx, hdy = rotate_around(xx, yy, X(0.58), Y(0.34), 3.2 * math.sin(th + 0.4), w_head)
+    dx += hdx
+    dy += hdy
+
+    overlay = Image.new("RGBA", (OUT_SIDE, OUT_SIDE), (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    # Foam bubbles rising from the mug, a seamless loop.
+    mx, my = X(0.17), Y(0.03) - 2.0 * max(0.0, math.sin(th))
+    for k in range(5):
+        p = (t * 2.0 + k / 5.0) % 1.0
+        bx = mx + math.sin(2.0 * math.pi * (p + k * 0.37)) * 4.0 + (k - 2) * 2.2
+        by = my - p * 22.0
+        r = 1.4 + 1.6 * p
+        a = int(200 * math.sin(math.pi * p))
+        od.ellipse((bx - r, by - r, bx + r, by + r), outline=(255, 251, 236, a), fill=(255, 246, 214, a // 3))
+    clink = max(0.0, math.sin(th)) ** 6
+    if clink > 0.2:
+        draw_sparkle(od, X(0.08), Y(0.02), 6.0 * clink, (255, 232, 140, int(220 * clink)))
+    return dx, dy, overlay
+
+
+def deform_guitar(xx, yy, m, t):
+    """Four strums per loop, head bob, boot tap and the neck swinging ±3°."""
+    th = 2.0 * math.pi * t
+    X = lambda f: m["x0"] + m["w"] * f
+    Y = lambda f: m["y0"] + m["h"] * f
+    beat = math.sin(4.0 * th)
+    bounce = abs(math.sin(4.0 * th))
+    wb = body_weight(yy, m, 0.86)
+    dx, dy = rotate_around(xx, yy, m["cx"], m["foot_y"] - 6.0, 2.2 * math.sin(2.0 * th), wb)
+    dy += -2.6 * bounce * wb
+    w_neck = soft_blob(xx, yy, X(0.66), Y(0.40), m["w"] * 0.30, m["h"] * 0.13)
+    ndx, ndy = rotate_around(xx, yy, X(0.30), Y(0.55), 3.0 * math.sin(2.0 * th), w_neck)
+    dx += ndx
+    dy += ndy
+    w_strum = soft_blob(xx, yy, X(0.15), Y(0.50), m["w"] * 0.11, m["h"] * 0.08)
+    dy += 5.0 * beat * w_strum
+    dx += 1.5 * math.cos(4.0 * th) * w_strum
+    w_head = soft_blob(xx, yy, X(0.48), Y(0.15), m["w"] * 0.20, m["h"] * 0.14)
+    hdx, hdy = rotate_around(xx, yy, X(0.48), Y(0.29), 4.0 * math.sin(2.0 * th), w_head)
+    dx += hdx
+    dy += hdy + 2.2 * bounce * w_head
+    w_boot = soft_blob(xx, yy, X(0.20), Y(0.88), m["w"] * 0.14, m["h"] * 0.09)
+    dy += -4.0 * max(0.0, beat) * w_boot
+
+    overlay = Image.new("RGBA", (OUT_SIDE, OUT_SIDE), (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    colors = [(255, 226, 120), (255, 255, 255), (255, 170, 160)]
+    for k in range(3):
+        p = (t + k / 3.0) % 1.0
+        nx = X(0.42) + p * m["w"] * 0.45 + math.sin(2.0 * math.pi * (p + k * 0.3)) * 4.0
+        ny = Y(0.46) - p * m["h"] * 0.42
+        a = int(230 * math.sin(math.pi * p))
+        draw_note(od, nx, ny, 6.5 + 2.0 * math.sin(math.pi * p), colors[k] + (a,), double=(k == 1))
+    return dx, dy, overlay
+
+
+def deform_sing(xx, yy, m, t):
+    """Open arm rising and falling at the shoulder, mic swaying, head tilting, notes from the mouth."""
+    th = 2.0 * math.pi * t
+    X = lambda f: m["x0"] + m["w"] * f
+    Y = lambda f: m["y0"] + m["h"] * f
+    dx, dy = rotate_around(xx, yy, m["cx"], m["foot_y"] - 8.0, 2.0 * math.sin(th), body_weight(yy, m))
+    w_arm = soft_blob(xx, yy, X(0.84), Y(0.31), m["w"] * 0.18, m["h"] * 0.12)
+    adx, ady = rotate_around(xx, yy, X(0.64), Y(0.34), -7.0 * math.sin(th), w_arm)
+    dx += adx
+    dy += ady
+    w_mic = soft_blob(xx, yy, X(0.16), Y(0.24), m["w"] * 0.13, m["h"] * 0.13)
+    mdx, mdy = rotate_around(xx, yy, X(0.10), Y(0.40), 3.5 * math.sin(2.0 * th), w_mic)
+    dx += mdx
+    dy += mdy
+    w_head = soft_blob(xx, yy, X(0.41), Y(0.15), m["w"] * 0.20, m["h"] * 0.14)
+    hdx, hdy = rotate_around(xx, yy, X(0.42), Y(0.30), 4.5 * math.sin(th + 0.5), w_head)
+    dx += hdx
+    dy += hdy
+
+    overlay = Image.new("RGBA", (OUT_SIDE, OUT_SIDE), (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    for k in range(3):
+        p = (t + k / 3.0) % 1.0
+        nx = X(0.46) + p * m["w"] * 0.40
+        ny = Y(0.18) - p * m["h"] * 0.20 + math.sin(2.0 * math.pi * (p * 1.5 + k * 0.2)) * 5.0
+        a = int(225 * math.sin(math.pi * p))
+        draw_note(od, nx, ny, 6.0 + 2.5 * math.sin(math.pi * p), (255, 236, 170, a), double=(k == 2))
+    return dx, dy, overlay
+
+
+def deform_tickle(xx, yy, m, t):
+    """Belly laugh: three fast side-to-side shakes per loop, belly bounce, head shake."""
+    th = 2.0 * math.pi * t
+    X = lambda f: m["x0"] + m["w"] * f
+    Y = lambda f: m["y0"] + m["h"] * f
+    shake = math.sin(3.0 * th)
+    wb = body_weight(yy, m, 0.90)
+    dx, dy = rotate_around(xx, yy, m["cx"], m["foot_y"] - 6.0, 3.0 * shake, wb)
+    dx += 2.5 * shake * wb * wb
+    dy += -2.0 * abs(math.sin(6.0 * th)) * wb
+    w_belly = soft_blob(xx, yy, X(0.45), Y(0.55), m["w"] * 0.30, m["h"] * 0.14)
+    dy += 2.6 * math.sin(6.0 * th) * w_belly
+    w_head = soft_blob(xx, yy, X(0.55), Y(0.17), m["w"] * 0.24, m["h"] * 0.15)
+    hdx, hdy = rotate_around(xx, yy, X(0.55), Y(0.31), 5.0 * math.sin(6.0 * th + 0.4), w_head)
+    dx += hdx
+    dy += hdy
+    w_knee = soft_blob(xx, yy, X(0.20), Y(0.82), m["w"] * 0.15, m["h"] * 0.10)
+    dy += -3.0 * max(0.0, math.sin(3.0 * th)) * w_knee
+
+    overlay = Image.new("RGBA", (OUT_SIDE, OUT_SIDE), (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    # Laugh strokes popping beside the face, alternating sides, plus sparkles.
+    hx, hy = X(0.55), Y(0.17)
+    for k, side in enumerate((-1.0, 1.0, -1.0, 1.0)):
+        p = (t * 3.0 + k * 0.25) % 1.0
+        a = int(220 * math.sin(math.pi * p))
+        if a <= 8:
+            continue
+        r = m["w"] * (0.30 + 0.12 * p)
+        cx = hx + side * r
+        cy = hy - 6.0 - k * 3.0
+        od.arc((cx - 6, cy - 6, cx + 6, cy + 6), 200 if side < 0 else -20, 340 if side < 0 else 120, fill=(255, 244, 214, a), width=2)
+        od.line((cx + side * 4, cy - 9, cx + side * 9, cy - 13), fill=(255, 244, 214, a), width=2)
+    for k in range(2):
+        p = (t * 2.0 + k * 0.5) % 1.0
+        draw_sparkle(od, hx + (k * 2 - 1) * m["w"] * 0.36, hy - 18 - p * 10, 4.5 * math.sin(math.pi * p), (255, 228, 150, int(210 * math.sin(math.pi * p))))
+    return dx, dy, overlay
+
+
 DEFORMERS: dict[str, Callable] = {
     "idle": deform_idle,
     "sway": deform_sway,
@@ -715,6 +938,10 @@ DEFORMERS: dict[str, Callable] = {
     "handoff": deform_handoff,
     "skip-turn": deform_skip,
     "farewell": deform_farewell,
+    "beer": deform_beer,
+    "guitar": deform_guitar,
+    "sing": deform_sing,
+    "tickle": deform_tickle,
 }
 
 
@@ -809,6 +1036,10 @@ def build_qa_sheet(
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--artifact-dir", type=Path, default=DEFAULT_ARTIFACT_DIR)
+    parser.add_argument("--new-artifact-dir", type=Path, default=NEW_ARTIFACT_DIR,
+                        help="keyframes of clips marked source_dir=new (0.23.2)")
+    parser.add_argument("--only", default="",
+                        help="comma-separated clip ids to render; every other clip keeps its file and manifest entry")
     parser.add_argument(
         "--qa-out",
         type=Path,
@@ -851,10 +1082,30 @@ def main() -> int:
         }
     )
 
-    print("2/4 Keying and animating 7 dedicated 3D Santa clips...")
+    only = {c.strip() for c in args.only.split(",") if c.strip()}
+    unknown = only - {spec["id"] for spec in CLIP_SPECS}
+    if unknown:
+        print(f"ERROR: unknown clip ids {sorted(unknown)}", file=sys.stderr)
+        return 1
+    previous = {}
+    if MANIFEST_PATH.is_file():
+        previous = {c["id"]: c for c in json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))["clips"]}
+
+    print(f"2/4 Keying and animating {len(only) or len(CLIP_SPECS)} dedicated 3D Santa clips...")
     total_added_bytes = 0
     for spec in CLIP_SPECS:
-        src_path = args.artifact_dir / spec["source"]
+        if only and spec["id"] not in only:
+            kept = previous.get(spec["id"])
+            path = SEASONAL_DIR / spec["file"]
+            if kept is None or not path.is_file() or sha256_file(path) != kept["sha256"]:
+                print(f"ERROR: {spec['id']} is not being rendered and has no matching file/manifest entry", file=sys.stderr)
+                return 1
+            manifest_clips.append(kept)
+            total_added_bytes += kept["bytes"]
+            print(f"  = {spec['file']:<22} kept (sha256 {kept['sha256'][:12]}…)")
+            continue
+        base_dir = args.new_artifact_dir if spec.get("source_dir") == "new" else args.artifact_dir
+        src_path = base_dir / spec["source"]
         if not src_path.is_file():
             print(f"ERROR: missing generated keyframe {src_path}", file=sys.stderr)
             return 1
@@ -942,11 +1193,13 @@ def main() -> int:
     ANDROID_SEASONAL_DIR.mkdir(parents=True, exist_ok=True)
     for item in SEASONAL_DIR.iterdir():
         if item.is_file():
-            shutil.copy2(item, ANDROID_SEASONAL_DIR / item.name)
+            target = ANDROID_SEASONAL_DIR / item.name
+            if not target.is_file() or target.read_bytes() != item.read_bytes():
+                shutil.copy2(item, target)
 
     print("4/4 Writing QA contact sheet...")
     build_qa_sheet(stage_rgba, clips_samples, args.qa_out)
-    print(f"DONE. Added {len(CLIP_SPECS)} clips = {total_added_bytes / (1024*1024):.2f} MiB. QA: {args.qa_out}")
+    print(f"DONE. {len(CLIP_SPECS)} clips = {total_added_bytes / (1024*1024):.2f} MiB. QA: {args.qa_out}")
     return 0
 
 

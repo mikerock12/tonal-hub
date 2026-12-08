@@ -99,9 +99,10 @@ def main():
     check(clips_manifest.get('version') == 1, 'santa-clips.json version must be 1')
     check(clips_manifest.get('defaultClip') == 'dance-a', 'santa-clips.json defaultClip must be dance-a')
     clips_list = clips_manifest.get('clips', [])
-    check(len(clips_list) == 8, f'Expected 8 Santa clips in santa-clips.json, got {len(clips_list)}')
+    check(len(clips_list) == 12, f'Expected 12 Santa clips in santa-clips.json, got {len(clips_list)}')
     by_id = {c.get('id'): c for c in clips_list if isinstance(c, dict)}
-    for required_pose in ['idle', 'sway', 'dance-a', 'dance-b', 'accent', 'handoff', 'skip-turn', 'farewell', 'paused', 'buffering']:
+    for required_pose in ['idle', 'sway', 'dance-a', 'dance-b', 'accent', 'handoff', 'skip-turn', 'farewell', 'paused', 'buffering',
+                          'beer', 'guitar', 'sing', 'tickle']:
         target_id = clips_manifest.get('poses', {}).get(required_pose)
         check(target_id in by_id, f'Santa pose {required_pose} missing clip mapping')
     added_bytes = 0
@@ -131,6 +132,14 @@ def main():
             check(f"bg_{theme['id']}.webp" in living_names, f"living/bg_{theme['id']}.webp missing")
         check('lyrics_natal_scene.webp' in living_names, 'living/lyrics_natal_scene.webp missing')
         check('manifest.json' in living_names, 'living/manifest.json missing')
+    # 0.23.2: estrela do seek alterna ouro/prata com sprites de mesmo formato.
+    for star in ('star', 'star_glow'):
+        gold, silver = seasonal / f'{star}.webp', seasonal / f'{star}_silver.webp'
+        check(silver.is_file(), f'{silver.name} missing: run packaging/generate-christmas-star-silver.py')
+        if silver.is_file():
+            from PIL import Image
+            with Image.open(gold) as a_img, Image.open(silver) as b_img:
+                check(a_img.size == b_img.size, f'{silver.name} must match {gold.name} size')
     garland = json.loads((seasonal / 'garland.json').read_text(encoding='utf-8'))
     check(len(garland['bulbs']) >= 50, 'Garland needs many bulbs')
     check(json.dumps(garland['bulbs'], separators=(',', ':')) in (ROOT / 'qml/companion/ChristmasGarlandData.js').read_text(encoding='utf-8'), 'QML garland data out of date: run packaging/generate-christmas-assets.py')

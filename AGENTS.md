@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 08/12/2026, Windows 0.23.1 e Android 0.23.1, versionCode 67. Para Living Sound 3D, Repertório V2, fontes alternativas de letras, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
+Estado atual: 08/12/2026, Windows 0.23.2 e Android 0.23.2, versionCode 68. Para Living Sound 3D, Repertório V2, fontes alternativas de letras, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -970,3 +970,18 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
 - Ler docs/PLAYBACK_QUEUE_0231.md. A fila que a memória de reprodução já aceitou não volta a ser janela parcial do Spotify. A regra é `spotifyWindowBlocksEditing` em `src/playback/PlaybackMemory` (Windows direto; Android via JNI). Não duplicar em QML/Java.
 - Janela desconhecida continua bloqueada, como na 0.16.0. Abrir o app continua pausado; Play, Próxima, Anterior ou uma faixa da fila é que inicia o som.
 - Windows e Android 0.23.1 / versionCode 67. Sem Spotify ao vivo, aparelho físico ou teste acústico nesta correção.
+
+## Natal, Papai Noel e aba Letras — 0.23.2 (08/12/2026)
+
+- Ler docs/NATAL_SANTA_LYRICS_0232.md. Windows e Android 0.23.2 / versionCode 68.
+- Coreografia do Papai Noel no C++ compartilhado (`updateChoreography`). Regras:
+  - trocar só na batida;
+  - manter cada clipe pelo menos `kSantaMinClipMs` (4 s) ou 8 batidas;
+  - sino no máximo a cada `kSantaAccentGapMs` (6 s);
+  - sem batida confiável, modo ambiente.
+  Não voltar a trocar clipe a cada pico de energia. `LivingSceneChecks` etapa 8 protege isso.
+- Poses 10–13 (cerveja, guitarra, canto, cócegas) são números do JNI: não reordenar o enum. As regras puras do Android ficam em `ChristmasMoves.java` (checagem na JVM do CI), e as durações das reações batem com `santa-clips.json` e o QML.
+- Toque no Papai Noel: reação sorteada com a duração do clipe; as cócegas duram dois ciclos e mostram o balão. O tick só desenha; nenhum relógio novo no Android.
+- Estrela do seek: os sprites prata vêm de `packaging/generate-christmas-star-silver.py`, como cópia byte a byte para o Android.
+- `MusicPanel` do Tonalify usa `externalLyrics`: a aba Letras vai à página do player. Não reintroduzir o segundo player flutuante.
+- Sem teste físico, Spotify ao vivo, acústica ou medição de CPU/bateria nesta entrega. O clique atravessando o painel não foi reproduzido no harness.

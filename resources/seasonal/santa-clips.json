@@ -11,7 +11,11 @@
     "accent": "accent",
     "handoff": "handoff",
     "skip-turn": "skip-turn",
-    "farewell": "farewell"
+    "farewell": "farewell",
+    "beer": "beer",
+    "guitar": "guitar",
+    "sing": "sing",
+    "tickle": "tickle"
   },
   "clips": [
     {
@@ -143,6 +147,70 @@
       "bytes": 296858,
       "sha256": "45de3066a711ac7b47ec902b8d22d34afd9aa3be23c37a8d9856af34bbe06d7d",
       "title": "Papai Noel acenando em despedida"
+    },
+    {
+      "id": "beer",
+      "file": "santa_beer.webp",
+      "asset": "seasonal/santa_beer.webp",
+      "qrc": "qrc:/companion/resources/seasonal/santa_beer.webp",
+      "poses": [
+        "beer"
+      ],
+      "frames": 20,
+      "durationMs": 85,
+      "width": 384,
+      "height": 384,
+      "bytes": 333800,
+      "sha256": "8f4c18efe3aba9cf449c8dd8a93519b6abf0124bd3f6ec0a75f0f657913a5a2d",
+      "title": "Papai Noel brindando e bebendo cerveja"
+    },
+    {
+      "id": "guitar",
+      "file": "santa_guitar.webp",
+      "asset": "seasonal/santa_guitar.webp",
+      "qrc": "qrc:/companion/resources/seasonal/santa_guitar.webp",
+      "poses": [
+        "guitar"
+      ],
+      "frames": 20,
+      "durationMs": 80,
+      "width": 384,
+      "height": 384,
+      "bytes": 310034,
+      "sha256": "f4117d2dd157462e15d2d31f75ccf21c5af8b49a7cdb3d066a3c4341de554131",
+      "title": "Papai Noel tocando guitarra no ritmo"
+    },
+    {
+      "id": "sing",
+      "file": "santa_sing.webp",
+      "asset": "seasonal/santa_sing.webp",
+      "qrc": "qrc:/companion/resources/seasonal/santa_sing.webp",
+      "poses": [
+        "sing"
+      ],
+      "frames": 20,
+      "durationMs": 85,
+      "width": 384,
+      "height": 384,
+      "bytes": 298834,
+      "sha256": "775ee295af0dd285c4cfdf08af8b45629ad4a4cc6796a44b09bcc6c84fa6d18b",
+      "title": "Papai Noel cantando ao microfone"
+    },
+    {
+      "id": "tickle",
+      "file": "santa_tickle.webp",
+      "asset": "seasonal/santa_tickle.webp",
+      "qrc": "qrc:/companion/resources/seasonal/santa_tickle.webp",
+      "poses": [
+        "tickle"
+      ],
+      "frames": 18,
+      "durationMs": 70,
+      "width": 384,
+      "height": 384,
+      "bytes": 269466,
+      "sha256": "2ce641cc41e40e3c193c7cd47762ab41b6cbd7ca50d9354b6d13f701c0a5b9ca",
+      "title": "Papai Noel gargalhando com cocegas"
     }
   ],
   "provenance": {
