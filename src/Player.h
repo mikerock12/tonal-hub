@@ -281,6 +281,9 @@ private:
   QString m_queueContext;
   void publishQueue(QVariantList rows, bool partial = false);
   bool m_queuePartial=false;
+  // Fila que este aparelho já aceitou (memória de reprodução ou edição). Uma
+  // janela parcial do Spotify não volta a travar a edição enquanto ela valer.
+  bool m_deviceQueueKnown=false;
   quint64 m_queueReadSerial=0;
   QStringList m_queueReadKey;
   QString m_queueCatalogUri;

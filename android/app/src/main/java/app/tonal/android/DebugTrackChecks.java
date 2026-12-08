@@ -84,6 +84,7 @@ final class DebugTrackChecks {
             // 0.23.0: memória de reprodução via núcleo C++ compartilhado (JNI libtonal_muse.so).
             require(PlaybackMemoryNative.READY,"PlaybackMemoryNative JNI loaded");checks++;
             require(PlaybackMemoryNative.preserveRestored(true,false)&&!PlaybackMemoryNative.preserveRestored(true,true),"preserveRestored JNI contract");checks++;
+            require(!PlaybackMemoryNative.blocksEditing(true,true)&&PlaybackMemoryNative.blocksEditing(false,true),"windowBlocksEditing JNI contract");checks++;
             List<JSONObject> memQueue=new ArrayList<>();
             for(int i=1;i<=4;i++){
                 String id=String.format(Locale.ROOT,"%022d",i);

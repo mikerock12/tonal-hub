@@ -1,6 +1,11 @@
 # Contexto do Tonal Hub
 
-Atualizado em **07/12/2026**. Versão de trabalho **Windows 0.23.0 e Android 0.23.0**, versionCode 66.
+Atualizado em **08/12/2026**. Versão de trabalho **Windows 0.23.1 e Android 0.23.1**, versionCode 67.
+
+0.23.1 (fila restaurada editável):
+- A fila aceita pela memória de reprodução deixa de ser tratada como janela parcial do Spotify. `spotifyWindowBlocksEditing` no núcleo C++ mantém Limpar, Editar, modos, Ordenar e a troca de faixa. Uma janela que o aparelho não conhece continua bloqueada, como na 0.16.0.
+- O Android reaplica a memória com o motor pronto e pausado, e só abandona a sessão restaurada quando o poll ao vivo é deste aparelho e traz a faixa. Abrir o app continua pausado.
+- Ver docs/PLAYBACK_QUEUE_0231.md. Sem Spotify autenticado, aparelho físico ou teste acústico nesta correção.
 
 0.23.0 (memória de reprodução nos apps):
 - Núcleo C++20 compartilhado `src/playback/PlaybackMemory.{hpp,cpp}` (schema v1, até 2 MiB e 500 faixas, descarte de segredos/URLs autenticadas de `OpenSubsonic`/`Jamendo`/`Spotify`, plano de retomada contexto vs fila vs faixa/stream e preservação de estado pausado restaurado contra HTTP 204 e polls pausados obsoletos).

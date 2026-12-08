@@ -48,4 +48,12 @@ JNIEXPORT jboolean JNICALL Java_app_tonal_android_PlaybackMemoryNative_shouldPre
                : JNI_FALSE;
 }
 
+JNIEXPORT jboolean JNICALL Java_app_tonal_android_PlaybackMemoryNative_windowBlocksEditing(
+    JNIEnv *, jclass, jboolean deviceQueueKnown, jboolean windowPartial) {
+    return tonal::playback::spotifyWindowBlocksEditing(deviceQueueKnown != JNI_FALSE,
+                                                       windowPartial != JNI_FALSE)
+               ? JNI_TRUE
+               : JNI_FALSE;
+}
+
 }  // extern "C"

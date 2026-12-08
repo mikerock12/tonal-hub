@@ -57,3 +57,7 @@ Preservar automaticamente o estado da reprodução ao fechar o aplicativo — ú
 - A entrega foi validada com compilação real Windows (`0.23.0`) e Android (`0.23.0`, `versionCode 66`), testes unitários e de integração C++/Qt/Rust/Java, pacote portátil Windows verificado isoladamente, APKs verificados (16 KiB, certificado, `aapt2`) e execução na AVD `Tonal_Local_20261015` (`tonal_playback_memory_checks` nativo x86_64 e `DebugTrackChecks` via JNI real).
 - **Não foi executado** teste ao vivo com conta autenticada do Spotify (Windows ou Android), servidor OpenSubsonic real ou aparelho físico Android nesta entrega.
 - Streams HTTP que não suportam busca aleatória (ex.: transmissões contínuas) iniciam do começo ao retomar.
+
+## Correção 0.23.1
+
+A fila restaurada deixava de responder porque uma janela parcial do Spotify passava a valer no lugar da fila aceita pela memória. A correção está em [PLAYBACK_QUEUE_0231.md](PLAYBACK_QUEUE_0231.md). A pausa ao abrir o app permanece.

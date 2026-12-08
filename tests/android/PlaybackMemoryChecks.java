@@ -15,6 +15,9 @@ public final class PlaybackMemoryChecks {
         require(!PlaybackMemoryNative.preserveRestored(true, true), "adopt live playback when remote is playing");
         require(!PlaybackMemoryNative.preserveRestored(false, false), "no preservation when not restored");
         require(!PlaybackMemoryNative.preserveRestored(false, true), "no preservation when live");
+        require(!PlaybackMemoryNative.blocksEditing(true, true), "known device queue is not blocked by a partial window");
+        require(PlaybackMemoryNative.blocksEditing(false, true), "unknown partial window stays blocked");
+        require(!PlaybackMemoryNative.blocksEditing(false, false), "complete window is editable");
 
         // 2. PlaybackIntent handles context and ordered-queue restore commands cleanly.
         PlaybackIntent intent = new PlaybackIntent();
