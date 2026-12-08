@@ -70,7 +70,9 @@ public:
   Q_INVOKABLE void reset();
   Q_INVOKABLE void resetEqualizer();
   Q_INVOKABLE void openFile(const QUrl &);
+  Q_INVOKABLE void openFileAt(const QUrl &, int startPositionMs);
   Q_INVOKABLE void openStream(const QUrl &, const QString &title);
+  Q_INVOKABLE void openStreamAt(const QUrl &, const QString &title, int startPositionMs);
   Q_INVOKABLE void returnToSpotify();
   Q_INVOKABLE void toggleLocalPlay();
   Q_INVOKABLE void seekLocal(int);

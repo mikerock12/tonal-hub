@@ -29,28 +29,82 @@ ApplicationWindow {
     property var playerItem: ({})
     property var playQueue: []
     property int queueIndex: -1
+    property bool restoredPending: false
+    property int restoredPositionMs: 0
+    property string contextTitle: ""
+    property string contextType: ""
     property bool songRequested: false
     property int musicRevision: 0
+    function formatTime(ms) {
+        const total = Math.max(0, Math.floor((ms || 0) / 1000))
+        return Math.floor(total / 60) + ":" + (total % 60 < 10 ? "0" : "") + (total % 60)
+    }
+    function savePlaybackMemory() {
+        if (hubMode || typeof playbackMemory === "undefined" || !playbackMemory) return
+        if (!playerItem || !playerItem.title || queueIndex < 0 || queueIndex >= playQueue.length) return
+        const pos = restoredPending ? restoredPositionMs : (audio ? audio.positionMs : 0)
+        const dur = audio && audio.localActive && audio.durationMs > 0 ? audio.durationMs : (playerItem.durationMs || 0)
+        const cur = Object.assign({}, playerItem, { durationMs: dur })
+        playbackMemory.saveIndieState(cur, playQueue, queueIndex, pos, contextTitle, contextType)
+    }
+    function restorePlaybackMemory() {
+        if (hubMode || typeof playbackMemory === "undefined" || !playbackMemory) return
+        const mem = playbackMemory.loadIndieState()
+        if (!mem || !mem.valid || !mem.queue || !mem.queue.length) return
+        playQueue = mem.queue
+        queueIndex = mem.queueIndex
+        playerItem = mem.current
+        restoredPositionMs = mem.positionMs || 0
+        contextTitle = mem.contextTitle || ""
+        contextType = mem.contextType || ""
+        restoredPending = true
+        music.selectTrack(playerItem)
+    }
+    function togglePlayback() {
+        if (restoredPending) {
+            const pos = restoredPositionMs
+            restoredPending = false
+            if (playerItem.localFile) {
+                audio.openFileAt(playerItem.localFile, pos)
+            } else {
+                playbackMemory.armResumePosition(pos)
+                catalog.resolve(playerItem)
+            }
+            return
+        }
+        if (audio.sourceFailed) {
+            if (queueIndex >= 0) catalog.resolve(playerItem)
+            else filePicker.open()
+            return
+        }
+        audio.toggleLocalPlay()
+        savePlaybackMemory()
+    }
     function openMusic(song=false,section=0){songRequested=song;if(musicLoader.item){if(song)musicLoader.item.showSong();else{musicLoader.item.section=section;musicLoader.item.open()}}else musicLoader.setSource("qrc:/companion/qml/companion/MusicPanel.qml",{controller:music,audioEngine:audio,section:song?2:section})}
     Loader { id: musicLoader; onLoaded: {if(window.songRequested)item.showSong();else item.open()} }
     Binding { target: musicLoader.item; property:"themeTokens"; value:indieTheme.current; when:!!musicLoader.item }
-    Binding { target: musicLoader.item; property:"position"; value:audio ? audio.positionMs : 0; when:!!musicLoader.item }
+    Binding { target: musicLoader.item; property:"position"; value:restoredPending ? restoredPositionMs : (audio ? audio.positionMs : 0); when:!!musicLoader.item }
     Binding { target: musicLoader.item; property:"playing"; value:audio ? audio.localPlaying : false; when:!!musicLoader.item }
-    Connections { target: musicLoader.item; function onDiscover(artist){search.text=artist;catalog.search(artist,selectedProvider)} function onTogglePlayback(){audio.toggleLocalPlay()} function onPreviousRequested(){playAt(queueIndex-1)} function onNextRequested(){playAt(queueIndex+1)} }
-    Connections { target: music; function onChanged(){window.musicRevision++} function onQueueRequested(tracks,index){playQueue=tracks;playAt(index)} function onMessage(text){window.notice=text} }
+    Connections { target: musicLoader.item; function onDiscover(artist){search.text=artist;catalog.search(artist,selectedProvider)} function onTogglePlayback(){window.togglePlayback()} function onPreviousRequested(){playAt(queueIndex-1)} function onNextRequested(){playAt(queueIndex+1)} }
+    Connections { target: music; function onChanged(){window.musicRevision++} function onQueueRequested(tracks,index){contextTitle="";contextType="playlist";playQueue=tracks;playAt(index)} function onMessage(text){window.notice=text} function onSeekRequested(ms){if(window.restoredPending){window.restoredPositionMs=Math.max(0,ms);window.savePlaybackMemory()}} }
     function kindMatches(item, kind) {
         return kind === "all" || item.kind === kind || (kind === "album" && (item.kind === "playlist" || item.kind === "release"))
     }
     function playAt(index) {
         if (index < 0 || index >= playQueue.length) return
+        restoredPending = false; restoredPositionMs = 0
+        if (typeof playbackMemory !== "undefined" && playbackMemory) playbackMemory.armResumePosition(0)
         queueIndex = index; playerItem = playQueue[index]; music.selectTrack(playerItem)
+        savePlaybackMemory()
         if(playerItem.localFile)audio.openFile(playerItem.localFile);else catalog.resolve(playerItem)
     }
     function playItem(item) {
+        contextTitle = catalog.inDetail ? catalog.heading : (item.album || "")
+        contextType = catalog.inDetail ? "album" : "queue"
         playQueue = catalog.items.filter(entry => entry.playable === true)
         playAt(playQueue.findIndex(entry => entry.provider === item.provider && entry.id === item.id))
     }
-    function stopPlayback() { playQueue = []; queueIndex = -1; audio.returnToSpotify() }
+    function stopPlayback() { restoredPending = false; restoredPositionMs = 0; contextTitle = ""; contextType = ""; playQueue = []; queueIndex = -1; playerItem = ({}); if (typeof playbackMemory !== "undefined" && playbackMemory) playbackMemory.clearState(); audio.returnToSpotify() }
     function showPanel(name) { if(name==="graphics"){indieGraphics.open();return}if(name==="lyric-sources"){indieLyricSources.open();return}if(name==="music")openMusic();else if(name==="song")openMusic(true);else if(name==="statistics")openMusic(false,1);else if (name === "connections") { config.populate(); config.open() } else if (name === "effects") effects.open(); else if (name === "shows") selectedKind = "show" }
     Connections { target: hub; function onError(message) { window.notice = message } }
     Connections {
@@ -65,10 +119,23 @@ ApplicationWindow {
     Connections {
         target: audio
         function onLocalChanged() {
+            if (audio.localActive && restoredPending) restoredPending = false
             if (!audio.sourceFailed && !audio.localPlaying && audio.durationMs > 0 && audio.positionMs >= audio.durationMs && queueIndex + 1 < playQueue.length) playAt(queueIndex + 1)
+            else if (audio.localActive) savePlaybackMemory()
         }
     }
-    Component.onCompleted: if (!hubMode && initialQuery.length > 1) catalog.search(initialQuery)
+    Timer {
+        interval: 5000; repeat: true
+        running: !hubMode && !!audio && audio.localPlaying
+        onTriggered: window.savePlaybackMemory()
+    }
+    onClosing: if (!hubMode) savePlaybackMemory()
+    Component.onCompleted: {
+        if (!hubMode) {
+            restorePlaybackMemory()
+            if (initialQuery.length > 1) catalog.search(initialQuery)
+        }
+    }
     ColumnLayout {
         anchors.fill: parent; anchors.margins: 24; spacing: 16
         RowLayout {
@@ -240,15 +307,15 @@ ApplicationWindow {
                         description:audio.sourceFailed?"Tentar novamente":audio.localPlaying?"Pausar":"Reproduzir"
                         accentInk:indieTheme.current.accent;ink:window.halloween?indieTheme.current.accent:"#f4f6f8"
                         background:Item{Rectangle{anchors.fill:parent;radius:22;color:"#263240";visible:!window.halloween} Personal.EmberRing{anchors.fill:parent;visible:window.halloween}}
-                        enabled:audio.localActive
-                        onClicked:{if(audio.sourceFailed){if(queueIndex>=0)catalog.resolve(playerItem);else filePicker.open()}else audio.toggleLocalPlay()}
+                        enabled:audio.localActive || restoredPending
+                        onClicked: window.togglePlayback()
                     }
                     Personal.ActionIcon {symbol:"next";description:"Próxima";accentInk:indieTheme.current.accent;enabled: queueIndex >= 0 && queueIndex + 1 < playQueue.length; onClicked: playAt(queueIndex + 1) }
-                    Button { text: "Parar"; enabled: audio.localActive; onClicked: stopPlayback() }
+                    Button { text: "Parar"; enabled: audio.localActive || restoredPending; onClicked: stopPlayback() }
                     Slider { from: 0; to: 100; value: 60; Layout.preferredWidth: 110; onMoved: audio.setLocalVolume(Math.round(value)) }
                 }
-                Label { text: audio.diagnostics; color: "#9eaebc"; font.pixelSize: 11; elide: Text.ElideRight; Layout.fillWidth: true }
-                Slider { id: indieSeek; Layout.fillWidth: true; from: 0; to: Math.max(1,audio.durationMs); value: audio.positionMs; enabled: audio.localActive && audio.durationMs > 0; onMoved: audio.seekLocal(Math.round(value))
+                Label { text: restoredPending ? ("Pronto para continuar" + (contextTitle ? " • " + contextTitle : "") + " • " + formatTime(restoredPositionMs) + (playQueue.length > 1 ? " • Fila " + (queueIndex + 1) + "/" + playQueue.length : "")) : audio.diagnostics; color: "#9eaebc"; font.pixelSize: 11; elide: Text.ElideRight; Layout.fillWidth: true }
+                Slider { id: indieSeek; Layout.fillWidth: true; from: 0; to: Math.max(1, restoredPending ? (playerItem.durationMs || 1) : audio.durationMs); value: restoredPending ? restoredPositionMs : audio.positionMs; enabled: restoredPending ? ((playerItem.durationMs || 0) > 0) : (audio.localActive && audio.durationMs > 0); onMoved: { if (restoredPending) { restoredPositionMs = Math.round(value); savePlaybackMemory() } else { audio.seekLocal(Math.round(value)); savePlaybackMemory() } }
                     background: Rectangle { x: indieSeek.leftPadding; y: indieSeek.topPadding + indieSeek.availableHeight/2-height/2; width: indieSeek.availableWidth; height: 6; radius: 3; color: window.halloween ? "#52313b" : "#506070"
                         Rectangle { visible: !window.halloween;width: parent.width*indieSeek.visualPosition; height: parent.height; radius: 3; color: window.halloween ? "#db2838" : "#11afd1" }
                         Personal.BloodSurface { x:-thumbSize/2;trackInset:thumbSize/2;width:parent.width+thumbSize;height:44;y:parent.height/2-height/2;visible:window.halloween;progress:indieSeek.visualPosition;barHeight:6;showThumb:indieSeek.enabled;playing:audio.localPlaying;fillColor:indieTheme.current.seek.fill[0];endColor:indieTheme.current.seek.fill[1] }
@@ -261,7 +328,7 @@ ApplicationWindow {
     FileDialog {
         id: filePicker; title: "Abrir áudio local no IndieTonal"
         nameFilters: ["Áudio (*.mp3 *.flac *.wav *.aac *.m4a *.ogg *.opus *.aiff *.iamf)", "Todos os arquivos (*)"]
-        onAccepted: { playerItem={provider:"Local",id:selectedFile.toString(),title:decodeURIComponent(selectedFile.toString().split('/').pop()),localFile:selectedFile.toString(),playable:true};playQueue=[playerItem];playAt(0) }
+        onAccepted: { contextTitle="";contextType="local";playerItem={provider:"Local",id:selectedFile.toString(),title:decodeURIComponent(selectedFile.toString().split('/').pop()),localFile:selectedFile.toString(),playable:true};playQueue=[playerItem];playAt(0) }
     }
     Dialog {
         id: config; title: "Conexões do IndieTonal"; anchors.centerIn: parent; width: Math.min(620,window.width-40); modal: true

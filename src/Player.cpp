@@ -1,4 +1,5 @@
 #include "Player.h"
+#include "playback/ListeningMix.hpp"
 #include "playback/TransitionMixer.hpp"
 #include "playback/QueueLimit.hpp"
 #include <QRandomGenerator>
@@ -8,12 +9,15 @@
 #include "SpotifyApi.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSettings>
 #include <QRegularExpression>
 #include <QSet>
+#include <QUrl>
 
 #include <climits>
 #include <algorithm>
@@ -105,11 +109,19 @@ Player::Player(SpotifyApi *api, LibrespotProcess *librespot, AuthManager *auth,
   m_pollTimer.setSingleShot(true);
   connect(&m_pollTimer, &QTimer::timeout, this, &Player::refresh);
 
+  m_memorySaveTimer.setSingleShot(true);
+  connect(&m_memorySaveTimer, &QTimer::timeout, this, &Player::savePlaybackMemoryNow);
+
   // Só redesenha a barra de progresso enquanto toca.
   m_tickTimer.setInterval(100);
   connect(&m_tickTimer, &QTimer::timeout, this, [this] {
     emit positionChanged();
     maybeArmTransition();
+    if (m_isPlaying && !m_memory.filePath().isEmpty() &&
+        (!m_memoryPeriodicClock.isValid() || m_memoryPeriodicClock.elapsed() >= 10000)) {
+      m_memoryPeriodicClock.restart();
+      scheduleMemorySave(0);
+    }
     if (m_durationMs > 0 && positionMs() >= m_durationMs)
       refreshSoon(300);
   });
@@ -146,6 +158,9 @@ Player::Player(SpotifyApi *api, LibrespotProcess *librespot, AuthManager *auth,
   connect(m_librespot, &LibrespotProcess::stateChanged, this, [this] {
     if (m_librespot->state() == LibrespotProcess::Ready) {
       m_engineReadyClock.restart();
+      if (m_deferredRestorePlay && m_restoredPending && m_librespot->queueResumeAvailable()) {
+        resumeRestoredPlayback();
+      }
       findLocalDevice(8);
     }
     else if (!m_localDeviceId.isEmpty() &&
@@ -164,10 +179,13 @@ Player::Player(SpotifyApi *api, LibrespotProcess *librespot, AuthManager *auth,
     m_queueCatalogRows.clear();
     m_queueCatalogAge.invalidate();
     if (m_auth->isAuthenticated()) {
+      if (!hasTrack() && !m_restoredPending)
+        loadPlaybackMemory();
       refresh();
       if (m_librespot->state() == LibrespotProcess::Ready)
         findLocalDevice(8);
     } else {
+      clearPlaybackMemory();
       cancelResume();
       m_pollTimer.stop();
       clearState();
@@ -178,6 +196,11 @@ Player::Player(SpotifyApi *api, LibrespotProcess *librespot, AuthManager *auth,
     QTimer::singleShot(0, this, &Player::refresh);
 }
 
+Player::~Player() {
+  m_memorySaveTimer.stop();
+  savePlaybackMemoryNow();
+}
+
 void Player::setAudioEngine(tonal::audio::AudioEngine *engine) {
   m_audio = engine;
   if (m_audio) {
@@ -186,11 +209,13 @@ void Player::setAudioEngine(tonal::audio::AudioEngine *engine) {
   }
   connect(engine, &tonal::audio::AudioEngine::localChanged, this, [this] {
     if (localPlayback()) {
+      clearRestoredPending();
       cancelResume();
       m_librespot->setPlaybackExpected(false);
       m_tickTimer.stop();
       cancelVolume();
       m_audio->setLocalVolume(m_volume);
+      scheduleMemorySave(500);
     }
     emit trackChanged();
     emit stateChanged();
@@ -199,8 +224,14 @@ void Player::setAudioEngine(tonal::audio::AudioEngine *engine) {
     if (!localPlayback())
       refreshSoon(300);
   });
-  connect(engine, &tonal::audio::AudioEngine::positionChanged, this,
-          &Player::positionChanged);
+  connect(engine, &tonal::audio::AudioEngine::positionChanged, this, [this] {
+    emit positionChanged();
+    if (localPlayback() && !m_memory.filePath().isEmpty() &&
+        (!m_memoryPeriodicClock.isValid() || m_memoryPeriodicClock.elapsed() >= 10000)) {
+      m_memoryPeriodicClock.restart();
+      scheduleMemorySave(0);
+    }
+  });
   connect(engine, &tonal::audio::AudioEngine::backendFailed, this,
           &Player::message);
   connect(engine, &tonal::audio::AudioEngine::settingsChanged, this,
@@ -513,6 +544,11 @@ void Player::refreshSoon(int ms) {
 void Player::applyState(const QJsonObject &obj, bool acceptVolume) {
   if (localPlayback())
     return;
+  const bool remotePlaying = obj.value(QStringLiteral("is_playing")).toBool();
+  if (tonal::playback::shouldPreserveRestoredState(m_restoredPending, remotePlaying))
+    return;
+  if (m_restoredPending)
+    clearRestoredPending();
   const QJsonObject item = obj.value(QStringLiteral("item")).toObject();
   const QString uri = item.value(QStringLiteral("uri")).toString();
 
@@ -575,10 +611,17 @@ void Player::applyState(const QJsonObject &obj, bool acceptVolume) {
   const auto reportedContext = context.value(QStringLiteral("uri")).toString();
   const QString deviceId = device.value(QStringLiteral("id")).toString();
   const bool volumeRouteChanged = deviceId != m_activeDeviceId;
-  if (!reportedContext.isEmpty() || volumeRouteChanged)
-    m_contextUri = reportedContext;
+  if (!reportedContext.isEmpty() || volumeRouteChanged) {
+    const QString canonical = QString::fromStdString(
+        tonal::playback::canonicalContextUri(reportedContext.toStdString()));
+    if (!m_contextUri.isEmpty() && canonical != m_contextUri)
+      m_contextTitle.clear();
+    m_contextUri = canonical.isEmpty() ? reportedContext : canonical;
+  }
   if (m_contextUri.startsWith("spotify:user:") && m_contextUri.contains(":playlist:"))
     m_contextUri = "spotify:playlist:" + m_contextUri.section(':', -1);
+  if (m_contextTitle.isEmpty() && m_contextUri.startsWith(QLatin1String("spotify:album:")))
+    m_contextTitle = m_albumName;
   if (volumeRouteChanged)
     cancelVolume();
   m_activeDeviceId = deviceId;
@@ -631,10 +674,20 @@ void Player::applyState(const QJsonObject &obj, bool acceptVolume) {
     m_tickTimer.start();
   else
     m_tickTimer.stop();
+  if (!sameTrack || previousContext != m_contextUri || wasPlaying != m_isPlaying)
+    scheduleMemorySave(sameTrack ? 1200 : 400);
 }
 
 void Player::clearState() {
   cancelVolume();
+  if (m_restoredPending && m_auth->isAuthenticated()) {
+    m_isPlaying = false;
+    m_tickTimer.stop();
+    m_activeDeviceId.clear();
+    m_activeDeviceName.clear();
+    emit stateChanged();
+    return;
+  }
   const bool hadTrack = hasTrack();
   m_isPlaying = false;
   m_tickTimer.stop();
@@ -643,6 +696,7 @@ void Player::clearState() {
   emit stateChanged();
   if (hadTrack && !m_auth->isAuthenticated()) {
     m_contextUri.clear();
+    m_contextTitle.clear();
     m_queueContext.clear();
     m_queue.clear();
     m_orderedRows.clear();
@@ -681,6 +735,10 @@ void Player::checkLiked() {
 }
 
 void Player::refreshQueue() {
+  if (m_restoredPending) {
+    emit queueRefreshFinished(200);
+    return;
+  }
   if (queueFromOrderedRows())
     return;
   const auto generation = m_transportGeneration;
@@ -860,10 +918,14 @@ void Player::findLocalDevice(int attemptsLeft) {
                          d.value(QStringLiteral("id")).toString();
                      if (id != m_localDeviceId) {
                        m_localDeviceId = id;
+                       if (!m_orderedRows.isEmpty() && m_orderedQueueDevice.isEmpty())
+                         m_orderedQueueDevice = id;
                        emit localDeviceChanged();
                        emit stateChanged();
                      }
-                     if (!m_resumeBody.isEmpty())
+                     if (m_deferredRestorePlay && m_restoredPending)
+                       resumeRestoredPlayback();
+                     else if (!m_resumeBody.isEmpty())
                        resumeAfterEngineRestart();
                      return;
                    }
@@ -1004,7 +1066,11 @@ void Player::sendPlay(const QJsonObject &body, const QString &deviceId,
     if (!ordered) {
       // Seleção comum (álbum, playlist, busca): a fila do mix deixa de valer.
       m_orderedRows.clear();
-      m_contextUri.clear();
+      const QString nextCtx = body.value(QStringLiteral("context_uri")).toString();
+      m_contextUri = QString::fromStdString(
+          tonal::playback::canonicalContextUri(nextCtx.toStdString()));
+      if (m_contextUri.isEmpty())
+        m_contextTitle.clear();
       m_queueTrack.clear();
       ++m_queueRevision;
       emit queueChanged();
@@ -1043,6 +1109,11 @@ void Player::togglePlay() {
   emit playbackRequested();
   if (localPlayback()) {
     m_audio->toggleLocalPlay();
+    scheduleMemorySave(300);
+    return;
+  }
+  if (m_restoredPending) {
+    resumeRestoredPlayback();
     return;
   }
   ++m_transportGeneration;
@@ -1076,9 +1147,15 @@ void Player::togglePlay() {
 
 void Player::pause() {
   emit playbackRequested();
+  m_deferredRestorePlay = false;
   if (localPlayback()) {
     if (m_audio->localPlaying())
       m_audio->toggleLocalPlay();
+    savePlaybackMemoryNow();
+    return;
+  }
+  if (m_restoredPending) {
+    savePlaybackMemoryNow();
     return;
   }
   cancelResume();
@@ -1093,6 +1170,7 @@ void Player::pause() {
   m_tickTimer.stop();
   setPositionBase(position);
   emit stateChanged();
+  savePlaybackMemoryNow();
   if (wasPlaying)
     m_api->put(QStringLiteral("/me/player/pause"), {}, {},
                [this](int, const QJsonDocument &) { refreshSoon(500); });
@@ -1102,6 +1180,22 @@ void Player::next() {
   emit playbackRequested();
   if (localPlayback()) {
     emit message(tr("Abra outro arquivo pelo painel de áudio."));
+    return;
+  }
+  if (m_restoredPending) {
+    if (m_restoredSnapshot.mode == "spotify" &&
+        m_restoredSnapshot.queueIndex + 1 < int(m_restoredSnapshot.queue.size())) {
+      ++m_restoredSnapshot.queueIndex;
+      m_restoredSnapshot.current = m_restoredSnapshot.queue[std::size_t(m_restoredSnapshot.queueIndex)];
+      m_restoredSnapshot.positionMs = 0;
+      skipLeavesTrackRepeat();
+      m_restoredSnapshot.repeatMode = m_repeatWanted.toStdString();
+      applyRestoredSnapshotToUi(m_restoredSnapshot);
+      savePlaybackMemoryNow();
+      resumeRestoredPlayback();
+    } else if (m_restoredSnapshot.mode == "local") {
+      emit message(tr("Abra outro arquivo pelo painel de áudio."));
+    }
     return;
   }
   cancelResume();
@@ -1118,6 +1212,30 @@ void Player::previous() {
   emit playbackRequested();
   if (localPlayback()) {
     m_audio->seekLocal(0);
+    scheduleMemorySave(300);
+    return;
+  }
+  if (m_restoredPending) {
+    if (m_restoredSnapshot.mode == "local") {
+      m_restoredSnapshot.positionMs = 0;
+      setPositionBase(0);
+      savePlaybackMemoryNow();
+      resumeRestoredPlayback();
+      return;
+    }
+    if (positionMs() > 3000 || m_restoredSnapshot.queueIndex <= 0) {
+      m_restoredSnapshot.positionMs = 0;
+      setPositionBase(0);
+    } else {
+      --m_restoredSnapshot.queueIndex;
+      m_restoredSnapshot.current = m_restoredSnapshot.queue[std::size_t(m_restoredSnapshot.queueIndex)];
+      m_restoredSnapshot.positionMs = 0;
+      skipLeavesTrackRepeat();
+      m_restoredSnapshot.repeatMode = m_repeatWanted.toStdString();
+      applyRestoredSnapshotToUi(m_restoredSnapshot);
+    }
+    savePlaybackMemoryNow();
+    resumeRestoredPlayback();
     return;
   }
   cancelResume();
@@ -1136,12 +1254,19 @@ void Player::previous() {
 void Player::seek(int ms) {
   if (localPlayback()) {
     m_audio->seekLocal(ms);
+    scheduleMemorySave(400);
+    return;
+  }
+  ms = qBound(0, ms, qMax(0, m_durationMs));
+  if (m_restoredPending) {
+    m_restoredSnapshot.positionMs = ms;
+    setPositionBase(ms);
+    scheduleMemorySave(400);
     return;
   }
   // Sem flush aqui: o áudio atual continua até o librespot aplicar o seek, e
   // o próprio "command=Seek(" descarta o buffer antigo nesse instante. Limpar
   // antes só abria um silêncio e depois tocava de novo o trecho antigo.
-  ms = qBound(0, ms, qMax(0, m_durationMs));
   cancelTransition();
   // Voltar para antes do ponto da transição permite armá-la de novo.
   if (m_durationMs - ms > qMax(m_transitionSeconds, m_transitionIntroSeconds) * 1000 + 1500) {
@@ -1153,6 +1278,7 @@ void Player::seek(int ms) {
   m_seekClock.restart();
   setPositionBase(ms);
   m_seekTimer.start();
+  scheduleMemorySave(600);
 }
 
 // Outra faixa ou seleção: um seek pendente ou recente não vale para ela.
@@ -1280,6 +1406,12 @@ void Player::toggleShuffle() {
     return;
   m_shuffle = !m_shuffle;
   emit stateChanged();
+  if (m_restoredPending) {
+    m_restoredSnapshot.shuffle = m_shuffle;
+    savePlaybackMemoryNow();
+    return;
+  }
+  scheduleMemorySave();
   m_api->put(QStringLiteral("/me/player/shuffle"),
              {{QStringLiteral("state"), m_shuffle}}, {},
              [this](int, const QJsonDocument &) {
@@ -1303,6 +1435,12 @@ void Player::cycleRepeat() {
   m_repeatWanted = m_repeatMode;
   m_repeatClock.restart();
   emit stateChanged();
+  if (m_restoredPending) {
+    m_restoredSnapshot.repeatMode = m_repeatMode.toStdString();
+    savePlaybackMemoryNow();
+    return;
+  }
+  scheduleMemorySave();
   QVariantMap query{{QStringLiteral("state"), m_repeatMode}};
   if (!m_activeDeviceId.isEmpty())
     query.insert(QStringLiteral("device_id"), m_activeDeviceId);
@@ -1347,6 +1485,8 @@ void Player::skipLeavesTrackRepeat() {
 void Player::setOrderedQueue(const QVariantList &rows) {
   m_orderedRows = rows.mid(0, 500);
   m_orderedQueueDevice = targetDeviceForPlay();
+  if (!m_restoredPending)
+    scheduleMemorySave(600);
 }
 
 // Fila conhecida pelo próprio app (mix aplicado): mostra as próximas na hora,
@@ -1425,14 +1565,16 @@ void Player::toggleLike() {
 }
 
 void Player::playContext(const QString &contextUri, const QString &offsetUri,
-                         int offsetIndex) {
+                         int offsetIndex, const QString &contextTitle) {
   emit playbackRequested();
+  clearRestoredPending();
   cancelTransition();
   ++m_transportGeneration;
   if (localPlayback())
     m_audio->returnToSpotify();
   cancelResume();
   m_lastUris.clear();
+  m_contextTitle = contextTitle;
   QJsonObject body{{QStringLiteral("context_uri"), contextUri}};
   if (!offsetUri.isEmpty())
     body.insert(QStringLiteral("offset"),
@@ -1445,6 +1587,7 @@ void Player::playContext(const QString &contextUri, const QString &offsetUri,
 
 void Player::playUris(const QStringList &uris, int offsetIndex) {
   emit playbackRequested();
+  clearRestoredPending();
   cancelTransition();
   ++m_transportGeneration;
   if (localPlayback())
@@ -1452,6 +1595,7 @@ void Player::playUris(const QStringList &uris, int offsetIndex) {
   cancelResume();
   if (uris.isEmpty())
     return;
+  m_contextTitle.clear();
   // A API aceita no máximo algumas centenas de URIs; mandamos uma janela em
   // volta da faixa escolhida.
   const int start = qMax(0, offsetIndex - 50);
@@ -1469,6 +1613,7 @@ void Player::playOrderedUris(const QStringList &uris) {
   if (uris.isEmpty())
     return;
   emit playbackRequested();
+  clearRestoredPending();
   cancelTransition();
   cancelResume();
   if (localPlayback())
@@ -1476,6 +1621,7 @@ void Player::playOrderedUris(const QStringList &uris) {
   m_lastUris = uris.mid(0, 500);
   m_shuffle = false;
   emit stateChanged();
+  scheduleMemorySave(400);
   const auto device = targetDeviceForPlay();
   if (!device.isEmpty() && device == m_localDeviceId && m_librespot->playQueue(m_lastUris)) {
     ++m_transportGeneration;
@@ -1558,6 +1704,8 @@ void Player::publishQueue(QVariantList rows, bool partial) {
   m_queueDevice = device;
   ++m_queueRevision;
   emit queueChanged();
+  if (!m_restoredPending)
+    scheduleMemorySave(800);
 }
 
 bool Player::queueEditingAvailable() const {
@@ -1565,6 +1713,11 @@ bool Player::queueEditingAvailable() const {
 }
 
 QString Player::queueEditToken() const {
+  if (m_restoredPending && m_restoredSnapshot.mode == "spotify" &&
+      m_trackUri.startsWith(QLatin1String("spotify:track:")) &&
+      m_queueTrack == m_trackUri && !m_queuePartial && m_queue.size() < 500) {
+    return QString::number(m_queueRevision);
+  }
   if (m_queuePartial || !queueEditingAvailable() || !m_trackUri.startsWith("spotify:track:") ||
       m_queueTrack != m_trackUri || m_queueDevice.isEmpty() ||
       m_queueDevice != targetDeviceForPlay() || m_queue.size() >= 500 || m_queueCapacityExceeded)
@@ -1597,6 +1750,30 @@ bool Player::editQueue(const QString &token, const QVariantList &order) {
     emit message(tr("A fila ou o dispositivo mudou. Tente novamente."));
     return false;
   }
+  if (m_restoredPending && m_restoredSnapshot.mode == "spotify") {
+    const int base = m_restoredSnapshot.queueIndex;
+    const int upcomingCount = int(m_restoredSnapshot.queue.size()) - base - 1;
+    if (base < 0 || upcomingCount < 0)
+      return false;
+    std::vector<tonal::playback::MemoryTrack> updated;
+    updated.reserve(std::size_t(base + 1 + order.size()));
+    for (int i = 0; i <= base && i < int(m_restoredSnapshot.queue.size()); ++i)
+      updated.push_back(m_restoredSnapshot.queue[std::size_t(i)]);
+    QSet<int> used;
+    for (const auto &entry : order) {
+      bool ok = false;
+      const int idx = entry.toInt(&ok);
+      if (!ok || idx < 0 || idx >= upcomingCount || used.contains(idx))
+        return false;
+      used.insert(idx);
+      updated.push_back(m_restoredSnapshot.queue[std::size_t(base + 1 + idx)]);
+    }
+    m_restoredSnapshot.queue = std::move(updated);
+    m_restoredSnapshot.queueOrdered = true;
+    applyRestoredSnapshotToUi(m_restoredSnapshot);
+    savePlaybackMemoryNow();
+    return true;
+  }
   const auto current = queueForEditing();
   QVariantList rows{current.first()};
   QSet<int> used;
@@ -1614,6 +1791,28 @@ bool Player::editQueue(const QString &token, const QVariantList &order) {
 bool Player::playQueueEntry(const QString &token, int index) {
   if (token.isEmpty() || token != queueEditToken() || index < -1 || index >= m_queue.size())
     return false;
+  if (m_restoredPending && m_restoredSnapshot.mode == "spotify") {
+    const int base = m_restoredSnapshot.queueIndex;
+    if (base < 0 || base >= int(m_restoredSnapshot.queue.size()))
+      return false;
+    if (index >= 0) {
+      const int target = base + 1 + index;
+      if (target >= int(m_restoredSnapshot.queue.size()))
+        return false;
+      auto selected = m_restoredSnapshot.queue[std::size_t(target)];
+      m_restoredSnapshot.queue.erase(m_restoredSnapshot.queue.begin() + target);
+      m_restoredSnapshot.queue[std::size_t(base)] = selected;
+      m_restoredSnapshot.current = selected;
+      m_restoredSnapshot.queueOrdered = true;
+      skipLeavesTrackRepeat();
+      m_restoredSnapshot.repeatMode = m_repeatWanted.toStdString();
+    }
+    m_restoredSnapshot.positionMs = 0;
+    applyRestoredSnapshotToUi(m_restoredSnapshot);
+    savePlaybackMemoryNow();
+    resumeRestoredPlayback();
+    return true;
+  }
   auto rows = queueForEditing();
   const auto uriAtIndex = index == -1 ? QVariant(m_trackUri) : m_queue[index].toMap().value("uri");
   if (rows.size() != m_queue.size() + 1 || rows.at(index + 1).toMap().value("uri") != uriAtIndex)
@@ -1698,6 +1897,7 @@ void Player::finishQueueEdit(quint64 serial, bool accepted) {
     m_lastUris = m_sentQueueUris;
     m_shuffle = false;
     emit stateChanged();
+    scheduleMemorySave(300);
   } else if (!m_queueEditPending && m_sentQueueDevice == targetDeviceForPlay()) {
     m_orderedRows.clear();
     emit selectionReplaced();
@@ -1762,11 +1962,67 @@ void Player::insertTracksInQueue(const QVariantList &tracks, int placement) {
 // (playlist/álbum) tinha mais músicas do que as carregadas, cortadas no próprio teto.
 void Player::insertTracksInQueueFrom(const QVariantList &tracks, int placement, int sourceTotal) {
   using tonal::playback::kQueueMaxEntries;
+  static const QRegularExpression valid("^spotify:track:[A-Za-z0-9]{22}$");
+  if (m_restoredPending && m_restoredSnapshot.mode == "spotify" && placement >= 0 && placement <= 2) {
+    QVariantList accepted;
+    for (const auto &value : tracks) {
+      const auto track = value.toMap();
+      if (valid.match(track.value("uri").toString()).hasMatch())
+        accepted << track;
+    }
+    if (accepted.isEmpty()) {
+      emit message(tr("Inicie uma seleção no Tonalify antes de editar a fila."));
+      return;
+    }
+    const int requested = int(accepted.size()) + qMax(0, sourceTotal - int(tracks.size()));
+    const int base = qBound(0, m_restoredSnapshot.queueIndex, int(m_restoredSnapshot.queue.size()) - 1);
+    QVariantList rows;
+    for (int i = base; i < int(m_restoredSnapshot.queue.size()); ++i)
+      rows << PlaybackMemoryStore::trackToOrderedRow(m_restoredSnapshot.queue[std::size_t(i)]);
+    const auto initialSize = rows.size();
+    const int fits = tonal::playback::fitQueue(int(rows.size()), int(accepted.size())).accepted;
+    for (int i = 0; i < fits && rows.size() < kQueueMaxEntries; ++i) {
+      const auto track = accepted[i].toMap();
+      const auto json = QJsonObject::fromVariantMap(track);
+      auto row = json.value("album").isObject() ? simplifyItem(json) : track;
+      if (json.value("artists").isArray()) {
+        row["artistCredits"] = json.value("artists").toArray().toVariantList();
+        row["artistId"] = json.value("artists").toArray().at(0).toObject().value("id").toString();
+        row["artist"] = joinArtists(json.value("artists").toArray());
+      } else if (!row.contains("artist")) {
+        row["artist"] = row.value("artists");
+      }
+      row["provider"] = "Spotify";
+      row["id"] = row.value("uri");
+      if (!row.contains("title")) row["title"] = row.value("name");
+      if (!row.contains("image")) row["image"] = row.value("coverUrl");
+      const auto at = queueInsertionIndex(rows, placement);
+      row["queueAdded"] = queueInsertionMarker(rows, placement);
+      rows.insert(at, row);
+    }
+    const int inserted = int(rows.size() - initialSize);
+    if (inserted > 0) {
+      std::vector<tonal::playback::MemoryTrack> updated;
+      updated.reserve(std::size_t(base + rows.size()));
+      for (int i = 0; i < base; ++i)
+        updated.push_back(m_restoredSnapshot.queue[std::size_t(i)]);
+      for (const auto &r : rows)
+        updated.push_back(PlaybackMemoryStore::trackFromVariant(r.toMap(), "spotify"));
+      m_restoredSnapshot.queue = std::move(updated);
+      m_restoredSnapshot.queueOrdered = true;
+      applyRestoredSnapshotToUi(m_restoredSnapshot);
+      savePlaybackMemoryNow();
+    }
+    if (inserted < requested)
+      emit message(QString::fromStdString(tonal::playback::queueLimitMessage(inserted, requested)));
+    else if (inserted > 0)
+      emit message(QString::fromStdString(tonal::playback::queueAddedMessage(inserted)));
+    return;
+  }
   if (!queueEditingAvailable()) {
     emit message(tr("A edição da fila requer o motor local do Tonalify."));
     return;
   }
-  static const QRegularExpression valid("^spotify:track:[A-Za-z0-9]{22}$");
   QVariantList accepted;
   for (const auto &value : tracks) {
     const auto track = value.toMap();
@@ -1855,6 +2111,7 @@ void Player::insertTracksInQueueFrom(const QVariantList &tracks, int placement, 
 
 
 void Player::transferTo(const QString &deviceId) {
+  clearRestoredPending();
   cancelTransition();
   if (localPlayback())
     m_audio->returnToSpotify();
@@ -1874,4 +2131,402 @@ void Player::transferTo(const QString &deviceId) {
                refreshSoon(700);
                QTimer::singleShot(1500, this, &Player::refreshDevices);
              });
+}
+
+// ---------------------------------------------------------------- memória de reprodução
+
+void Player::setMemoryFile(const QString &path) {
+  m_memory.setFilePath(path);
+}
+
+void Player::clearRestoredPending() {
+  const bool changed = m_restoredPending;
+  m_restoredPending = false;
+  m_deferredRestorePlay = false;
+  m_restoredSnapshot = {};
+  if (changed)
+    emit stateChanged();
+}
+
+void Player::clearPlaybackMemory() {
+  m_memorySaveTimer.stop();
+  clearRestoredPending();
+  m_memory.clearState();
+}
+
+void Player::scheduleMemorySave(int delayMs) {
+  if (m_memory.filePath().isEmpty())
+    return;
+  if (delayMs <= 0) {
+    m_memorySaveTimer.stop();
+    savePlaybackMemoryNow();
+    return;
+  }
+  if (!m_memorySaveTimer.isActive() || m_memorySaveTimer.remainingTime() > delayMs)
+    m_memorySaveTimer.start(delayMs);
+}
+
+tonal::playback::PlaybackSnapshot Player::buildMemorySnapshot() const {
+  if (m_restoredPending && m_restoredSnapshot.valid()) {
+    auto snap = m_restoredSnapshot;
+    snap.savedAtMs = QDateTime::currentMSecsSinceEpoch();
+    snap.positionMs = positionMs();
+    snap.repeatMode = m_repeatWanted.toStdString();
+    snap.shuffle = m_shuffle;
+    return tonal::playback::sanitizePlaybackMemory(snap);
+  }
+  tonal::playback::PlaybackSnapshot snap;
+  snap.app = "tonalify";
+  snap.savedAtMs = QDateTime::currentMSecsSinceEpoch();
+  if (localPlayback()) {
+    const QString path = m_audio->localFileUrl().toLocalFile();
+    if (path.isEmpty() || !QFileInfo::exists(path))
+      return {};
+    snap.mode = "local";
+    snap.contextType = "local";
+    snap.contextTitle = m_audio->localName().toStdString();
+    snap.positionMs = m_audio->positionMs();
+    snap.queueIndex = 0;
+    snap.queueOrdered = true;
+    snap.current.provider = "Local";
+    snap.current.id = path.toStdString();
+    snap.current.title = m_audio->localName().toStdString();
+    snap.current.localFile = path.toStdString();
+    snap.current.durationMs = m_audio->durationMs();
+    snap.queue.push_back(snap.current);
+    return tonal::playback::sanitizePlaybackMemory(snap);
+  }
+  if (m_trackUri.isEmpty())
+    return {};
+
+  snap.mode = "spotify";
+  snap.contextUri = m_contextUri.toStdString();
+  snap.contextTitle = m_contextTitle.toStdString();
+  snap.positionMs = displayPositionMs();
+  snap.shuffle = m_shuffle;
+  snap.repeatMode = m_repeatWanted.toStdString();
+  snap.mixRandom = m_listeningMix && m_listeningMix->randomEnabled();
+  snap.mixDiscovery = m_listeningMix && m_listeningMix->discoveryEnabled();
+
+  QVariantMap currentMap;
+  currentMap.insert(QStringLiteral("provider"), QStringLiteral("Spotify"));
+  currentMap.insert(QStringLiteral("uri"), m_trackUri);
+  currentMap.insert(QStringLiteral("id"), m_trackUri);
+  currentMap.insert(QStringLiteral("title"), m_trackName);
+  currentMap.insert(QStringLiteral("artist"), artistsText());
+  currentMap.insert(QStringLiteral("artistCredits"), m_artists);
+  currentMap.insert(QStringLiteral("album"), m_albumName);
+  currentMap.insert(QStringLiteral("albumId"), m_albumUri.section(QLatin1Char(':'), -1));
+  currentMap.insert(QStringLiteral("albumUri"), m_albumUri);
+  currentMap.insert(QStringLiteral("coverUrl"), m_coverUrl);
+  currentMap.insert(QStringLiteral("coverUrlLarge"), m_coverUrlLarge);
+  currentMap.insert(QStringLiteral("durationMs"), m_durationMs);
+  snap.current = PlaybackMemoryStore::trackFromVariant(currentMap, "spotify");
+
+  if (!m_orderedRows.isEmpty()) {
+    snap.queueOrdered = true;
+    int found = -1;
+    for (int i = 0; i < m_orderedRows.size(); ++i) {
+      auto row = PlaybackMemoryStore::trackFromVariant(m_orderedRows[i].toMap(), "spotify");
+      if (found < 0 && row.uri == snap.current.uri)
+        found = int(snap.queue.size());
+      snap.queue.push_back(std::move(row));
+    }
+    snap.queueIndex = found >= 0 ? found : 0;
+  } else if (!m_queue.isEmpty()) {
+    snap.queueOrdered = m_contextUri.isEmpty();
+    snap.queue.push_back(snap.current);
+    for (const QVariant &entry : m_queue) {
+      snap.queue.push_back(PlaybackMemoryStore::trackFromVariant(entry.toMap(), "spotify"));
+    }
+    snap.queueIndex = 0;
+  } else if (!m_lastUris.isEmpty() && m_lastUris.contains(m_trackUri)) {
+    snap.queueOrdered = m_contextUri.isEmpty();
+    const int idx = int(m_lastUris.indexOf(m_trackUri));
+    for (int i = 0; i < m_lastUris.size(); ++i) {
+      if (i == idx) {
+        snap.queue.push_back(snap.current);
+      } else {
+        tonal::playback::MemoryTrack stub;
+        stub.provider = "Spotify";
+        stub.uri = m_lastUris[i].toStdString();
+        stub.id = stub.uri;
+        snap.queue.push_back(std::move(stub));
+      }
+    }
+    snap.queueIndex = idx;
+  } else {
+    snap.queueOrdered = m_contextUri.isEmpty();
+    snap.queue.push_back(snap.current);
+    snap.queueIndex = 0;
+  }
+  return tonal::playback::sanitizePlaybackMemory(snap);
+}
+
+void Player::savePlaybackMemoryNow() {
+  if (m_memory.filePath().isEmpty())
+    return;
+  const auto snap = buildMemorySnapshot();
+  if (!snap.valid())
+    return;
+  m_memory.saveSnapshot(snap);
+}
+
+void Player::applyRestoredSnapshotToUi(const tonal::playback::PlaybackSnapshot &snap) {
+  auto qstr = [](const std::string &s) { return QString::fromUtf8(s.data(), qsizetype(s.size())); };
+  m_isPlaying = false;
+  m_tickTimer.stop();
+  m_activeDeviceId.clear();
+  m_activeDeviceName.clear();
+
+  if (snap.mode == "local") {
+    m_trackUri = QStringLiteral("local:audio");
+    m_trackName = qstr(snap.current.title);
+    m_artists.clear();
+    m_albumName = QStringLiteral("Arquivo local");
+    m_albumUri.clear();
+    m_coverUrl.clear();
+    m_coverUrlLarge.clear();
+    m_durationMs = snap.current.durationMs;
+    m_contextUri.clear();
+    m_contextTitle = qstr(snap.contextTitle);
+    m_shuffle = false;
+    m_repeatMode = m_repeatWanted = QStringLiteral("off");
+    m_queue.clear();
+    m_orderedRows.clear();
+    m_lastUris.clear();
+    m_queueTrack.clear();
+    m_queueContext.clear();
+    m_queuePartial = false;
+    ++m_queueRevision;
+    setPositionBase(snap.positionMs);
+    emit trackChanged();
+    emit stateChanged();
+    emit queueChanged();
+    return;
+  }
+
+  m_trackUri = qstr(snap.current.uri);
+  m_trackName = qstr(snap.current.title);
+  m_artists.clear();
+  for (const auto &c : snap.current.artistCredits) {
+    QVariantMap am;
+    am.insert(QStringLiteral("name"), qstr(c.name));
+    if (!c.id.empty())
+      am.insert(QStringLiteral("id"), qstr(c.id));
+    if (!c.uri.empty())
+      am.insert(QStringLiteral("uri"), qstr(c.uri));
+    m_artists << am;
+  }
+  if (m_artists.isEmpty() && !snap.current.artist.empty()) {
+    m_artists << QVariantMap{{QStringLiteral("name"), qstr(snap.current.artist)}};
+  }
+  m_albumName = qstr(snap.current.album);
+  m_albumUri = qstr(snap.current.albumUri);
+  if (m_albumUri.isEmpty() && !snap.current.albumId.empty())
+    m_albumUri = QStringLiteral("spotify:album:") + qstr(snap.current.albumId);
+  m_coverUrl = qstr(snap.current.coverUrl);
+  m_coverUrlLarge = qstr(snap.current.coverUrlLarge.empty() ? snap.current.coverUrl : snap.current.coverUrlLarge);
+  m_durationMs = snap.current.durationMs;
+  m_contextUri = qstr(snap.contextUri);
+  m_contextTitle = qstr(snap.contextTitle);
+  m_shuffle = snap.shuffle;
+  m_repeatMode = m_repeatWanted = qstr(snap.repeatMode);
+
+  QVariantList upcoming;
+  QVariantList ordered;
+  QStringList uris;
+  for (std::size_t i = 0; i < snap.queue.size(); ++i) {
+    const auto &item = snap.queue[i];
+    if (int(i) > snap.queueIndex)
+      upcoming << PlaybackMemoryStore::trackToVariant(item, true);
+    ordered << PlaybackMemoryStore::trackToOrderedRow(item);
+    uris << qstr(item.uri);
+  }
+  m_queue = std::move(upcoming);
+  m_queueTrack = m_trackUri;
+  m_queueContext = m_contextUri;
+  m_queueDevice = targetDeviceForPlay();
+  m_queuePartial = false;
+  ++m_queueRevision;
+
+  if (snap.queueOrdered) {
+    m_orderedRows = ordered;
+    m_orderedQueueDevice = targetDeviceForPlay();
+    m_lastUris = uris;
+    if (m_listeningMix) {
+      m_listeningMix->restoreAppliedQueue(ordered.mid(snap.queueIndex), snap.mixRandom, snap.mixDiscovery);
+    }
+  } else {
+    m_orderedRows.clear();
+    m_orderedQueueDevice.clear();
+    m_lastUris = uris;
+  }
+
+  setPositionBase(snap.positionMs);
+  emit trackChanged();
+  emit stateChanged();
+  emit queueChanged();
+}
+
+bool Player::loadPlaybackMemory() {
+  const auto loaded = m_memory.loadSnapshot();
+  if (!loaded || !loaded->valid() || loaded->app != "tonalify")
+    return false;
+  if (loaded->mode == "spotify") {
+    if (!m_auth->isAuthenticated())
+      return false;
+    m_restoredSnapshot = *loaded;
+    m_restoredPending = true;
+    m_deferredRestorePlay = false;
+    applyRestoredSnapshotToUi(m_restoredSnapshot);
+    checkLiked();
+    return true;
+  }
+  if (loaded->mode == "local") {
+    const QString path = QString::fromUtf8(loaded->current.localFile.data(),
+                                           qsizetype(loaded->current.localFile.size()));
+    const QUrl url(path);
+    const QString localPath = url.isLocalFile() ? url.toLocalFile() : path;
+    if (!QFileInfo::exists(localPath)) {
+      m_memory.clearState();
+      return false;
+    }
+    m_restoredSnapshot = *loaded;
+    m_restoredPending = true;
+    m_deferredRestorePlay = false;
+    applyRestoredSnapshotToUi(m_restoredSnapshot);
+    return true;
+  }
+  return false;
+}
+
+void Player::resumeRestoredPlayback() {
+  if (!m_restoredPending)
+    return;
+  const auto snap = m_restoredSnapshot;
+  const auto plan = tonal::playback::buildResumePlan(snap);
+  if (plan.kind == tonal::playback::ResumePlan::Kind::None) {
+    clearRestoredPending();
+    return;
+  }
+  auto qstr = [](const std::string &s) { return QString::fromUtf8(s.data(), qsizetype(s.size())); };
+
+  if (plan.kind == tonal::playback::ResumePlan::Kind::LocalFile) {
+    const QString path = qstr(plan.localFile);
+    const QUrl url = path.startsWith(QLatin1String("file:")) ? QUrl(path) : QUrl::fromLocalFile(path);
+    clearRestoredPending();
+    if (!m_audio || !QFileInfo::exists(url.toLocalFile())) {
+      emit message(tr("O arquivo salvo anteriormente não foi encontrado."));
+      return;
+    }
+    m_audio->openFileAt(url, plan.positionMs);
+    return;
+  }
+
+  if (!m_auth->isAuthenticated()) {
+    emit message(tr("Entre com sua conta Spotify para continuar."));
+    return;
+  }
+
+  const bool localTarget = m_activeDeviceId.isEmpty() || playingHere();
+  const QString repeat = qstr(plan.repeatMode);
+
+  if (localTarget && m_librespot->queueResumeAvailable()) {
+    clearRestoredPending();
+    cancelTransition();
+    cancelResume();
+    cancelSeek();
+    m_queueEditPending = false;
+    m_queueEditInFlight = 0;
+
+    bool sent = false;
+    if (plan.kind == tonal::playback::ResumePlan::Kind::Context) {
+      sent = m_librespot->playContextAt(qstr(plan.contextUri), qstr(plan.trackUri),
+                                        plan.offsetIndex, plan.useOffsetIndex,
+                                        plan.positionMs, plan.shuffle, repeat);
+    } else {
+      QStringList uris;
+      uris.reserve(qsizetype(plan.uris.size()));
+      for (const auto &u : plan.uris)
+        uris << qstr(u);
+      m_lastUris = uris;
+      m_orderedQueueDevice = targetDeviceForPlay();
+      m_shuffle = false;
+      sent = m_librespot->playQueueAt(uris, plan.offsetIndex, plan.positionMs, repeat);
+    }
+    if (sent) {
+      ++m_transportGeneration;
+      m_transportIntentClock.restart();
+      m_selectionClock.restart();
+      m_isPlaying = true;
+      setPositionBase(plan.positionMs);
+      m_tickTimer.start();
+      if (m_audio)
+        m_audio->setSpotifyPaused(false);
+      m_librespot->setPlaybackExpected(true);
+      emit stateChanged();
+      refreshSoon(700);
+      return;
+    }
+    // Se falhou o envio direto, volta a restaurar abaixo pela Web API.
+    m_restoredSnapshot = snap;
+    m_restoredPending = true;
+  }
+
+  if (localTarget &&
+      (m_librespot->state() == LibrespotProcess::Starting ||
+       m_librespot->state() == LibrespotProcess::Crashed ||
+       m_librespot->state() == LibrespotProcess::Stopped ||
+       (m_librespot->state() == LibrespotProcess::Ready && m_localDeviceId.isEmpty()))) {
+    m_deferredRestorePlay = true;
+    if (m_librespot->state() == LibrespotProcess::Crashed)
+      m_librespot->restart();
+    else if (m_librespot->state() == LibrespotProcess::Stopped)
+      m_librespot->start();
+    else if (m_librespot->state() == LibrespotProcess::Ready && m_localDeviceId.isEmpty())
+      findLocalDevice(8);
+    emit message(tr("Conectando o áudio; retomando de onde parou…"));
+    return;
+  }
+
+  // Fallback Web API (dispositivo remoto ou librespot sem suporte a resume-v3).
+  clearRestoredPending();
+  cancelTransition();
+  cancelResume();
+  const QString device = targetDeviceForPlay();
+  QJsonObject body{{QStringLiteral("position_ms"), plan.positionMs}};
+  bool ordered = false;
+  if (plan.kind == tonal::playback::ResumePlan::Kind::Context) {
+    body.insert(QStringLiteral("context_uri"), qstr(plan.contextUri));
+    if (plan.useOffsetIndex)
+      body.insert(QStringLiteral("offset"), QJsonObject{{QStringLiteral("position"), plan.offsetIndex}});
+    else
+      body.insert(QStringLiteral("offset"), QJsonObject{{QStringLiteral("uri"), qstr(plan.trackUri)}});
+    m_shuffle = plan.shuffle;
+  } else {
+    ordered = true;
+    QStringList allUris;
+    allUris.reserve(qsizetype(plan.uris.size()));
+    for (const auto &u : plan.uris)
+      allUris << qstr(u);
+    m_lastUris = allUris;
+    m_orderedQueueDevice = device;
+    const int start = qMax(0, plan.offsetIndex - 20);
+    const QStringList window = allUris.mid(start, 200);
+    body.insert(QStringLiteral("uris"), QJsonArray::fromStringList(window));
+    body.insert(QStringLiteral("offset"), QJsonObject{{QStringLiteral("position"), plan.offsetIndex - start}});
+    m_shuffle = false;
+  }
+  m_isPlaying = true;
+  setPositionBase(plan.positionMs);
+  m_tickTimer.start();
+  emit stateChanged();
+  sendPlay(body, device, false, ordered);
+  if (!ordered && plan.shuffle) {
+    QVariantMap q{{QStringLiteral("state"), true}};
+    if (!device.isEmpty())
+      q.insert(QStringLiteral("device_id"), device);
+    m_api->put(QStringLiteral("/me/player/shuffle"), q, {});
+  }
 }

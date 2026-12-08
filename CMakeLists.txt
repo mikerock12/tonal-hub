@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Tonal VERSION 0.22.2 LANGUAGES C CXX)
+project(Tonal VERSION 0.23.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -56,7 +56,7 @@ if(MSVC)
     target_compile_options(tonal_sync_core PRIVATE /utf-8 /W4)
     target_compile_options(tonal_drive_sync PRIVATE /utf-8 /W4)
 endif()
-add_library(tonal_playlist_core STATIC src/playlist/TextPlaylistCore.cpp src/playlist/PlaylistExport.cpp src/playlist/PlaylistDetails.cpp src/playback/ListeningMixCore.cpp src/queue/QueueSearch.cpp)
+add_library(tonal_playlist_core STATIC src/playlist/TextPlaylistCore.cpp src/playlist/PlaylistExport.cpp src/playlist/PlaylistDetails.cpp src/playback/ListeningMixCore.cpp src/playback/PlaybackMemory.cpp src/queue/QueueSearch.cpp)
 target_include_directories(tonal_playlist_core PUBLIC src)
 add_library(tonal_text_playlist STATIC src/playlist/TextPlaylistImport.hpp src/playlist/TextPlaylistImport.cpp src/playlist/PlaylistFiles.h src/playlist/PlaylistFiles.cpp)
 target_link_libraries(tonal_text_playlist PUBLIC tonal_playlist_core tonal_companion Qt6::Gui)
@@ -70,6 +70,7 @@ set(TONAL_SOURCES
     src/DesktopUpdate.h     src/DesktopUpdate.cpp
     src/App.h               src/App.cpp
     src/playback/ListeningMix.hpp src/playback/ListeningMix.cpp
+    src/playback/PlaybackMemoryStore.h src/playback/PlaybackMemoryStore.cpp
     src/AuthManager.h       src/AuthManager.cpp
     src/TokenStore.h        src/TokenStore.cpp
     src/SpotifyApi.h        src/SpotifyApi.cpp
@@ -190,11 +191,11 @@ foreach(program TonalHub IndieTonal)
         target_link_libraries(${program} PRIVATE tonal_hub_launcher Qt6::Qml Qt6::Quick Qt6::QuickControls2)
         qt_add_resources(${program} "graphics_notice" PREFIX "/companion" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES qml/companion/GraphicsNotice.qml qml/companion/WindowTitleBar.qml qml/companion/WindowMemory.qml)
     else()
-        qt_add_executable(${program} src/indie/main.cpp src/ThemeCatalog.h src/ThemeCatalog.cpp src/ThemeIcon.h src/ThemeIcon.cpp src/GraphicsSafety.h)
+        qt_add_executable(${program} src/indie/main.cpp src/playback/PlaybackMemoryStore.h src/playback/PlaybackMemoryStore.cpp src/ThemeCatalog.h src/ThemeCatalog.cpp src/ThemeIcon.h src/ThemeIcon.cpp src/GraphicsSafety.h)
         qt_add_resources(${program} "themes" PREFIX "/themes" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES resources/themes.json)
         # Nome diferente do "theme_icons" do Tonalify: o .qrc gerado é compartilhado por nome.
         qt_add_resources(${program} "indie_theme_icons" PREFIX "/themes" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES resources/theme-icons/natal.png)
-        target_link_libraries(${program} PRIVATE tonal_indie_catalog tonal_hub_launcher tonal_audio tonal_companion tonal_living tonal_drive_sync Qt6::Qml Qt6::Quick Qt6::QuickControls2)
+        target_link_libraries(${program} PRIVATE tonal_indie_catalog tonal_hub_launcher tonal_audio tonal_companion tonal_playlist_core tonal_living tonal_drive_sync Qt6::Qml Qt6::Quick Qt6::QuickControls2)
         qt_add_resources(${program} "companion_ui" PREFIX "/companion" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES qml/companion/DriveSyncDialog.qml qml/companion/BackupActions.qml qml/companion/WindowTitleBar.qml qml/companion/WindowMemory.qml qml/companion/EmberRing.qml qml/companion/ChristmasRing.qml qml/companion/TransportGlyph.qml qml/companion/BloodSurface.qml qml/companion/ChristmasSurface.qml qml/companion/ChristmasGarland.qml qml/companion/ChristmasGarlandData.js qml/companion/ChristmasSanta.qml ${TONAL_SEASONAL_ASSETS} ${TONAL_LIVING_ASSETS} qml/companion/LivingSceneOverlay.qml qml/companion/GraphicsSettingsDialog.qml qml/companion/LyricSourcesDialog.qml qml/companion/CoverEffects.qml qml/companion/JamDialog.qml qml/companion/JamToast.qml qml/companion/TransitionsDialog.qml qml/companion/GraphicsNotice.qml qml/companion/SongShareDialog.qml qml/companion/MusicPanel.qml qml/companion/QueueEditor.qml qml/companion/ActionIcon.qml qml/companion/LyricBackdrop.qml qml/companion/StyledVerse.qml qml/companion/LyricStyleDialog.qml qml/companion/LyricColors.js qml/companion/LyricsFullscreen.qml qml/companion/StatisticsDetail.qml qml/companion/ClimateDetail.qml qml/companion/StoryCard.qml resources/music-rules.json)
         tonal_deploy_audio(${program})
     endif()
@@ -308,6 +309,13 @@ if(BUILD_TESTING)
         target_compile_options(TonalQueueSearchChecks PRIVATE /utf-8 /W4)
     endif()
     add_test(NAME queue_search COMMAND TonalQueueSearchChecks)
+    # 0.23.0: memória de reprodução (faixa, posição, contexto e fila; núcleo compartilhado com o Android).
+    add_executable(TonalPlaybackMemoryChecks tests/playback/PlaybackMemoryChecks.cpp)
+    target_link_libraries(TonalPlaybackMemoryChecks PRIVATE tonal_playlist_core)
+    if(MSVC)
+        target_compile_options(TonalPlaybackMemoryChecks PRIVATE /utf-8 /W4)
+    endif()
+    add_test(NAME playback_memory COMMAND TonalPlaybackMemoryChecks)
     # 0.22.1: origem dos artistas em lote (respostas simuladas do MusicBrainz).
     qt_add_executable(TonalArtistOriginsChecks tests/queue/ArtistOriginsChecks.cpp src/queue/ArtistOrigins.h src/queue/ArtistOrigins.cpp)
     set_target_properties(TonalArtistOriginsChecks PROPERTIES WIN32_EXECUTABLE OFF)
@@ -381,7 +389,7 @@ if(BUILD_TESTING)
 endif()
 if(BUILD_TESTING AND TONAL_ADVANCED_AUDIO)
     add_executable(TonalSpotifyRecoveryTests tests/spotify/RecoveryTests.cpp
-        src/DesktopUpdate.cpp src/DesktopUpdate.h src/LibrespotProcess.cpp src/Player.cpp src/SpotifyApi.cpp src/AuthManager.cpp src/playback/ListeningMix.cpp src/playback/ListeningMix.hpp)
+        src/DesktopUpdate.cpp src/DesktopUpdate.h src/LibrespotProcess.cpp src/Player.cpp src/SpotifyApi.cpp src/AuthManager.cpp src/playback/ListeningMix.cpp src/playback/ListeningMix.hpp src/playback/PlaybackMemoryStore.h src/playback/PlaybackMemoryStore.cpp)
     target_include_directories(TonalSpotifyRecoveryTests PRIVATE src)
     target_link_libraries(TonalSpotifyRecoveryTests PRIVATE tonal_audio tonal_indie_catalog tonal_companion tonal_playlist_core tonal_text_playlist Qt6::Qml)
     qt_add_resources(TonalSpotifyRecoveryTests "mix_rules" PREFIX "/companion" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES resources/music-rules.json)
