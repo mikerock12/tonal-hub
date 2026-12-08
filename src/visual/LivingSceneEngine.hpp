@@ -23,6 +23,10 @@ constexpr size_t kPcmRingSamples = 8192; // potência de 2, estéreo intercalado
 constexpr size_t kAnalysisWindow = 1024;
 constexpr size_t kAnalysisHop = 512;
 constexpr size_t kBandBins = 24;
+// Coreografia do Papai Noel (0.23.2): tempo mínimo de cada clipe, intervalo e duração do sino.
+constexpr int64_t kSantaMinClipMs = 4000;
+constexpr int64_t kSantaAccentGapMs = 6000;
+constexpr int64_t kSantaAccentHoldMs = 1440; // um ciclo de santa_accent.webp (18 × 80 ms)
 
 enum class QualityProfile : int {
   Auto = 0,
@@ -66,6 +70,11 @@ enum class SantaPose : int {
   Farewell,
   Paused,
   Buffering,
+  // 0.23.2: novas poses sempre no fim (o Android usa os inteiros pelo JNI).
+  Beer,
+  Guitar,
+  Sing,
+  Tickle,
 };
 
 struct LivingSettings {
@@ -156,6 +165,7 @@ struct DirectorSnapshot {
   float santaOffsetY = 0.0f;       // fração da altura (-0.08..0.04)
   float santaTiltDeg = 0.0f;       // inclinação suave (-9..+9 deg)
   float santaBounceScale = 1.0f;   // 0.96..1.06
+  float santaTempo = 1.0f;         // velocidade do clipe de dança pelo BPM (0.8..1.35; 1 sem batida)
   bool ambientFallback = true;
 };
 
@@ -312,7 +322,14 @@ private:
   float m_mixProgress = 0.0f;
   int64_t m_eventHoldUntilMs = 0;
   int64_t m_lastClipSwitchMs = 0;
-  int m_danceVariant = 0;
+  // Coreografia 0.23.2: troca só no ataque de uma batida, após ~2 compassos (mínimo 4 s).
+  void updateChoreography(bool reactive, float dtSec, int64_t nowMonoMs);
+  SantaPose m_choreoPose = SantaPose::Idle;
+  int m_choreoStep = 0;
+  uint64_t m_choreoBeatSeq = 0;
+  int64_t m_lastAccentMs = -100000;
+  int64_t m_accentUntilMs = 0;
+  float m_energySmooth = 0.0f;
   DirectorSnapshot m_director;
 };
 

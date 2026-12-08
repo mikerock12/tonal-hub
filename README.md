@@ -10,6 +10,13 @@ A base original C++/Qt e a integração inicial Spotify são de Matheus. As
 extensões deste fork preservam os [créditos](CREDITS.md) e a [licença MIT](LICENSE).
 As entregas pessoais não são releases oficiais do projeto original ou do Spotify.
 
+**0.23.2 — Natal, Papai Noel e aba Letras (Windows e Android):**
+- **Papai Noel:** dança, canta, toca guitarra, brinda e acena ao longo da música, trocando de clipe na batida. Ao toque ou clique, reage, às vezes com cócegas e um "Hô hô hô!".
+- **Estrela do seek:** alterna entre ouro e prata enquanto gira.
+- **Windows:** a aba Letras dos favoritos abre a página do próprio player e as Configurações gráficas foram reorganizadas.
+
+Ver [docs/NATAL_SANTA_LYRICS_0232.md](docs/NATAL_SANTA_LYRICS_0232.md).
+
 **0.23.1 — Fila restaurada (Windows e Android):** ao reabrir o app, a fila lembrada pela memória de reprodução volta a aceitar Limpar, Editar, modos, Ordenar e a troca de faixa. Uma fila que o Spotify só mostrou em parte, e que o app não tinha aceito, continua protegida. O app abre pausado. Ver [docs/PLAYBACK_QUEUE_0231.md](docs/PLAYBACK_QUEUE_0231.md).
 
 **0.23.0 — Memória de reprodução nos apps (Windows e Android):** ao fechar e reabrir o Tonalify ou o IndieTonal, o app lembra a última música, a posição, o álbum/playlist e a fila em execução (até 500 faixas, mantendo ordem, Aleatório, Repetição e Descoberta). Ele reabre pausado, sem tocar sozinho — basta clicar em **Play** para continuar exatamente de onde estava, com o núcleo compartilhado em C++20 descartando credenciais e URLs autenticadas antes de salvar. Ver [docs/PLAYBACK_MEMORY_0230.md](docs/PLAYBACK_MEMORY_0230.md).

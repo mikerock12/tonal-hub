@@ -4,6 +4,7 @@
 // detector de batida/onset sintético e diretor visual.
 #include "visual/LivingSceneEngine.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <numbers>
@@ -270,6 +271,90 @@ int main() {
     for (size_t i = 0; i < playing.activeParticleCount(); ++i)
       if (!(playing.particles()[i].alpha >= 0.0f && playing.particles()[i].alpha <= 1.0f)) alphaOk = false;
     require(alphaOk, "displayed alpha stays within 0..1");
+  }
+
+  // 8. Coreografia do Papai Noel (0.23.2): muitas trocas ao longo de uma música,
+  //    sempre na batida, cada clipe segurado por pelo menos kSantaMinClipMs e o
+  //    sino raro (no máximo a cada kSantaAccentGapMs). Música calma não ganha guitarra.
+  {
+    struct Run {
+      std::vector<SantaPose> order;
+      std::vector<int64_t> switchAt;
+      std::vector<int64_t> accentAt;
+      std::vector<bool> seenAfterBell; // troca observada só quando o sino acabou
+    };
+    auto drive = [](float energy, float bass, float mid, float treble, float confidence) {
+      Run run;
+      LivingSceneEngine eng(77u);
+      eng.onPlaybackState(1, true, false, false, 0);
+      BeatFeatures bf;
+      bf.bpm = 120.0f;
+      bf.energy = energy;
+      bf.bass = bass;
+      bf.mid = mid;
+      bf.treble = treble;
+      bf.beatConfidence = confidence;
+      bf.reactiveActive = true;
+      SantaPose last = SantaPose::Idle;
+      bool inAccent = false;
+      bool bellJustEnded = false;
+      for (int64_t now = 0; now <= 60000; now += 33) {
+        const uint64_t seq = uint64_t(now / 500);
+        const bool edge = seq != bf.beatSeq;
+        bf.beatSeq = seq;
+        bf.onsetDetected = edge;
+        bf.strongAccent = edge && seq % 4 == 0;
+        eng.adoptBeat(bf);
+        eng.step(0.033f, now);
+        const SantaPose pose = eng.director().santaPose;
+        if (pose == SantaPose::Accent) {
+          if (!inAccent) run.accentAt.push_back(now);
+          inAccent = true;
+          continue;
+        }
+        bellJustEnded = inAccent;
+        inAccent = false;
+        if (pose != last) {
+          run.order.push_back(pose);
+          run.switchAt.push_back(now);
+          run.seenAfterBell.push_back(bellJustEnded);
+          last = pose;
+        }
+      }
+      return run;
+    };
+    auto has = [](const Run &r, SantaPose p) { return std::find(r.order.begin(), r.order.end(), p) != r.order.end(); };
+
+    const Run lively = drive(0.70f, 0.70f, 0.50f, 0.40f, 0.80f);
+    require(lively.order.size() >= 7, "lively song changes Santa's clip many times in 60 s");
+    require(has(lively, SantaPose::DanceA) && has(lively, SantaPose::DanceB) && has(lively, SantaPose::Guitar) &&
+                has(lively, SantaPose::Sing),
+            "lively song visits both dances, guitar and singing");
+    int64_t shortest = 1 << 30;
+    for (size_t i = 2; i < lively.switchAt.size(); ++i)
+      if (!lively.seenAfterBell[i - 1])
+        shortest = std::min(shortest, lively.switchAt[i] - lively.switchAt[i - 1]);
+    std::printf("santa lively: %zu clips, shortest hold %lld ms, %zu bells\n", lively.order.size(),
+                static_cast<long long>(shortest), lively.accentAt.size());
+    require(shortest >= kSantaMinClipMs, "each choreography clip is held at least kSantaMinClipMs");
+    require(lively.accentAt.size() >= 2, "strong accents ring the bell now and then");
+    bool spaced = true;
+    for (size_t i = 1; i < lively.accentAt.size(); ++i)
+      if (lively.accentAt[i] - lively.accentAt[i - 1] < kSantaAccentGapMs) spaced = false;
+    require(spaced, "bell accents stay at least kSantaAccentGapMs apart");
+
+    const Run calm = drive(0.10f, 0.10f, 0.05f, 0.05f, 0.20f);
+    require(has(calm, SantaPose::Beer) && has(calm, SantaPose::Farewell) && has(calm, SantaPose::Sway),
+            "calm song sways, toasts and waves");
+    require(!has(calm, SantaPose::Guitar) && calm.accentAt.empty(), "calm song has no guitar and no bell");
+
+    const Run vocal = drive(0.25f, 0.05f, 0.40f, 0.30f, 0.30f);
+    require(has(vocal, SantaPose::Sing), "vocal song makes Santa sing");
+
+    require(santaPoseId(SantaPose::Beer) == "beer" && santaPoseId(SantaPose::Guitar) == "guitar" &&
+                santaPoseId(SantaPose::Sing) == "sing" && santaPoseId(SantaPose::Tickle) == "tickle",
+            "new Santa pose ids match clip names");
+    require(int(SantaPose::Beer) == 10 && int(SantaPose::Tickle) == 13, "JNI pose numbers stay stable");
   }
 
   if (failures) {

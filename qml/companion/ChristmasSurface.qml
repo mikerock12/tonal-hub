@@ -88,26 +88,55 @@ Item {
         }
     }
 
+    // 0.23.2: a estrela gira devagar e alterna entre ouro e prata celestial no mesmo relógio
+    // das luzes (até ~15 fps, só tocando e visível). Parada, ela fica na cor e no ângulo atuais.
     Item {
         id: star
+        objectName: "seekStar"
         visible: lights.showThumb
         x: lights.trackInset + lights.edge
         y: lights.wireY
         readonly property real pulse: .5 + .5 * Math.sin(lights.phase * 2.7)
-        Image {
+        // 0 = ouro, 1 = prata; um ciclo completo a cada 7 s de música.
+        readonly property real silver: .5 - .5 * Math.cos(lights.phase * 2 * Math.PI / 7)
+        readonly property real spin: (lights.phase * 20) % 360
+        readonly property real glowSize: lights.thumbSize * (lights.compact ? 2.6 : 6.4)
+        readonly property real bodySize: lights.thumbSize * (lights.compact ? 1.9 : 3.8)
+        Item {
             anchors.centerIn: parent
-            width: lights.thumbSize * (lights.compact ? 2.6 : 6.4); height: width
-            source: "qrc:/companion/resources/seasonal/star_glow.webp"
-            smooth: true
+            width: star.glowSize; height: width
             rotation: lights.phase * 9
             opacity: .62 + .38 * star.pulse
             scale: .92 + .14 * star.pulse
+            Image {
+                anchors.fill: parent
+                source: "qrc:/companion/resources/seasonal/star_glow.webp"
+                smooth: true
+                opacity: 1 - star.silver
+            }
+            Image {
+                anchors.fill: parent
+                source: "qrc:/companion/resources/seasonal/star_glow_silver.webp"
+                smooth: true
+                opacity: star.silver
+            }
         }
-        Image {
+        Item {
+            objectName: "seekStarBody"
             anchors.centerIn: parent
-            width: lights.thumbSize * (lights.compact ? 1.9 : 3.8); height: width
-            source: "qrc:/companion/resources/seasonal/star.webp"
-            smooth: true
+            width: star.bodySize; height: width
+            rotation: star.spin
+            Image {
+                anchors.fill: parent
+                source: "qrc:/companion/resources/seasonal/star.webp"
+                smooth: true
+            }
+            Image {
+                anchors.fill: parent
+                source: "qrc:/companion/resources/seasonal/star_silver.webp"
+                smooth: true
+                opacity: star.silver
+            }
         }
     }
 }

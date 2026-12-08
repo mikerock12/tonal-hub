@@ -22,14 +22,14 @@ final class ChristmasAssets {
     static final String[] COLORS={"red","gold","green","blue"};
     static final class Bulb {final float x,y,angle;final int color;final boolean front;Bulb(float x,float y,float angle,int color,boolean front){this.x=x;this.y=y;this.angle=angle;this.color=color;this.front=front;}}
 
-    final Bitmap front,back,lit,wire,socket,star,glow;final Bitmap[] on=new Bitmap[4],off=new Bitmap[4];final Bulb[] bulbs;final float margin,length,span;
+    final Bitmap front,back,lit,wire,socket,star,glow,starSilver,glowSilver;final Bitmap[] on=new Bitmap[4],off=new Bitmap[4];final Bulb[] bulbs;final float margin,length,span;
     private static volatile ChristmasAssets shared;
     private static boolean loading;
     private static final List<Runnable> waiting=new ArrayList<>();
     private static final Handler main=new Handler(Looper.getMainLooper());
 
     private ChristmasAssets(Context context)throws Exception{
-        front=image(context,"garland_front");back=image(context,"garland_back");lit=image(context,"garland_lit");wire=image(context,"wire");socket=image(context,"socket");star=image(context,"star");glow=image(context,"star_glow");
+        front=image(context,"garland_front");back=image(context,"garland_back");lit=image(context,"garland_lit");wire=image(context,"wire");socket=image(context,"socket");star=image(context,"star");glow=image(context,"star_glow");starSilver=image(context,"star_silver");glowSilver=image(context,"star_glow_silver");
         for(int i=0;i<4;i++){on[i]=image(context,"bulb_"+COLORS[i]);off[i]=image(context,"bulb_"+COLORS[i]+"_off");}
         byte[] text;try(InputStream in=context.getAssets().open("seasonal/garland.json")){text=in.readAllBytes();}
         JSONObject meta=new JSONObject(new String(text,StandardCharsets.UTF_8));margin=(float)meta.getDouble("margin");length=(float)meta.getDouble("bulbLength");span=(float)meta.getDouble("spriteSpan");
