@@ -46,6 +46,8 @@ QtObject {
         function retry() {}
         property int reloadCalls:0
         function reload(){reloadCalls++}
+        property string providerId: "lrclib"
+        property string providerLabel: "LRCLIB"
     }
     property QtObject music: QtObject {
         property var current: ({uri:"spotify:track:fixture"})
@@ -55,6 +57,21 @@ QtObject {
         function setLyricStyle(key,value){let style=Object.assign({},lyricStyle);style[key]=value;lyricStyle=style}
         property var lines: []
         property string lyricStatus: ""
+        // 0.24.0: modo da letra, fonte e tradução (o C++ real fica em MusicCompanion + src/lyrics).
+        property string lyricViewMode: "bilingual"
+        property var translationInfo: ({})
+        property string lyricSource: "LRCLIB"
+        property string manualTranslationProvider: ""
+        property var translationProviders: [{id:"deepl",label:"DeepL",implemented:true,activation:"enabled",needsCredential:true,hasKey:true,enabled:true},{id:"openai",label:"OpenAI",implemented:true,activation:"not_configured",needsCredential:true,hasKey:false,enabled:true,needsModel:true,model:""},{id:"google_web",label:"Google Tradutor (web)",implemented:true,activation:"enabled"}]
+        property var translateWithCalls: []
+        function translateWith(id){translateWithCalls=translateWithCalls.concat([id])}
+        property var lyricProviders: ({localSidecar:true,lrclib:true,netease:true,kugou:true,qqmusic:true,migu:true,lyricsovh:true})
+        function setLyricProvider(id,on){let m=Object.assign({},lyricProviders);m[id]=on;lyricProviders=m}
+        property var savedKeys: ({})
+        function setTranslationKey(id,key){let k=Object.assign({},savedKeys);k[id]=key.length;savedKeys=k;translationProviders=translationProviders.map(p=>p.id===id?Object.assign({},p,{hasKey:true,activation:"enabled"}):p);return true}
+        function clearTranslationKey(id){translationProviders=translationProviders.map(p=>p.id===id?Object.assign({},p,{hasKey:false,activation:"not_configured"}):p)}
+        function setTranslationProvider(id,on,model){translationProviders=translationProviders.map(p=>p.id===id?Object.assign({},p,{enabled:on,model:model}):p)}
+        function lyricSourceRegistry(){return [{id:"lrclib",label:"LRCLIB",implemented:true},{id:"musixmatch",label:"Musixmatch",implemented:false,note:"Requer contrato comercial"}]}
         property bool busy: false
         function refreshMetadata(){}
         function insights(days){return {vibe:"Clima intenso",ms:60000,plays:3,coverage:1,lyricCoverage:1,artistCount:1,albumCount:1,modelCoverage:1,themes:[{label:"rebeldia",percent:75}],artists:[{label:"Artista de teste",ms:60000,plays:3,trackCount:1,tracks:[]}],albums:[],genres:[],model:"Modelo de teste"}}
@@ -69,7 +86,9 @@ QtObject {
         function fetchLyrics(){fetchCalls++}
         function reloadLyrics(){fetchCalls++}
         property int translateCalls: 0
-        function useDisplayedLyrics(uri, source) {
+        property string displayedProvider: ""
+        function useDisplayedLyrics(uri, source, providerId, providerLabel) {
+            displayedProvider = providerId || ""
             if (uri !== current.uri) return false
             lines = source.slice()
             return true

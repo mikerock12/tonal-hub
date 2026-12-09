@@ -10,6 +10,13 @@ A base original C++/Qt e a integração inicial Spotify são de Matheus. As
 extensões deste fork preservam os [créditos](CREDITS.md) e a [licença MIT](LICENSE).
 As entregas pessoais não são releases oficiais do projeto original ou do Spotify.
 
+**0.24.0 — Letras e traduções (Windows e Android):**
+- **Três modos no painel de letras:** Original, Original + tradução e Só tradução. A troca é imediata, sem parar a música.
+- **Busca mais rigorosa:** confere artista (inclusive grafias japonesas, coreanas e chinesas), título, versão e duração, e mostra de onde veio a letra.
+- **Traduções:** importada por você, IA contextual ou DeepL com a sua chave, Google por último, sempre alinhadas aos versos e com a fonte visível.
+
+Ver [docs/LYRICS_TRANSLATIONS_0240.md](docs/LYRICS_TRANSLATIONS_0240.md).
+
 **0.23.2 — Natal, Papai Noel e aba Letras (Windows e Android):**
 - **Papai Noel:** dança, canta, toca guitarra, brinda e acena ao longo da música, trocando de clipe na batida. Ao toque ou clique, reage, às vezes com cócegas e um "Hô hô hô!".
 - **Estrela do seek:** alterna entre ouro e prata enquanto gira.

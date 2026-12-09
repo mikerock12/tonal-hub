@@ -16,4 +16,8 @@ timeout 120 adb shell am instrument -w -e action halloweenTests \
 adb logcat -d -s AndroidRuntime:E | tail -100
 adb pull /sdcard/Android/data/app.tonal.android.benchmark/files/halloween-0154 evidence || true
 grep -q '"passed":true' /tmp/result.txt
+# 0.24.0: motor de letras e traduções pelo JNI, com HTTP sintético (sem rede nem chaves).
+timeout 120 adb shell am instrument -w -e action lyricPipelineTests \
+  app.tonal.android.benchmark/app.tonal.android.DeviceInstrumentation | tee /tmp/lyrics.txt
+grep -q '"passed":true' /tmp/lyrics.txt
 python3 tests/android/queue_editor_smoke.py evidence

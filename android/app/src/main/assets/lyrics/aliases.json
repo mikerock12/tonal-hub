@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "note": "Grafias oficiais e romanizações de artistas para a busca de letras (Tonal Hub 0.24.0). O primeiro nome é o exibido. Somente nomes; nenhuma letra. Cópia idêntica em android/app/src/main/assets/lyrics/aliases.json.",
+  "artists": [
+    {"names": ["HANABIE.", "花冷え。", "Hanabie", "花冷え"]},
+    {"names": ["OTOBOKE BEAVER", "おとぼけビ～バ～", "Otoboke Beaver", "おとぼけビーバー"]},
+    {"names": ["Maximum the Hormone", "マキシマム ザ ホルモン", "MAXIMUM THE HORMONE"]},
+    {"names": ["BABYMETAL", "ベビーメタル"]},
+    {"names": ["BAND-MAID", "バンドメイド"]},
+    {"names": ["Crossfaith", "クロスフェイス"]},
+    {"names": ["ONE OK ROCK", "ワンオクロック"]},
+    {"names": ["Ado", "アド"]},
+    {"names": ["YOASOBI", "ヨアソビ"]},
+    {"names": ["Kenshi Yonezu", "米津玄師"]},
+    {"names": ["Hikaru Utada", "宇多田ヒカル", "Utada Hikaru"]},
+    {"names": ["King Gnu", "キングヌー"]},
+    {"names": ["Official HIGE DANdism", "Official髭男dism"]},
+    {"names": ["Kyary Pamyu Pamyu", "きゃりーぱみゅぱみゅ"]},
+    {"names": ["Perfume", "パフューム"]},
+    {"names": ["BTS", "방탄소년단", "Bangtan Boys"]},
+    {"names": ["BLACKPINK", "블랙핑크"]},
+    {"names": ["IU", "아이유"]},
+    {"names": ["NewJeans", "뉴진스"]},
+    {"names": ["TWICE", "트와이스"]},
+    {"names": ["Jay Chou", "周杰倫", "周杰伦"]},
+    {"names": ["Mayday", "五月天"]},
+    {"names": ["G.E.M.", "鄧紫棋", "邓紫棋"]},
+    {"names": ["JJ Lin", "林俊傑", "林俊杰"]},
+    {"names": ["Faye Wong", "王菲"]}
+  ]
+}

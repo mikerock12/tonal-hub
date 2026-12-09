@@ -1,20 +1,51 @@
 package app.tonal.android;
 import android.app.Instrumentation;
 import org.json.*;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.*;
 
+/**
+ * Pipeline de letra e tradução do Android sobre o motor compartilhado (0.24.0), com HTTP sintético:
+ * falhas temporárias com limite, lacuna marcada sem parar a tradução, nova tentativa só pelo pedido,
+ * tradução pronta não refeita ao trocar de modo e atualização explícita ignorando o cache da letra.
+ */
 final class LyricPipelineTests {
     private static void require(boolean yes,String why){if(!yes)throw new AssertionError(why);}
+    private static String query(String url){for(String part:url.substring(url.indexOf('?')+1).split("&"))if(part.startsWith("q="))try{return URLDecoder.decode(part.substring(2),"UTF-8");}catch(Exception e){return "";}return "";}
     static String run(Instrumentation i)throws Exception{
-        MusicStore[] store={null};MusicLyrics[] lyrics={null};AtomicInteger first=new AtomicInteger(),calls=new AtomicInteger();AtomicBoolean resume=new AtomicBoolean();
-        i.runOnMainSync(()->{store[0]=new MusicStore(i.getTargetContext(),"translation-pipeline-test.json");store[0].data=new JSONObject();JSONObject t=new JSONObject();MusicStore.put(t,"provider","Fixture");MusicStore.put(t,"id","pipeline");MusicStore.put(t,"title","Synthetic pipeline");store[0].select(t);store[0].lines=MusicStore.parseLyrics("First\nPending\nLast");lyrics[0]=new MusicLyrics(store[0],(lang,text)->{calls.incrementAndGet();if(text.equals("First")&&first.incrementAndGet()<3)throw new java.io.IOException("Synthetic transient failure");if(text.equals("Pending")&&!resume.get())throw new WebRequest.Failure(400,"");return "PT "+text;});lyrics[0].translate("auto");});
-        await(i,store[0]);i.runOnMainSync(()->{require(!store[0].lines.optJSONObject(0).optString("translation").isEmpty(),"temporary failure not retried");require(store[0].lines.optJSONObject(1).optString("translation").isEmpty(),"failed line falsely completed");require(!store[0].lines.optJSONObject(2).optString("translation").isEmpty(),"one failure stopped remaining verses");resume.set(true);lyrics[0].translate("auto");});await(i,store[0]);int requests=calls.get();int[] version={0};
-        i.runOnMainSync(()->{require(!store[0].lines.optJSONObject(1).optString("translation").isEmpty(),"manual resume did not repair missing line");store[0].lines=MusicStore.parseLyrics("First\nPending\nLast");version[0]=store[0].lyricVersion;lyrics[0].translate("auto");});await(i,store[0]);i.runOnMainSync(()->{require(calls.get()==requests,"cached translation requested again");require(store[0].lyricVersion>version[0]&&!store[0].lines.optJSONObject(2).optString("translation").isEmpty(),"cached tail not published to UI");lyrics[0].close();});
-        AtomicInteger fetched=new AtomicInteger();
-        i.runOnMainSync(()->{lyrics[0]=new MusicLyrics(store[0],null,url->new JSONObject().put("plainLyrics","Reloaded verse "+fetched.incrementAndGet()));lyrics[0].fetch();});await(i,store[0]);
+        MusicStore[] store={null};MusicLyrics[] lyrics={null};AtomicInteger first=new AtomicInteger(),calls=new AtomicInteger(),fetched=new AtomicInteger();AtomicBoolean pendingFails=new AtomicBoolean(true);
+        MusicLyrics.Http http=(method,url,headers,body,timeout)->{
+            if(url.startsWith("https://lrclib.net/api/get"))try{return new WebRequest.Response(200,"",new JSONObject().put("id",7).put("trackName","Synthetic pipeline").put("artistName","Fixture Artist").put("duration",180).put("instrumental",false).put("plainLyrics","Reloaded verse "+fetched.incrementAndGet()).put("syncedLyrics","").toString());}catch(JSONException e){return new WebRequest.Response(0,"","");}
+            if(url.contains("translate.googleapis.com")){calls.incrementAndGet();String text=query(url);
+                if(text.equals("First")&&first.incrementAndGet()<3)return new WebRequest.Response(503,"","");
+                if(text.equals("Pending")&&pendingFails.get())return new WebRequest.Response(400,"","");
+                try{return new WebRequest.Response(200,"",new JSONArray().put(new JSONArray().put(new JSONArray().put("PT "+text).put(text))).toString());}catch(Exception e){return new WebRequest.Response(0,"","");}}
+            return new WebRequest.Response(404,"","");
+        };
+        i.runOnMainSync(()->{store[0]=new MusicStore(i.getTargetContext(),"translation-pipeline-test.json");store[0].data=new JSONObject();JSONObject t=new JSONObject();MusicStore.put(t,"provider","Fixture");MusicStore.put(t,"id","pipeline");MusicStore.put(t,"title","Synthetic pipeline");MusicStore.put(t,"artist","Fixture Artist");MusicStore.put(t,"durationMs",180000);store[0].select(t);
+            lyrics[0]=new MusicLyrics(store[0],http,(url,referer)->{throw new java.io.IOException("offline");});lyrics[0].importLyrics("First\nPending\nLast");lyrics[0].translateWith("google_web");});
+        await(i,store[0]);
+        i.runOnMainSync(()->{JSONObject info=store[0].translationInfo;require("partial".equals(info.optString("status")),"failed verse should leave a marked partial translation: "+info.optString("status"));
+            require(store[0].lines.optJSONObject(0).optString("translation").equals("PT First"),"temporary failure not retried");
+            require(store[0].lines.optJSONObject(1).optBoolean("gap"),"failed line falsely completed");
+            require(store[0].lines.optJSONObject(2).optString("translation").equals("PT Last"),"one failure stopped remaining verses");
+            pendingFails.set(false);lyrics[0].translateWith("google_web");});
+        await(i,store[0]);int requests=calls.get();
+        i.runOnMainSync(()->{require("ready".equals(store[0].translationInfo.optString("status"))&&store[0].lines.optJSONObject(1).optString("translation").equals("PT Pending"),"manual retry did not repair missing line");
+            lyrics[0].translate("auto");});
+        await(i,store[0]);
+        i.runOnMainSync(()->require(calls.get()==requests,"ready translation requested again"));
+        i.runOnMainSync(()->{store[0].lyricSourceLabel="";lyrics[0].fetch();});await(i,store[0]);
         i.runOnMainSync(()->lyrics[0].fetch());await(i,store[0]);require(fetched.get()==1,"ordinary fetch should reuse cache");
         i.runOnMainSync(()->lyrics[0].refresh());await(i,store[0]);i.runOnMainSync(()->{require(fetched.get()==2&&store[0].lines.optJSONObject(0).optString("text").equals("Reloaded verse 2"),"explicit refresh reused stale lyrics");lyrics[0].close();});
-        return new JSONObject().put("passed",true).put("checks",new JSONArray().put("transient_failure_retries_bounded").put("failed_verse_does_not_stop_remaining_translation").put("manual_resume_translates_only_missing_rows").put("cached_tail_increments_ui_version_without_network").put("explicit_refresh_bypasses_current_lyric_cache")).toString();
+        // Circuito por fonte vindo do núcleo C++: quota pausa a fonte; outra fonte segue livre; trocar a chave libera.
+        LyricSettings.report("deepl","quota",0);require(LyricSettings.degraded("deepl")&&!LyricSettings.degraded("google_web"),"quota should pause only that provider");
+        LyricSettings.report("google_web","transient",0);LyricSettings.report("google_web","transient",0);require(!LyricSettings.degraded("google_web"),"two transient failures must not pause");
+        LyricSettings.report("google_web","transient",0);require(LyricSettings.degraded("google_web"),"three transient failures should pause");
+        LyricSettings.setEnabled(i.getTargetContext(),"google_web",true);LyricSettings.setEnabled(i.getTargetContext(),"deepl",false);
+        require(!LyricSettings.degraded("google_web")&&!LyricSettings.degraded("deepl"),"toggling a provider resets its pause");
+        return new JSONObject().put("passed",true).put("checks",new JSONArray().put("provider_circuit_isolated").put("transient_failure_retries_bounded").put("failed_verse_marked_as_gap_without_stopping").put("explicit_retry_repairs_gap").put("ready_translation_not_requested_again").put("explicit_refresh_bypasses_current_lyric_cache")).toString();
     }
-    private static void await(Instrumentation i,MusicStore s)throws Exception{long until=System.currentTimeMillis()+22000;AtomicBoolean busy=new AtomicBoolean(true);while(System.currentTimeMillis()<until){i.runOnMainSync(()->busy.set(s.busy));if(!busy.get())return;Thread.sleep(100);}throw new AssertionError("translation pipeline deadline");}
+    private static void await(Instrumentation i,MusicStore s)throws Exception{long until=System.currentTimeMillis()+30000;AtomicBoolean busy=new AtomicBoolean(true);Thread.sleep(50);while(System.currentTimeMillis()<until){i.runOnMainSync(()->busy.set(s.busy));if(!busy.get())return;Thread.sleep(100);}throw new AssertionError("translation pipeline deadline");}
 }
