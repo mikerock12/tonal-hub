@@ -1,0 +1,48 @@
+{
+  "version": "0.24.0",
+  "androidVersionCode": 69,
+  "date": "2026-12-09",
+  "scope": "Letras e traduções: motor C++ compartilhado (src/lyrics), três modos no painel existente, cadeia de tradução, fontes e chaves, circuito por fonte.",
+  "engine": {
+    "lyricsEngineChecks": "tests/lyrics/LyricsEngineChecks.cpp: 185 checagens, 0 falhas (MSVC local; clang do NDK com -Wall -Wextra sem avisos; g++ no CI). Cobre parser LRC, idioma, apelidos CJK/romanizados, validação de candidatos (versão, duração, ISRC, grafia dupla 'Romanizado [原題]'), busca LRCLIB, cache negativo de lançamento recente, cadeia de tradução (schema, injeção, cópia, N:1, quota, 429, orçamento de tempo, lacunas do Google web), circuito por fonte pela ponte JSON e allowlist de hosts."
+  },
+  "windows": {
+    "build": "cmake --preset release + build completo sem erros.",
+    "ctest": "26/26 em série (192,5 s), sem empacotamento em paralelo.",
+    "companion": "TonalCompanionTests: COMPANION_PASS, incluindo tradução importada alinhada, tradução pronta não pedida de novo, modo Só tradução, modo inválido recusado e letra em português sem tradução (not_needed).",
+    "qmlLyrics": "tests/lyrics/run_ui.py 10/10: três modos sem novos pedidos de busca/tradução, bloco N:1 destacado, troca de faixa, seletor de fonte da tradução e diálogo Fontes das letras e das traduções.",
+    "qmlMix": "tests/mix/run_ui.py 45/45",
+    "qmlPlaylist": "tests/playlist/run_ui.py 7/7",
+    "christmas": "tests/themes/christmas_ui.py: CHRISTMAS_VISUAL_PASS",
+    "themes": "tests/themes/check_themes.py: 392 checagens",
+    "styleLists": "tests/lyrics/check_style_lists.py: listas iguais e aliases.json idêntico no Android"
+  },
+  "android": {
+    "build": "libtonal_muse x86_64 e arm64-v8a com LyricsJni; :app:assembleBenchmark aprovado.",
+    "lyricPipelineTests": "AVD Tonal_Local_20261015 (porta 5560): 6/6 (circuito isolado por fonte, falha transitória com limite, verso recusado como lacuna sem parar, nova tentativa repara a lacuna, tradução pronta não pedida de novo, atualização explícita ignora o cache). Incluído no job android-halloween-visual do CI.",
+    "debugLyricChecks": "Fixture mixUiFixture: busca validada, tradução sintética, três modos e persistência aprovados (lyrics-recovery-tests.json).",
+    "visual": "Capturas da AVD nos três modos com dados sintéticos: docs/screenshots/0240/android-*.png.",
+    "halloweenTests": "Aprovado após dispensar o diálogo 'System UI isn't responding' da AVD (focus=false na primeira tentativa, o mesmo problema registrado na 0.19.2).",
+    "coreTests": "A checagem de LRC desta entrega passou depois de ajustar a expectativa do offset ao padrão (600/2445). A suíte parou depois, em 'genres not ranked by source evidence' (MusicMetadata.genres), que não foi alterado nesta entrega e não roda no CI: falha pré-existente, não corrigida.",
+    "mixAndroidUi": "tests/mix/android_ui.py procura um botão 'Agora' que a navegação atual não tem: script desatualizado e fora do CI. A parte de letras (lyrics-recovery-tests.json) passou."
+  },
+  "live": {
+    "evidence": "docs/lyrics-live-0240.json (somente metadados)",
+    "umami": "HANABIE. UMAMI (MusicBrainz d6318f5c, 02/12/2026, 11 faixas): 1/11 com letra (Life Is Short, O Brave Girl, LRCLIB, 69 versos sincronizados, tradução ja→pt-BR 69/69). As outras 10 não existem no LRCLIB (buscas diretas devolvem 0) nem nas fontes herdadas.",
+    "otobokeBeaver": "Don't light my fire: LRCLIB 41 versos, tradução parcial 40/41 (um verso como lacuna).",
+    "maximumTheHormone": "Koi no Mega Lover (grafia do catálogo): LRCLIB 100 versos, tradução 100/100. 恋のメガラバ / マキシマム ザ ホルモン: KuGou 186 linhas sincronizadas, tradução 186/186. 'Koi no Megalover' (palavras juntas): não encontrada.",
+    "korean": "IU — Blueming: LRCLIB 44, tradução ko→pt-BR 44/44.",
+    "chinese": "周杰倫 — 晴天: LRCLIB 50, tradução zh→pt-BR 50/50.",
+    "portuguese": "Boogarins — Lucifernandis (independente) e Legião Urbana — Tempo Perdido: LRCLIB, tradução não necessária.",
+    "english": "Nirvana — Heart-Shaped Box: LRCLIB 44, tradução 44/44; com duração de 338 s achou a gravação ao vivo de 337,8 s.",
+    "instrumental": "Explosions in the Sky — Your Hand in Mine: instrumental, nenhum pedido de tradução.",
+    "absent": "Faixa sintética inexistente: não encontrada, com status explicativo."
+  },
+  "notValidated": [
+    "IA contextual (OpenAI, Claude, Gemini), DeepL e Google Cloud ao vivo: sem chaves; cobertos só com respostas sintéticas.",
+    "Os três modos com Spotify autenticado tocando: só harness QML e fixture sintética na AVD.",
+    "Aparelho físico, medição de CPU/bateria e teste acústico.",
+    "Fontes licenciadas (Musixmatch, LyricFind, PetitLyrics): pendentes de contrato."
+  ],
+  "toolsInstalled": "Nenhum aplicativo ou ferramenta adicional instalado ou baixado no PC."
+}

@@ -7,12 +7,13 @@ Item {
     height: 700
     LyricsPage { id: page; anchors.fill: parent }
     ClimateDetail{id:climate;controller:App.music;parent:page}
+    LyricSourcesDialog{id:sources;companionController:App.music;parent:page}
     TestCase {
         name: "InlineLyricTranslation"
         when: windowShown
         function test_climate_cards(){climate.open();tryCompare(climate,"visible",true);compare(climate.report.artistCount,1);compare(climate.report.themes[0].label,"rebeldia");grabImage(page).save("climate-cards.png");climate.close()}
         function test_header_icons(){
-            for(const name of ["refreshLyricsButton","translateLyricsButton","syncLyricsButton","exportSyncButton"])verify(findChild(page,name)!==null,name)
+            for(const name of ["refreshLyricsButton","lyricModeSelector","lyricModeOriginal","lyricModeBilingual","lyricModeTranslation","syncLyricsButton","exportSyncButton"])verify(findChild(page,name)!==null,name)
             const sync=findChild(page,"syncLyricsButton");const before=App.music.syncEnabled
             compare(sync.filled,before);mouseClick(sync);compare(App.music.syncEnabled,!before);compare(sync.filled,!before)
             mouseClick(sync);compare(App.music.syncEnabled,before)
@@ -85,41 +86,90 @@ Item {
             tryCompare(full,"visible",false)
             App.music.busy=savedBusy
         }
-        function test_translation_and_track_change() {
-            const button = findChild(page, "translateLyricsButton")
-            verify(button !== null)
-            verify(button.visible)
+        // 0.24.0: chaves de tradução vão ao controlador (cofre do sistema) e o campo é limpo; nada é exibido de volta.
+        function test_translation_sources_dialog(){
+            sources.open();tryCompare(sources,"opened",true)
+            const key=findChild(sources.contentItem,"translationKey_openai");verify(key!==null)
+            compare(key.echoMode,TextInput.Password)
+            compare(findChild(sources.contentItem,"translationActivation_openai").text,"Precisa de chave")
+            key.text="sk-synthetic-test";const save=findChild(sources.contentItem,"translationSave_openai");verify(save!==null&&save.enabled);save.clicked()
+            compare(App.music.savedKeys.openai,17);compare(key.text,"")
+            tryCompare(findChild(sources.contentItem,"translationActivation_openai"),"text","Ativa")
+            const model=findChild(sources.contentItem,"translationModel_openai");verify(model!==null)
+            grabImage(sources.contentItem).save("translation-sources-0240.png")
+            App.music.clearTranslationKey("openai");sources.close();tryCompare(sources,"visible",false)
+        }
+        // 0.24.0: três modos no próprio painel. Trocar o modo não refaz a busca nem a tradução já pronta.
+        function test_translation_modes_and_track_change() {
+            const original = findChild(page, "lyricModeOriginal")
+            const bilingual = findChild(page, "lyricModeBilingual")
+            const only = findChild(page, "lyricModeTranslation")
+            verify(original !== null && bilingual !== null && only !== null)
+            compare(App.music.lyricViewMode, "bilingual")
             tryCompare(App.music, "lastLanguage", "auto")
             compare(App.music.translateCalls, 1)
+            compare(App.music.displayedProvider, "lrclib") // a fonte da letra vai junto para a política de direitos
             compare(App.music.lines[0].text, "Hello world")
             compare(App.music.lines.length, 3) // blank verse must not shift the translation
             verify(page.translationMatches)
-            verify(button.filled)
-            App.music.lines = [{time:-1,text:"Hello world",translation:"Olá mundo"},
-                               {time:-1,text:""}, {time:-1,text:"A synthetic verse",translation:"Um verso sintético"}]
+            verify(bilingual.active)
+            App.music.lines = [{time:-1,text:"Hello world",translation:"Olá mundo",only:"Olá mundo",block:0},
+                               {time:-1,text:"",block:1}, {time:-1,text:"A synthetic verse",translation:"Um verso sintético",only:"Um verso sintético",block:2}]
+            App.music.translationInfo = ({status:"ready",kind:"contextual_ai",kindLabel:"Tradução contextual por IA",providerLabel:"DeepL",completeness:1})
             App.music.busy = false
             tryCompare(page, "hasTranslation", true)
             const translated = findChild(page, "lyricTranslationLine")
-            verify(translated !== null)
+            const main = findChild(page, "lyricMainLine")
+            verify(translated !== null && main !== null)
             tryCompare(translated, "text", "Olá mundo")
             verify(translated.visible)
-            grabImage(page).save("translated-page.png")
-            // Header toggle: white/off hides the translation, blue/on shows it again
-            // without a new request when this exact lyric was already translated.
-            page.requestedTranslation=App.player.trackUri+"|"+App.lyrics.lines.map(row=>row.time+":"+row.text).join("
-")
-            const callsBeforeToggle=App.music.translateCalls
-            mouseClick(button)
-            verify(!button.filled)
+            const source = findChild(page, "translationSourceLabel")
+            verify(source !== null)
+            verify(source.text.indexOf("DeepL") >= 0)
+            grabImage(page).save("mode-bilingual-0240.png")
+            const callsBefore = App.music.translateCalls, fetchBefore = App.music.fetchCalls, reloadBefore = App.lyrics.reloadCalls
+            const playing = App.player.isPlaying, position = App.player.positionMs
+            mouseClick(original)
+            compare(App.music.lyricViewMode, "original")
             tryCompare(translated, "visible", false)
-            mouseClick(button)
-            verify(button.filled)
+            compare(main.text, "Hello world")
+            grabImage(page).save("mode-original-0240.png")
+            mouseClick(only)
+            compare(App.music.lyricViewMode, "translation_only")
+            tryCompare(main, "text", "Olá mundo")
+            compare(translated.visible, false)
+            grabImage(page).save("mode-translation-0240.png")
+            mouseClick(bilingual)
             tryCompare(translated, "visible", true)
-            compare(App.music.translateCalls, callsBeforeToggle)
+            compare(main.text, "Hello world")
+            // Trocar o modo só muda a exibição.
+            compare(App.music.translateCalls, callsBefore)
+            compare(App.music.fetchCalls, fetchBefore)
+            compare(App.lyrics.reloadCalls, reloadBefore)
+            compare(App.player.isPlaying, playing)
+            compare(App.player.positionMs, position)
+            // Bloco N:1: no só tradução a linha interna some e o destaque fica no início do bloco.
+            App.lyrics.lines = [{time:0,text:"one"},{time:1000,text:"two"},{time:2000,text:"three"}]
+            App.music.lines = [{time:0,text:"one",only:"um dois",block:0},{time:1000,text:"two",translation:"um dois",continuation:true,block:0},{time:2000,text:"three",translation:"três",only:"três",block:2}]
+            tryCompare(page, "translationMatches", true)
+            App.music.lyricViewMode = "translation_only"
+            page.current = 1
+            compare(page.shownCurrent, 0)
+            App.music.lyricViewMode = "bilingual"
+            compare(page.shownCurrent, 1)
+            // Escolher a fonte da tradução refaz só a tradução.
+            const picker = findChild(page, "translationSourcePicker")
+            verify(picker !== null && picker.visible)
+            compare(picker.count, 3) // automática + DeepL + Google web (OpenAI sem chave fica fora)
+            picker.currentIndex = 1; picker.activated(1)
+            compare(App.music.manualTranslationProvider, "deepl")
+            compare(App.music.translateWithCalls[App.music.translateWithCalls.length-1], "deepl")
+            App.music.manualTranslationProvider = ""
             // Replacing the original version or changing tracks must hide stale translations.
             App.lyrics.lines = [{time:-1,text:"Another recording"}]
             tryCompare(page, "hasTranslation", false)
             App.lyrics.lines = [{time:-1,text:"Hello world"},{time:-1,text:""},{time:-1,text:"A synthetic verse"}]
+            App.music.lines = [{time:-1,text:"Hello world",translation:"Olá mundo"},{time:-1,text:""},{time:-1,text:"A synthetic verse",translation:"Um verso sintético"}]
             tryCompare(page, "hasTranslation", true)
             App.player.trackUri = "spotify:track:next"
             App.player.trackChanged()
@@ -128,11 +178,21 @@ Item {
             App.lyrics.lines = []
             App.lyrics.changed()
             App.music.current = ({uri:"spotify:track:next"})
+            const callsNext = App.music.translateCalls
             App.lyrics.lines = [{time:0,text:"Next synthetic song"}]
             App.lyrics.status = Lyrics.Synced
             App.lyrics.changed()
-            tryCompare(App.music, "translateCalls", 2)
+            tryCompare(App.music, "translateCalls", callsNext + 1)
             compare(App.music.lines[0].text, "Next synthetic song")
+            // No modo original nada é enviado para tradução.
+            App.music.lyricViewMode = "original"
+            App.player.trackUri = "spotify:track:third"; App.music.current = ({uri:"spotify:track:third"})
+            const callsOriginal = App.music.translateCalls
+            App.lyrics.lines = [{time:0,text:"Third synthetic song"}]
+            App.lyrics.changed()
+            wait(100)
+            compare(App.music.translateCalls, callsOriginal)
+            App.music.lyricViewMode = "bilingual"
         }
     }
 }

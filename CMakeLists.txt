@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Tonal VERSION 0.23.2 LANGUAGES C CXX)
+project(Tonal VERSION 0.24.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -12,7 +12,7 @@ qt_standard_project_setup(REQUIRES 6.8)
 
 include(cmake/AudioDependencies.cmake)
 
-add_library(tonal_companion STATIC src/playback/DiscoveryLyrics.hpp src/playback/DiscoveryLyrics.cpp src/LyricsProviders.h src/LyricsProviders.cpp src/companion/GenreNormalizer.hpp src/companion/GenreNormalizer.cpp src/companion/RepertoireReport.hpp src/companion/RepertoireReport.cpp src/companion/LocalStories.h src/companion/LocalStories.cpp src/companion/MusicCompanion.h src/companion/MusicCompanion.cpp src/companion/ArtistNotes.cpp src/companion/PersonalDatabase.h src/companion/PersonalDatabase.cpp src/insights/TinyMusicModel.cpp src/companion/PersonalInsights.cpp)
+add_library(tonal_companion STATIC src/lyrics/LyricsJson.hpp src/lyrics/LyricsEngine.hpp src/lyrics/LyricsEngine.cpp src/lyrics/LyricsTranslation.cpp src/lyrics/LyricsService.h src/lyrics/LyricsService.cpp src/TokenStore.h src/TokenStore.cpp src/playback/DiscoveryLyrics.hpp src/playback/DiscoveryLyrics.cpp src/LyricsProviders.h src/LyricsProviders.cpp src/companion/GenreNormalizer.hpp src/companion/GenreNormalizer.cpp src/companion/RepertoireReport.hpp src/companion/RepertoireReport.cpp src/companion/LocalStories.h src/companion/LocalStories.cpp src/companion/MusicCompanion.h src/companion/MusicCompanion.cpp src/companion/ArtistNotes.cpp src/companion/PersonalDatabase.h src/companion/PersonalDatabase.cpp src/insights/TinyMusicModel.cpp src/companion/PersonalInsights.cpp)
 target_include_directories(tonal_companion PUBLIC src src/companion)
 target_link_libraries(tonal_companion PUBLIC Qt6::Core Qt6::Network Qt6::Sql)
 add_library(tonal_living STATIC src/visual/LivingSceneEngine.hpp src/visual/LivingSceneEngine.cpp src/visual/LivingSceneController.h src/visual/LivingSceneController.cpp src/visual/LivingSceneItem.h src/visual/LivingSceneItem.cpp)
@@ -184,7 +184,7 @@ file(GLOB TONAL_LIVING_ASSETS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_D
 qt_add_resources(Tonal "themes" PREFIX "/themes" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES resources/themes.json)
 # Nome próprio: IndieTonal também gera um recurso "themes" e o .qrc gerado é compartilhado.
 qt_add_resources(Tonal "theme_icons" PREFIX "/themes" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES resources/theme-icons/natal.png)
-qt_add_resources(Tonal "companion_ui" PREFIX "/companion" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES qml/companion/DriveSyncDialog.qml qml/companion/BackupActions.qml qml/companion/WindowTitleBar.qml qml/companion/WindowMemory.qml qml/companion/EmberRing.qml qml/companion/ChristmasRing.qml qml/companion/TransportGlyph.qml qml/companion/BloodSurface.qml qml/companion/ChristmasSurface.qml qml/companion/ChristmasGarland.qml qml/companion/ChristmasGarlandData.js qml/companion/ChristmasSanta.qml ${TONAL_SEASONAL_ASSETS} ${TONAL_LIVING_ASSETS} qml/companion/LivingSceneOverlay.qml qml/companion/GraphicsSettingsDialog.qml qml/companion/LyricSourcesDialog.qml qml/companion/CoverEffects.qml qml/companion/JamDialog.qml qml/companion/JamToast.qml qml/companion/TransitionsDialog.qml qml/companion/GraphicsNotice.qml qml/companion/SongShareDialog.qml qml/companion/MusicPanel.qml qml/companion/QueueEditor.qml qml/companion/ActionIcon.qml qml/companion/LyricBackdrop.qml qml/companion/StyledVerse.qml qml/companion/LyricStyleDialog.qml qml/companion/LyricColors.js qml/companion/LyricsFullscreen.qml qml/companion/StatisticsDetail.qml qml/companion/ClimateDetail.qml qml/companion/StoryCard.qml resources/music-rules.json)
+qt_add_resources(Tonal "companion_ui" PREFIX "/companion" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES qml/companion/DriveSyncDialog.qml qml/companion/BackupActions.qml qml/companion/WindowTitleBar.qml qml/companion/WindowMemory.qml qml/companion/EmberRing.qml qml/companion/ChristmasRing.qml qml/companion/TransportGlyph.qml qml/companion/BloodSurface.qml qml/companion/ChristmasSurface.qml qml/companion/ChristmasGarland.qml qml/companion/ChristmasGarlandData.js qml/companion/ChristmasSanta.qml ${TONAL_SEASONAL_ASSETS} ${TONAL_LIVING_ASSETS} qml/companion/LivingSceneOverlay.qml qml/companion/GraphicsSettingsDialog.qml qml/companion/LyricSourcesDialog.qml qml/companion/CoverEffects.qml qml/companion/JamDialog.qml qml/companion/JamToast.qml qml/companion/TransitionsDialog.qml qml/companion/GraphicsNotice.qml qml/companion/SongShareDialog.qml qml/companion/MusicPanel.qml qml/companion/QueueEditor.qml qml/companion/ActionIcon.qml qml/companion/LyricBackdrop.qml qml/companion/StyledVerse.qml qml/companion/LyricStyleDialog.qml qml/companion/LyricColors.js qml/companion/LyricsFullscreen.qml qml/companion/LyricModeSelector.qml qml/companion/LyricView.js qml/companion/StatisticsDetail.qml qml/companion/ClimateDetail.qml qml/companion/StoryCard.qml resources/music-rules.json resources/lyrics/aliases.json)
 foreach(program TonalHub IndieTonal)
     if(program STREQUAL "TonalHub")
         qt_add_executable(${program} src/indie/hub_main.cpp src/ThemeIcon.h src/ThemeIcon.cpp src/GraphicsSafety.h src/WindowFrame.h)
@@ -196,7 +196,7 @@ foreach(program TonalHub IndieTonal)
         # Nome diferente do "theme_icons" do Tonalify: o .qrc gerado é compartilhado por nome.
         qt_add_resources(${program} "indie_theme_icons" PREFIX "/themes" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES resources/theme-icons/natal.png)
         target_link_libraries(${program} PRIVATE tonal_indie_catalog tonal_hub_launcher tonal_audio tonal_companion tonal_playlist_core tonal_living tonal_drive_sync Qt6::Qml Qt6::Quick Qt6::QuickControls2)
-        qt_add_resources(${program} "companion_ui" PREFIX "/companion" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES qml/companion/DriveSyncDialog.qml qml/companion/BackupActions.qml qml/companion/WindowTitleBar.qml qml/companion/WindowMemory.qml qml/companion/EmberRing.qml qml/companion/ChristmasRing.qml qml/companion/TransportGlyph.qml qml/companion/BloodSurface.qml qml/companion/ChristmasSurface.qml qml/companion/ChristmasGarland.qml qml/companion/ChristmasGarlandData.js qml/companion/ChristmasSanta.qml ${TONAL_SEASONAL_ASSETS} ${TONAL_LIVING_ASSETS} qml/companion/LivingSceneOverlay.qml qml/companion/GraphicsSettingsDialog.qml qml/companion/LyricSourcesDialog.qml qml/companion/CoverEffects.qml qml/companion/JamDialog.qml qml/companion/JamToast.qml qml/companion/TransitionsDialog.qml qml/companion/GraphicsNotice.qml qml/companion/SongShareDialog.qml qml/companion/MusicPanel.qml qml/companion/QueueEditor.qml qml/companion/ActionIcon.qml qml/companion/LyricBackdrop.qml qml/companion/StyledVerse.qml qml/companion/LyricStyleDialog.qml qml/companion/LyricColors.js qml/companion/LyricsFullscreen.qml qml/companion/StatisticsDetail.qml qml/companion/ClimateDetail.qml qml/companion/StoryCard.qml resources/music-rules.json)
+        qt_add_resources(${program} "companion_ui" PREFIX "/companion" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES qml/companion/DriveSyncDialog.qml qml/companion/BackupActions.qml qml/companion/WindowTitleBar.qml qml/companion/WindowMemory.qml qml/companion/EmberRing.qml qml/companion/ChristmasRing.qml qml/companion/TransportGlyph.qml qml/companion/BloodSurface.qml qml/companion/ChristmasSurface.qml qml/companion/ChristmasGarland.qml qml/companion/ChristmasGarlandData.js qml/companion/ChristmasSanta.qml ${TONAL_SEASONAL_ASSETS} ${TONAL_LIVING_ASSETS} qml/companion/LivingSceneOverlay.qml qml/companion/GraphicsSettingsDialog.qml qml/companion/LyricSourcesDialog.qml qml/companion/CoverEffects.qml qml/companion/JamDialog.qml qml/companion/JamToast.qml qml/companion/TransitionsDialog.qml qml/companion/GraphicsNotice.qml qml/companion/SongShareDialog.qml qml/companion/MusicPanel.qml qml/companion/QueueEditor.qml qml/companion/ActionIcon.qml qml/companion/LyricBackdrop.qml qml/companion/StyledVerse.qml qml/companion/LyricStyleDialog.qml qml/companion/LyricColors.js qml/companion/LyricsFullscreen.qml qml/companion/LyricModeSelector.qml qml/companion/LyricView.js qml/companion/StatisticsDetail.qml qml/companion/ClimateDetail.qml qml/companion/StoryCard.qml resources/music-rules.json resources/lyrics/aliases.json)
         tonal_deploy_audio(${program})
     endif()
     target_sources(${program} PRIVATE src/DesktopUpdate.cpp src/DesktopUpdate.h)
@@ -375,6 +375,12 @@ if(BUILD_TESTING)
         target_compile_options(TonalLyricsProvidersChecks PRIVATE /utf-8)
     endif()
     add_test(NAME lyrics_providers COMMAND TonalLyricsProvidersChecks)
+    add_executable(TonalLyricsEngineChecks tests/lyrics/LyricsEngineChecks.cpp src/lyrics/LyricsEngine.cpp src/lyrics/LyricsTranslation.cpp)
+    target_include_directories(TonalLyricsEngineChecks PRIVATE src)
+    if(MSVC)
+        target_compile_options(TonalLyricsEngineChecks PRIVATE /utf-8 /W4)
+    endif()
+    add_test(NAME lyrics_engine COMMAND TonalLyricsEngineChecks)
 
     add_test(NAME companion_ui_smoke COMMAND IndieTonal --smoke-test --panel music)
     add_executable(TonalIndieTests tests/indie/CatalogTests.cpp)

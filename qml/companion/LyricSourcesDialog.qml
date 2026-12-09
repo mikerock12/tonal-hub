@@ -8,9 +8,9 @@ Dialog {
     id: dlg
     property var companionController: null
     modal: true
-    title: "Fontes das letras das músicas"
-    width: Math.min(500, parent ? parent.width - 32 : 500)
-    height: Math.min(600, parent ? parent.height - 32 : 580)
+    title: "Fontes das letras e das traduções"
+    width: Math.min(560, parent ? parent.width - 32 : 560)
+    height: Math.min(720, parent ? parent.height - 32 : 680)
     anchors.centerIn: parent
     padding: 18
 
@@ -24,6 +24,21 @@ Dialog {
         { id: "migu", name: "Migu", hint: "Alternativa com letras sincronizadas." },
         { id: "lyricsovh", name: "lyrics.ovh", hint: "Última tentativa, só texto (sem sincronia)." }
     ]
+    readonly property var translationProviders: companionController && companionController.translationProviders ? companionController.translationProviders : []
+    readonly property var pendingSources: {
+        const all = companionController && typeof companionController.lyricSourceRegistry === "function" ? companionController.lyricSourceRegistry() : []
+        return all.filter(p => !p.implemented)
+    }
+    function activationText(p) {
+        switch (p.activation) {
+        case "enabled": return "Ativa"
+        case "disabled": return "Desligada"
+        case "not_configured": return p.needsCredential ? "Precisa de chave" : "Não configurada"
+        case "pending_license": return "Depende de licença"
+        case "degraded": return "Pausada após falhas"
+        }
+        return ""
+    }
     readonly property int enabledCount: {
         let n = 0
         for (let i = 0; i < sources.length; ++i) if (providers[sources[i].id] !== false) n++
@@ -87,7 +102,100 @@ Dialog {
             }
             Label {
                 Layout.fillWidth: true; wrapMode: Text.WordWrap; color: "#9fb2c2"; font.pixelSize: 11
-                text: "A mudança vale na próxima busca. Para buscar de novo a letra da música atual, use Atualizar letra na página da letra."
+                text: "A mudança vale na próxima busca. Para buscar de novo a letra da música atual, use Atualizar letra na página da letra. Desde a 0.24.0 o LRCLIB confere artista (inclusive grafia japonesa, coreana e chinesa), título, versão e duração antes de aceitar a letra."
+            }
+            Label {
+                Layout.fillWidth: true; wrapMode: Text.WordWrap; color: "#ffcf8a"; font.pixelSize: 11
+                text: "NetEase, KuGou, QQ Music, Migu e lyrics.ovh não têm API pública oficial de letras: continuam disponíveis como nas versões anteriores, ficam só na memória e podem ser desligadas aqui."
+            }
+
+            // ---------------------------------------------------------------- 0.24.0: traduções
+            Label { text: "Traduções para português"; color: "#eef3f7"; font.pixelSize: 17; font.bold: true; Layout.topMargin: 14 }
+            Label {
+                Layout.fillWidth: true; wrapMode: Text.WordWrap; color: "#9fb2c2"; font.pixelSize: 12
+                text: "Ordem automática: IA contextual (OpenAI, Anthropic, Gemini) → DeepL → Google Cloud → Google Tradutor (web). Fontes pagas só funcionam com a sua própria chave e são cobradas na sua conta do serviço. As chaves ficam no Gerenciador de Credenciais do Windows e nunca aparecem de novo nesta tela."
+            }
+            Repeater {
+                model: dlg.translationProviders
+                delegate: Rectangle {
+                    id: card
+                    required property var modelData
+                    objectName: "translationProvider_" + modelData.id
+                    visible: modelData.implemented && modelData.id !== "user_import"
+                    Layout.fillWidth: true
+                    implicitHeight: visible ? cardColumn.implicitHeight + 20 : 0
+                    radius: 10; color: "#16222e"; border.width: 1; border.color: "#2b4254"
+                    ColumnLayout {
+                        id: cardColumn
+                        anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 10
+                        spacing: 6
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Switch {
+                                id: on
+                                objectName: "translationEnabled_" + card.modelData.id
+                                checked: card.modelData.enabled
+                                indicator: SwitchTrack { on: on.checked; x: on.leftPadding; y: (on.height - height) / 2 }
+                                onToggled: dlg.companionController.setTranslationProvider(card.modelData.id, checked, card.modelData.model || "")
+                            }
+                            Label { text: card.modelData.label; color: "#eef3f7"; font.pixelSize: 14; font.bold: true; Layout.fillWidth: true; elide: Text.ElideRight }
+                            Label {
+                                objectName: "translationActivation_" + card.modelData.id
+                                text: dlg.activationText(card.modelData)
+                                color: card.modelData.activation === "enabled" ? "#8de8b0" : card.modelData.activation === "degraded" ? "#ffcf8a" : "#9fb2c2"
+                                font.pixelSize: 11
+                            }
+                        }
+                        Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: "#9fb2c2"; font.pixelSize: 11; text: card.modelData.note; visible: text.length > 0 }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: !!card.modelData.needsCredential
+                            TextField {
+                                id: keyField
+                                objectName: "translationKey_" + card.modelData.id
+                                Layout.fillWidth: true
+                                echoMode: TextInput.Password
+                                placeholderText: card.modelData.hasKey ? "Chave guardada • digite outra para trocar" : "Cole a sua chave de API"
+                                inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
+                            }
+                            Button {
+                                objectName: "translationSave_" + card.modelData.id
+                                text: "Salvar"; enabled: keyField.text.trim().length > 0
+                                onClicked: { dlg.companionController.setTranslationKey(card.modelData.id, keyField.text.trim()); keyField.clear() }
+                            }
+                            Button {
+                                text: "Remover"; visible: card.modelData.hasKey
+                                onClicked: dlg.companionController.clearTranslationKey(card.modelData.id)
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: !!card.modelData.needsModel
+                            Label { text: "Modelo"; color: "#9fb2c2"; font.pixelSize: 12 }
+                            TextField {
+                                objectName: "translationModel_" + card.modelData.id
+                                Layout.fillWidth: true
+                                text: card.modelData.model || ""
+                                placeholderText: "Nome exato do modelo no serviço"
+                                onEditingFinished: if (text !== (card.modelData.model || "")) dlg.companionController.setTranslationProvider(card.modelData.id, card.modelData.enabled, text)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Label { text: "Fontes que dependem de contrato"; color: "#eef3f7"; font.pixelSize: 17; font.bold: true; Layout.topMargin: 14 }
+            Label {
+                Layout.fillWidth: true; wrapMode: Text.WordWrap; color: "#9fb2c2"; font.pixelSize: 12
+                text: "Registradas, mas desligadas até existir licença ou acordo com o serviço. O Tonal não copia letras desses sites."
+            }
+            Repeater {
+                model: dlg.pendingSources
+                delegate: Label {
+                    required property var modelData
+                    Layout.fillWidth: true; wrapMode: Text.WordWrap; color: "#c7d5e0"; font.pixelSize: 12
+                    text: "• " + modelData.label + (modelData.note ? " — " + modelData.note : "")
+                }
             }
         }
     }
