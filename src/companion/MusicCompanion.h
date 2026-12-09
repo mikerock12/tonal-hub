@@ -14,6 +14,9 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <vector>
+#include "lyrics/LyricsEngine.hpp"
 
 class MusicCompanion : public QObject {
   friend class ListeningMix;
@@ -41,6 +44,13 @@ class MusicCompanion : public QObject {
   Q_PROPERTY(int syncOffset READ syncOffset NOTIFY lyricsChanged)
   Q_PROPERTY(QVariantMap lyricStyle READ lyricStyle NOTIFY changed)
   Q_PROPERTY(QVariantMap lyricProviders READ lyricProviders NOTIFY changed)
+  // 0.24.0: modo da letra compartilhado entre Tonalify, IndieTonal e Tonal Hub (original | bilingual |
+  // translation_only), fonte/método da tradução e provedores configuráveis (chaves só no cofre).
+  Q_PROPERTY(QString lyricViewMode READ lyricViewMode WRITE setLyricViewMode NOTIFY lyricViewModeChanged)
+  Q_PROPERTY(QVariantMap translationInfo READ translationInfo NOTIFY lyricsChanged)
+  Q_PROPERTY(QString lyricSource READ lyricSource NOTIFY lyricsChanged)
+  Q_PROPERTY(QVariantList translationProviders READ translationProviders NOTIFY translationProvidersChanged)
+  Q_PROPERTY(QString manualTranslationProvider READ manualTranslationProvider WRITE setManualTranslationProvider NOTIFY translationProvidersChanged)
   Q_PROPERTY(QObject* driveSync READ driveSync CONSTANT)
 public:
   explicit MusicCompanion(QObject *parent=nullptr,const QString &root={});
@@ -84,6 +94,20 @@ public:
   Q_INVOKABLE void resetChristmasLyricPreset();
   QVariantMap lyricProviders() const;
   Q_INVOKABLE void setLyricProvider(const QString &id,bool enabled);
+  QString lyricViewMode() const{return m_viewMode;}
+  void setLyricViewMode(const QString &mode);
+  QVariantMap translationInfo() const{return m_translationInfo;}
+  QString lyricSource() const{return m_lyricSourceLabel;}
+  QVariantList translationProviders() const;
+  QString manualTranslationProvider() const;
+  void setManualTranslationProvider(const QString &id);
+  Q_INVOKABLE void setTranslationProvider(const QString &id,bool enabled,const QString &model);
+  Q_INVOKABLE bool setTranslationKey(const QString &id,const QString &key);
+  Q_INVOKABLE void clearTranslationKey(const QString &id);
+  Q_INVOKABLE QVariantList lyricSourceRegistry() const;
+  Q_INVOKABLE QVariantList referenceLinks() const;
+  // Refaz a tradução com outra fonte ("" = automático) sem trocar a letra nem a reprodução.
+  Q_INVOKABLE void translateWith(const QString &providerId);
   bool syncEnabled() const;int syncOffset() const;void setSyncEnabled(bool);
   Q_INVOKABLE void alignLyrics(int row,int position);
   Q_INVOKABLE int lineAt(int position) const;
@@ -136,7 +160,7 @@ public:
   Q_INVOKABLE void reloadLyrics(){if(m_busy)return;m_lyricCache.remove(key(m_current));fetchLyrics();}
   Q_INVOKABLE void translate(const QString &language);
   Q_INVOKABLE void importLyrics(const QString &,bool translation=false);
-  Q_INVOKABLE bool useDisplayedLyrics(const QString &trackUri,const QVariantList &lines);
+  Q_INVOKABLE bool useDisplayedLyrics(const QString &trackUri,const QVariantList &lines,const QString &providerId={},const QString &providerLabel={});
   Q_INVOKABLE void seek(int ms){emit seekRequested(ms);}
   bool backupBusy() const{return bool(m_backup);}
   qint64 backupBytes() const{return m_backup?m_backup->bytes.load():0;}
@@ -168,7 +192,7 @@ signals:
   void statisticsChanged();
   void metadataRequested(const QVariantMap &track);
   void artistNotesChanged();
-  void changed();void currentChanged();void lyricsChanged();
+  void changed();void currentChanged();void lyricsChanged();void lyricViewModeChanged();void translationProvidersChanged();
   void message(const QString &);
   void queueRequested(const QVariantList &,int);
   void seekRequested(int);
@@ -210,11 +234,12 @@ private:
   quint64 m_libraryQueueRequest=0;
   void get(const QUrl &,std::function<void(int,const QJsonDocument &)>,std::function<bool()> active={});
   void getArtistNote(const QUrl &,std::function<void(int,const QJsonDocument &)>);
-  void acceptLyrics(const QJsonObject &,const QString &providerLabel=QStringLiteral("LRCLIB"));
-  void tryAlternativeLyrics(int generation,bool lrclibHadError);
+  void acceptLyrics(const QJsonObject &,const QString &providerLabel=QStringLiteral("LRCLIB"),const QString &providerId=QStringLiteral("lrclib"));
+  void setSourceLines(std::vector<tonal::lyrics::engine::Line> lines);
+  void applyTranslation(const tonal::lyrics::engine::Translation &translation);
+  void runTranslation(const QString &manualProvider);
   bool retryLyrics(int status,int generation);
   void fetchLyricsAttempt();
-  void nextTranslation(int);
   void updateTone();
   QJsonObject m_data;
   QVariantMap m_current;
@@ -232,6 +257,11 @@ private:
   QNetworkAccessManager m_net;
   QHash<QString,QVariantList> m_lyricCache;
   QHash<QString,QString> m_lyricProviderCache;
+  QHash<QString,QString> m_lyricProviderIdCache;
+  std::vector<tonal::lyrics::engine::Line> m_source;
+  std::optional<tonal::lyrics::engine::Translation> m_translation;
+  QVariantMap m_translationInfo;
+  QString m_viewMode,m_lyricProviderId,m_lyricSourceLabel;
   QHash<QString,QString> m_translationCache;
   QString m_language;int m_translationRetries=0,m_translationFailures=0;
   QStringList m_metadataQueue;QSet<QString> m_metadataPending;bool m_metadataBusy=false;

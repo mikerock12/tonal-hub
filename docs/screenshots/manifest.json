@@ -1,6 +1,6 @@
 {
   "documented_on": "2026-10-29",
-  "scope": "Real app/test screenshots with version and fixture provenance per image. Historical captures preserved; two new 0.12.0 native Android queue captures; four 0.13.0 theme captures without personal data; four 0.13.1 control/repeat captures without personal data. Halloween 0.15.4: seis capturas Windows com dados sintéticos; capturas Android pendentes por falha de inicialização do emulador. 0.18.2: sete capturas (Windows e AVD) do Text to Tonalify e das fontes/efeitos/trilho de cores, com dados sintéticos. 0.18.3: seis capturas (Windows e AVD) de rascunhos e Adicionar mais músicas, dados sintéticos. 0.18.3: seis capturas (Windows e AVD) de rascunhos e Adicionar mais músicas, dados sintéticos.",
+  "scope": "Real app/test screenshots with version and fixture provenance per image. Historical captures preserved; two new 0.12.0 native Android queue captures; four 0.13.0 theme captures without personal data; four 0.13.1 control/repeat captures without personal data. Halloween 0.15.4: seis capturas Windows com dados sintéticos; capturas Android pendentes por falha de inicialização do emulador. 0.18.2: sete capturas (Windows e AVD) do Text to Tonalify e das fontes/efeitos/trilho de cores, com dados sintéticos. 0.18.3: seis capturas (Windows e AVD) de rascunhos e Adicionar mais músicas, dados sintéticos. 0.18.3: seis capturas (Windows e AVD) de rascunhos e Adicionar mais músicas, dados sintéticos. 0.24.0: sete capturas (Windows e AVD) dos três modos de letra e das fontes de tradução, dados sintéticos.",
   "captures": [
     {
       "file": "desktop-modos.png",
@@ -685,6 +685,90 @@
       "height": 1200,
       "bytes": 119981,
       "sha256": "707604e2249622d713f481ba9b69a0c826662095d9772b4f0440f75f4923a86f"
+    },
+    {
+      "file": "0240/android-letra-bilingue-sintetica.png",
+      "source": "adb screencap na AVD Tonal_Local_20261015 (fixture mixUiFixture)",
+      "platform": "Android (AVD dedicada)",
+      "capture_context": "0.24.0: painel de letras nos modos Original, Original + tradução e Só tradução",
+      "note": "Letra e tradução sintéticas; sem dados pessoais.",
+      "transformation": "none; original PNG bytes copied",
+      "width": 540,
+      "height": 1200,
+      "bytes": 350816,
+      "sha256": "a44f83f3d4041ef346a95c4ff32d64c317eb7fc48057a17a527154b65b9e5308"
+    },
+    {
+      "file": "0240/android-letra-original-sintetica.png",
+      "source": "adb screencap na AVD Tonal_Local_20261015 (fixture mixUiFixture)",
+      "platform": "Android (AVD dedicada)",
+      "capture_context": "0.24.0: painel de letras nos modos Original, Original + tradução e Só tradução",
+      "note": "Letra e tradução sintéticas; sem dados pessoais.",
+      "transformation": "none; original PNG bytes copied",
+      "width": 540,
+      "height": 1200,
+      "bytes": 272511,
+      "sha256": "6049cdd3146b927367abb66f3730c04fde5f891766cdf487c6de3445f9f604b0"
+    },
+    {
+      "file": "0240/android-letra-so-traducao-sintetica.png",
+      "source": "adb screencap na AVD Tonal_Local_20261015 (fixture mixUiFixture)",
+      "platform": "Android (AVD dedicada)",
+      "capture_context": "0.24.0: painel de letras nos modos Original, Original + tradução e Só tradução",
+      "note": "Letra e tradução sintéticas; sem dados pessoais.",
+      "transformation": "none; original PNG bytes copied",
+      "width": 540,
+      "height": 1200,
+      "bytes": 269402,
+      "sha256": "efd22b370bcad84dd3a2fba4e34886db0a72e8fd35c4347ca4000343dba6a4e6"
+    },
+    {
+      "file": "0240/windows-mode-bilingual-0240-sintetica.png",
+      "source": "out/lyrics-inline-ui/mode-bilingual-0240.png",
+      "platform": "Windows (harness QML tests/lyrics/run_ui.py)",
+      "capture_context": "0.24.0: painel de letras nos modos Original, Original + tradução e Só tradução",
+      "note": "Letra e tradução sintéticas; sem dados pessoais.",
+      "transformation": "none; original PNG bytes copied",
+      "width": 850,
+      "height": 700,
+      "bytes": 38325,
+      "sha256": "2398e3c336a6707df6a521d19a956824ace1f2b1b52da4a3948bafa2213a490d"
+    },
+    {
+      "file": "0240/windows-mode-original-0240-sintetica.png",
+      "source": "out/lyrics-inline-ui/mode-original-0240.png",
+      "platform": "Windows (harness QML tests/lyrics/run_ui.py)",
+      "capture_context": "0.24.0: painel de letras nos modos Original, Original + tradução e Só tradução",
+      "note": "Letra e tradução sintéticas; sem dados pessoais.",
+      "transformation": "none; original PNG bytes copied",
+      "width": 850,
+      "height": 700,
+      "bytes": 28915,
+      "sha256": "f6898a214767d7c18cd1f381882fa04e8dc32a3fdde2618d8e0fc3050a3c9534"
+    },
+    {
+      "file": "0240/windows-mode-translation-0240-sintetica.png",
+      "source": "out/lyrics-inline-ui/mode-translation-0240.png",
+      "platform": "Windows (harness QML tests/lyrics/run_ui.py)",
+      "capture_context": "0.24.0: painel de letras nos modos Original, Original + tradução e Só tradução",
+      "note": "Letra e tradução sintéticas; sem dados pessoais.",
+      "transformation": "none; original PNG bytes copied",
+      "width": 850,
+      "height": 700,
+      "bytes": 35028,
+      "sha256": "143cd43592bd606d9d4c24b3ef28c539e1ee66926f1751fed189dab23ad16f4d"
+    },
+    {
+      "file": "0240/windows-translation-sources-0240-sintetica.png",
+      "source": "out/lyrics-inline-ui/translation-sources-0240.png",
+      "platform": "Windows (harness QML tests/lyrics/run_ui.py)",
+      "capture_context": "0.24.0: Fontes das letras e das traduções",
+      "note": "Letra e tradução sintéticas; sem dados pessoais.",
+      "transformation": "none; original PNG bytes copied",
+      "width": 524,
+      "height": 535,
+      "bytes": 39823,
+      "sha256": "bcb242a19ab826c653d2fb9986f44ceac09f8b00f006ab5497bb6135f2dc89a3"
     }
   ]
 }

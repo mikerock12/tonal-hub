@@ -55,6 +55,16 @@ def main():
     for legacy in ('Normal', 'Contorno', 'Brilho', 'Neon', 'Piscante'):
         if legacy not in effects['C++']:
             problems.append(f'legacy effect {legacy} must stay accepted for old backups')
+    # 0.24.0: apelidos de artistas (grafia nativa/romanizada) idênticos no Windows e no Android.
+    aliases_pc = (ROOT / 'resources/lyrics/aliases.json').read_bytes()
+    aliases_android = (ROOT / 'android/app/src/main/assets/lyrics/aliases.json').read_bytes()
+    if aliases_pc != aliases_android:
+        problems.append('resources/lyrics/aliases.json and the Android asset differ')
+    else:
+        import json
+        groups = json.loads(aliases_pc.decode('utf-8')).get('artists', [])
+        if len(groups) < 20 or any(len(g.get('names', [])) < 2 for g in groups):
+            problems.append('aliases.json needs at least 20 groups with two or more names')
     if problems:
         raise SystemExit('FAIL: ' + '; '.join(problems))
     print(f'LYRIC_STYLE_LISTS_PASS {len(fonts["C++"])} fonts, {len(effects["C++"])} effects, 16 rail stops on Windows and Android')

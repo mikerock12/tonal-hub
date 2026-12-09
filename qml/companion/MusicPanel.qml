@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
 import QtQml.Models
+import "LyricView.js" as LyricView
 
 Dialog {
     id: panel
@@ -142,7 +143,9 @@ Dialog {
     property string notice: ""
     property string lyricTrack: ""
     property string translatedTrack: ""
-    property bool autoTranslation: true
+    // 0.24.0: o modo da letra é do controlador (salvo e compartilhado); traduz só fora do original.
+    readonly property string lyricMode: controller.lyricViewMode || "original"
+    readonly property bool autoTranslation: lyricMode !== "original"
     property alias section: tabs.currentIndex
     function ensureLyrics() {
         if (!visible || tabs.currentIndex!==2 || !controller.current.title) return
@@ -477,15 +480,15 @@ Dialog {
                 RowLayout {
                     // Cabeçalho da letra: só ícones; alternadores azuis quando ligados.
                     ActionIcon { accentInk:panel.tone.accent;symbol:"refresh";description:"Atualizar letra"; enabled: !panel.controller.busy; onClicked:{panel.translatedTrack="";if(typeof panel.controller.reloadLyrics==="function")panel.controller.reloadLyrics();else panel.controller.fetchLyrics()} }
-                    ActionIcon { objectName:"songTranslateToggle";accentInk:"#35a7ff";filled:panel.autoTranslation;symbol:"translate";description:panel.autoTranslation?"Tradução automática ligada: desligar":"Tradução automática pt-BR: ligar"; onClicked:{panel.autoTranslation=!panel.autoTranslation;if(panel.autoTranslation)panel.ensureLyrics()} }
                     ActionIcon { accentInk:panel.tone.accent;symbol:"font";description:"Fontes e cores";onClicked:appearance.open() }
                     ActionIcon { accentInk:panel.tone.accent;symbol:"expand";description:"Expandir letras em tela cheia";onClicked:fullscreen.present() }
                     ActionIcon { objectName:"songSyncToggle";accentInk:"#35a7ff";filled:panel.controller.syncEnabled;symbol:"sync";description:panel.controller.syncEnabled?"Sincronia ligada: desligar":"Sincronia da letra: ligar";onClicked:panel.controller.syncEnabled=!panel.controller.syncEnabled }
                     ActionIcon { objectName:"songExportSync";symbol:"save";description:"Baixar o ajuste de sincronia";onClicked:syncExport.open() }
                     ActionIcon {symbol:"plus";description:"Importar / editar letra";onClicked:editDialog.open()}
                 }
+                LyricModeSelector { Layout.fillWidth: true; controller: panel.controller; onModeChosen: panel.ensureLyrics() }
                 Label { text: panel.controller.lyricStatus; textFormat: Text.PlainText; wrapMode: Text.WordWrap; Layout.fillWidth: true; color: "#b5c9d6" }
-                Label { text: "Buscar envia título/artista ao LRCLIB e fontes alternativas ativadas (NetEase, KuGou, QQ Music, Migu, lyrics.ovh); traduzir envia a letra ao Google Tradutor."; wrapMode: Text.WordWrap; Layout.fillWidth: true; font.pixelSize: 11; color: "#a3b8c8" }
+                Label { text: "Buscar envia título/artista ao LRCLIB e às fontes alternativas ativadas; traduzir envia a letra à fonte de tradução ativa (IA com a sua chave, DeepL ou Google)."; wrapMode: Text.WordWrap; Layout.fillWidth: true; font.pixelSize: 11; color: "#a3b8c8" }
                 RowLayout {
                     ComboBox { model:stage.modes; Component.onCompleted: currentIndex=Math.max(0,model.indexOf(panel.controller.background)); onActivated: {panel.controller.background=currentText;panel.audioEngine.visualizerActive=panel.visible && tabs.currentIndex===2 && songPages.currentIndex===1 && (currentText==="Ondas"||currentText==="Espectro");stage.requestPaint()} }
                     Button { text: "Escolher foto da banda"; onClicked: photoPicker.open() }
@@ -509,10 +512,11 @@ Dialog {
                         footer: Item { height: 100 }
                         delegate: Item {
                             required property var modelData; required property int index
-                            width: lyrics.width-18;height:versePair.implicitHeight
+                            readonly property bool shown: LyricView.rowVisible(modelData, panel.lyricMode, panel.controller.translationInfo)
+                            width: lyrics.width-18;visible:shown;height:shown?versePair.implicitHeight:0
                             Column {id:versePair;width:parent.width;spacing:6
-                                StyledVerse{width:parent.width;text:modelData.text;appearance:panel.controller.lyricStyle;playing:panel.playing&&panel.visible}
-                                StyledVerse{width:parent.width;text:modelData.translation || "";visible:panel.autoTranslation&&text.length>0;translation:true;appearance:panel.controller.lyricStyle;playing:panel.playing&&panel.visible}
+                                StyledVerse{objectName:"panelLyricMain";width:parent.width;text:LyricView.mainText(modelData,panel.lyricMode,panel.controller.translationInfo,modelData.time>=0);opacity:LyricView.originalFallback(modelData,panel.lyricMode,panel.controller.translationInfo)?0.6:1;appearance:panel.controller.lyricStyle;playing:panel.playing&&panel.visible}
+                                StyledVerse{objectName:"panelLyricTranslation";width:parent.width;text:LyricView.secondText(modelData,panel.lyricMode,panel.controller.translationInfo);visible:text.length>0;translation:true;appearance:panel.controller.lyricStyle;playing:panel.playing&&panel.visible}
                             }
                             MouseArea{anchors.fill:parent;onClicked:panel.controller.alignLyrics(index,panel.position)}
 

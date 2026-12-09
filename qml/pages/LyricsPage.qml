@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
 import "qrc:/companion/qml/companion" as Personal
+import "qrc:/companion/qml/companion/LyricView.js" as LyricView
 
 // Letra da faixa que está tocando (App.lyrics, do LRCLIB). Na letra sincronizada a linha atual fica em
 // destaque, a lista acompanha a música e um clique numa linha pula para ela.
@@ -28,13 +29,18 @@ Item {
         return true
     }
     readonly property bool hasTranslation: translationMatches && translationLines.some(row => !!row.translation)
-    property bool autoTranslate: true
+    // 0.24.0: três modos (Original, Original + tradução, Só tradução) salvos para todos os apps.
+    readonly property string viewMode: App.music.lyricViewMode || "original"
+    readonly property bool wantsTranslation: viewMode !== "original"
+    readonly property var translationInfo: translationMatches ? App.music.translationInfo : ({})
+    readonly property int shownCurrent: translationMatches ? LyricView.activeIndex(translationLines, current, viewMode, translationInfo) : current
+    function rowAt(i) { return translationMatches ? translationLines[i] : App.lyrics.lines[i] }
     property string requestedTranslation: ""
     function translateCurrent() {
-        if (!(synced || status === Lyrics.Plain) || App.music.busy) return
+        if (!wantsTranslation || !(synced || status === Lyrics.Plain) || App.music.busy) return
         const key = App.player.trackUri + "|" + App.lyrics.lines.map(row => row.time+":"+row.text).join("\n")
         if (requestedTranslation === key) return
-        if (App.music.useDisplayedLyrics(App.player.trackUri, App.lyrics.lines)) {
+        if (App.music.useDisplayedLyrics(App.player.trackUri, App.lyrics.lines, App.lyrics.providerId, App.lyrics.providerLabel)) {
             requestedTranslation = key
             App.music.translate("auto")
         }
@@ -94,10 +100,10 @@ Item {
             root.follow = true
             list.positionViewAtBeginning()
             root.sync()
-            if (root.autoTranslate) Qt.callLater(root.translateCurrent)
+            if (root.wantsTranslation) Qt.callLater(root.translateCurrent)
         }
     }
-    Connections { target: App.music; function onChanged(){root.updateVisualizer()} function onLyricsChanged() { root.sync();if(root.autoTranslate) Qt.callLater(root.translateCurrent) } }
+    Connections { target: App.music; function onChanged(){root.updateVisualizer()} function onLyricsChanged() { root.sync();if(root.wantsTranslation) Qt.callLater(root.translateCurrent) } function onLyricViewModeChanged() { if(root.wantsTranslation) Qt.callLater(root.translateCurrent) } }
 
     Rectangle {
         anchors.fill: parent
@@ -147,18 +153,6 @@ Item {
                 enabled: root.status !== Lyrics.Loading
                 onClicked: { root.requestedTranslation = ""; App.lyrics.reload() }
             }
-            Personal.ActionIcon {
-                symbol:"translate"
-                objectName: "translateLyricsButton"
-                accentInk: "#35a7ff"
-                filled: root.autoTranslate
-                description: root.autoTranslate ? qsTr("Tradução automática ligada: desligar") : qsTr("Tradução automática pt-BR: ligar")
-                onClicked: {
-                    // Religar reaproveita a tradução já feita desta letra.
-                    root.autoTranslate = !root.autoTranslate
-                    if (root.autoTranslate) root.translateCurrent()
-                }
-            }
             Personal.ActionIcon{symbol:"font";description:qsTr("Fontes e cores");onClicked:appearance.open()}
             Personal.ActionIcon{symbol:"expand";description:qsTr("Expandir letras em tela cheia");onClicked:fullscreen.present()}
             Personal.ActionIcon {
@@ -172,9 +166,17 @@ Item {
             Personal.ActionIcon{objectName:"exportSyncButton";symbol:"save";description:qsTr("Baixar o ajuste de sincronia");onClicked:syncExport.open()}
             ComboBox{model:backdrop.modes;currentIndex:Math.max(0,model.indexOf(App.music.background));onActivated:App.music.background=currentText}
         }
+        Personal.LyricModeSelector {
+            width: parent.width
+            controller: App.music
+            ink: Theme.textPrimary
+            muted: Theme.textSecondary
+            showSource: root.translationMatches
+        }
         Label {
             width: parent.width
-            text: root.translationMatches ? App.music.lyricStatus : qsTr("Traduza a letra para português sem sair desta tela.")
+            visible: root.wantsTranslation
+            text: root.translationMatches ? App.music.lyricStatus : qsTr("Traduzindo a letra exibida para português…")
             textFormat: Text.PlainText
             color: Theme.textSecondary
             font.pixelSize: 12
@@ -182,7 +184,8 @@ Item {
         }
         Label {
             width: parent.width
-            text: qsTr("Ao traduzir, a letra é enviada ao Google Tradutor. A tradução automática pode conter erros.")
+            visible: root.wantsTranslation
+            text: qsTr("Para traduzir, a letra é enviada à fonte de tradução ativa (IA com a sua chave, DeepL ou Google). Traduções automáticas podem conter erros.")
             color: Theme.textSecondary
             font.pixelSize: 11
             wrapMode: Text.Wrap
@@ -220,7 +223,7 @@ Item {
         ScrollBar.vertical: ThinScrollBar { }
 
         // Um highlight vazio faz a lista rolar com animação até a linha atual, mantendo-a a 30% da altura.
-        currentIndex: root.current
+        currentIndex: root.shownCurrent
         highlight: Item { }
         highlightFollowsCurrentItem: true
         highlightMoveDuration: 450
@@ -249,10 +252,13 @@ Item {
             required property var modelData
             required property int index
 
+            readonly property var row: root.rowAt(index)
+            readonly property bool shown: LyricView.rowVisible(row, root.viewMode, root.translationInfo)
             width: ListView.view.width
-            height: verse.implicitHeight + 12
-            opacity: !App.music.syncEnabled || root.current<0 || hover.containsMouse || index === root.current ? 1
-                     : index < root.current ? 0.7 : 0.45
+            visible: shown
+            height: shown ? verse.implicitHeight + 12 : 0
+            opacity: !App.music.syncEnabled || root.shownCurrent<0 || hover.containsMouse || index === root.shownCurrent ? 1
+                     : index < root.shownCurrent ? 0.7 : 0.45
             Behavior on opacity { NumberAnimation { duration: 200 } }
 
             Column {
@@ -261,9 +267,11 @@ Item {
                 y: 6
                 spacing: 5
                 Personal.StyledVerse {
+                    objectName: "lyricMainLine"
                     appearance:App.music.lyricStyle;playing:App.player.isPlaying&&root.visible
                     width: parent.width - 24
-                    text: line.modelData.text !== "" ? line.modelData.text : (root.synced ? "♪" : " ")
+                    text: LyricView.mainText(line.row, root.viewMode, root.translationInfo, root.synced)
+                    opacity: LyricView.originalFallback(line.row, root.viewMode, root.translationInfo) ? 0.6 : 1
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
                 }
@@ -271,9 +279,9 @@ Item {
                     appearance:App.music.lyricStyle;translation:true;playing:App.player.isPlaying&&root.visible
                     objectName: "lyricTranslationLine"
                     width: parent.width - 24
-                    text: root.translationMatches ? (root.translationLines[line.index].translation || "") : ""
+                    text: root.translationMatches ? LyricView.secondText(line.row, root.viewMode, root.translationInfo) : ""
                     textFormat: Text.PlainText
-                    visible: root.autoTranslate && text.length > 0
+                    visible: text.length > 0
                     wrapMode: Text.Wrap
                 }
             }
@@ -297,7 +305,7 @@ Item {
             width: ListView.view.width
             topPadding: 32
             bottomPadding: 16
-            text: qsTr("Fonte: %1 · Fontes alternativas (NetEase, KuGou, QQ Music, Migu, lyrics.ovh e .lrc local) configuráveis em Fontes e cores.").arg(App.lyrics.providerLabel || "LRCLIB")
+            text: qsTr("Fonte: %1 · Fontes de letra e de tradução configuráveis em Fontes da letra (menu principal).").arg(App.lyrics.providerLabel || "LRCLIB")
             color: Theme.textSecondary
             font.pixelSize: 12
             wrapMode: Text.Wrap
