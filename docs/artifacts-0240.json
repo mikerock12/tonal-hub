@@ -1,0 +1,57 @@
+{
+  "version": "0.24.0",
+  "androidVersionCode": 69,
+  "release": "https://github.com/mikerock12/tonal-hub/releases/tag/v0.24.0",
+  "productCommit": "cb71e36",
+  "productMerge": "f2317ddcfdfe49f99f04c7cffa9f9f00003cc323",
+  "pullRequest": 108,
+  "assets": [
+    {
+      "name": "Tonal-Android-0.24.0-arm64-v8a.apk",
+      "sha256": "d20f5756e072ac9f4ed01752f1fd62767d1d7fe47d1c9ba6831c60036efaa391",
+      "bytes": 38254617
+    },
+    {
+      "name": "Tonal-Android-0.24.0-local.apk",
+      "sha256": "918e735268372592f8450caf974bce4ee2d6f848a8d94250e5530a295a91eb0b",
+      "bytes": 61457120
+    },
+    {
+      "name": "Tonal-Hub-0.24.0-local.zip",
+      "sha256": "f307f02799639a95d25577992a008c9b479d9eeb8fb47c48a9a97f87ce28f4c7",
+      "bytes": 131914775
+    },
+    {
+      "name": "Tonal-Hub-0.24.0.0-Windows-x64-Setup.exe",
+      "sha256": "05d06395da96a4075e4250f08a6f616ca0a96803b36e721694e01a88fe188fd1",
+      "bytes": 96771820
+    }
+  ],
+  "androidCertificateSha256": "464ae7cf34f4f145541569db215f8fcdef5deda1be31921d8e366eed20aa22c2",
+  "alignment16KiB": true,
+  "verifyApk": "verify_apk.py aprovado nos dois APKs (arm64 com --abis arm64-v8a e universal arm64-v8a,x86_64): sem semente privada nem token de sessão. aapt2: app.tonal.android versionCode 69, versionName 0.24.0. apksigner: mesmo certificado da 0.23.2. assets/lyrics/aliases.json e o JNI de letras (LyricsNative) presentes na libtonal_muse dos dois APKs. Bibliotecas Rust/áudio reaproveitadas do build da 0.23.2 (código inalterado); libtonal_muse recompilada.",
+  "portableCheck": "TonalHub, IndieTonal e Tonalify iniciados isolados em offscreen (exit 0), 1.439 arquivos (mesma lista da 0.23.2), CRC do ZIP, nenhum arquivo privado empacotado e executáveis idênticos aos do build.",
+  "ci": "PR #108: 4/4 checks (android-components com lyricPipelineTests, android-java, native-jam-transport, personal-library).",
+  "remoteDigestsMatch": true,
+  "releaseLatest": true,
+  "portal": {
+    "pullRequest": 137,
+    "merge": "b76bc7441dfe4d0cf778f3888a0ad8a88b17f0ad",
+    "workerVersion": "e1130015-a752-45a0-947f-3085f82de962",
+    "verify": "npm run verify local: 70/70 testes, build e wrangler deploy --dry-run. GitHub Actions do portal não iniciou o job (limite de cobrança da conta).",
+    "production": "API tonal-windows e tonal-android em v0.24.0 com os SHA-256 da release e a nota nova; /download redireciona 302 aos assets da v0.24.0; /catalog.json com Aplicativo 0.24.0; /server/download 401."
+  },
+  "backup": {
+    "tonalFolder": "G:/Meu Drive/Tonal/Tonal Hub 0.24.0 — Letras e traduções — 2026-12-09",
+    "tonalFolderId": "1DR1B8eumpYAER3Q_mFhAqqXAVqk6_-tZ",
+    "tonalFiles": 15,
+    "tonalBytes": 377389833,
+    "portalFolder": "G:/Meu Drive/Softwares Smells Like Tech — Site e Apps/2026-12-09 — Portal e Tonal Hub 0.24.0 (b76bc74)",
+    "portalFolderId": "1KiHL1TBpDpH7G5ifZdWYnbH6C8GqMpF8",
+    "portalFiles": 4,
+    "portalBytes": 78213539,
+    "contents": "git archive no merge f2317dd, git bundle --all (259 refs, clone de teste com o merge), quatro pacotes da release, SHA256SUMS, MANIFEST e dados pessoais do PC sem credenciais. Portal: fontes no merge b76bc74, bundle verificado, SHA256SUMS e LEIA-ME.",
+    "verification": "Tamanho e SHA-256 de cada arquivo conferidos após a cópia; o conector do Drive mostra as duas pastas como PRIVATE, proprietário único. Hash remoto não fornecido pelo Drive."
+  },
+  "toolsInstalled": "Nenhum aplicativo ou ferramenta adicional instalado ou baixado no PC. O node_modules do portal foi reaproveitado do checkout existente por junção."
+}
