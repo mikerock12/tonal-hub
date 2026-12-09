@@ -1,6 +1,6 @@
 #pragma once
 
-// Tonal Lyrics Engine — núcleo portátil de letras e traduções (0.24.0).
+// Tonal Lyrics Engine — núcleo portátil de letras e traduções (0.24.0; fontes livres na 0.25.0).
 //
 // Compartilhado sem duplicação entre Windows (Tonalify, IndieTonal e Tonal Hub, via Qt) e
 // Android (Java via JNI em libtonal_muse.so). Não usa Qt, Android, rede, disco nem relógio:
@@ -13,15 +13,17 @@
 //  - Identidade: artista (com apelidos oficiais e grafia nativa), título, álbum, duração,
 //    ISRC quando houver e etiquetas de versão (ao vivo, acústica, remix, instrumental...).
 //    Na dúvida, rejeita: não associa banda homônima nem outra versão.
-//  - Tradução: oficial/humana publicada -> IA contextual (OpenAI, Claude, Gemini) -> DeepL ->
-//    Google Cloud Translation -> Google Tradutor web legado (último recurso, rotulado).
-//    Fontes sem contrato ficam registradas como pendentes, sem protocolo inventado.
-//  - A letra é dado não confiável: nunca vira instrução; respostas são validadas por ID.
-//  - Nada de letra, tradução, chave ou prompt completo em log.
+//  - Letras (0.25.0): LRCLIB -> Unison -> NetEase/QQ Music (herdadas, com título japonês ou álbum)
+//    -> Karalyr -> KuGou/Migu/lyrics.ovh (herdadas, executadas pela plataforma).
+//  - Tradução sem chave, sem conta e sem modelo: importada pelo usuário -> Google Tradutor web
+//    (legado, em blocos) -> MyMemory (memória de tradução pública). Nenhuma IA generativa.
+//  - A letra é dado não confiável; respostas são validadas por linha.
+//  - Nada de letra ou tradução em log.
 
 #include "lyrics/LyricsJson.hpp"
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -30,7 +32,7 @@
 namespace tonal::lyrics::engine {
 
 inline constexpr int kEngineVersion = 1;
-inline constexpr std::string_view kPromptVersion = "tonal-lyrics-ptbr-v1";
+inline constexpr std::string_view kPromptVersion = "";
 inline constexpr std::string_view kDefaultTarget = "pt-BR";
 inline constexpr std::size_t kMaxLyricBytes = 256 * 1024;
 inline constexpr std::size_t kMaxLines = 1000;
@@ -54,6 +56,9 @@ std::string encodeUtf8(std::u32string_view text);
 std::string foldForCompare(std::string_view text);
 // foldForCompare sem espaços: "えぇ どうも" == "えぇどうも".
 std::string compactKey(std::string_view text);
+// Romanização Hepburn simples de hiragana/katakana (só para comparar títulos: "バリバリBuddy" ->
+// "baribaribuddy"). Kanji não é romanizado (devolve vazio se houver kanji). Vogais longas reduzidas.
+std::string romajiKey(std::string_view text);
 
 struct ScriptMix {
     int latin = 0, kana = 0, han = 0, hangul = 0, cyrillic = 0, other = 0;
@@ -114,8 +119,15 @@ struct MatchVerdict {
     std::string reason; // código curto, ex.: "artist_mismatch", "version_mismatch", "duration"
 };
 // toleranceMs: 5000 para letra sincronizada, 8000 para texto simples (base calibrada na 0.19.0).
+// Título em kana que romaniza exatamente para o título pedido conta como o mesmo título.
 MatchVerdict evaluateCandidate(const TrackIdentity &track, const Candidate &candidate,
                                const AliasTable &aliases, int toleranceMs = 5000);
+
+// Identidade pelo álbum (0.25.0): catálogos asiáticos publicam o título original ("抹茶日和") onde o
+// player mostra o romanizado ou traduzido ("Perfect Matcha Day"). Aceita só quando o artista
+// confere (apelidos), o álbum é o mesmo, a duração difere no máximo 2 s e nenhuma outra faixa do
+// mesmo álbum, entre as devolvidas, cabe nessa janela. Retorna o índice aceito ou -1.
+int albumIdentityMatch(const TrackIdentity &track, const std::vector<Candidate> &candidates, const AliasTable &aliases);
 
 // ---------------------------------------------------------------- letra original
 struct Line {
@@ -131,8 +143,14 @@ struct ParsedLyrics {
     bool wordTimesRemoved = false; // LRC estendido: marcas por palavra viram tempo de linha
     std::string revision;          // hash da sequência (texto + tempos)
 };
-// LRC ([mm:ss.xx], várias marcas por linha, [offset:+/-ms], marcas fora de ordem) ou texto.
+// LRC ([mm:ss.xx], várias marcas por linha, [offset:+/-ms], marcas fora de ordem), TTML (Unison),
+// SRT (importação) ou texto.
 ParsedLyrics parseLyrics(std::string_view text);
+// TTML -> LRC por linha (<p begin>). Recusa DOCTYPE/ENTITY, limita tamanho e profundidade; palavras
+// (richsync) viram só texto. Vazio se o documento for inválido.
+std::string ttmlToLrc(std::string_view ttml);
+// SRT (blocos "n / hh:mm:ss,mmm --> ... / texto") -> LRC. Vazio se não for SRT.
+std::string srtToLrc(std::string_view srt);
 std::string revisionOf(const std::vector<Line> &lines);
 
 enum class TextVerdict { Ok, Empty, Instrumental, Placeholder, Truncated };
@@ -143,7 +161,7 @@ TextVerdict classifyLyricsText(std::string_view text);
 
 // ---------------------------------------------------------------- registro de provedores
 enum class Role { Lyrics, Translation };
-enum class Activation { Enabled, Disabled, NotConfigured, PendingLicense, Degraded };
+enum class Activation { Enabled, Disabled, NotConfigured, PendingLicense, Degraded, ExternalOnly };
 std::string_view activationId(Activation a);
 
 struct RightsPolicy {
@@ -160,9 +178,9 @@ struct RightsPolicy {
 struct ProviderInfo {
     std::string_view id, label;
     Role role = Role::Lyrics;
-    std::string_view kind;       // letra: official|licensed|community|local_user; tradução: TranslationKind
-    bool implemented = false;    // false = registro sem adaptador (contrato/documentação ausentes)
-    bool needsCredential = false;
+    std::string_view kind;       // letra: community|local_user|external; tradução: TranslationKind
+    bool implemented = false;    // false = só consulta externa (link), nunca fonte automática
+    bool needsCredential = false; // sempre false desde a 0.25.0 (nenhuma fonte com chave)
     bool licenseRequired = false;
     bool defaultEnabled = false;
     bool unofficial = false;     // endpoint não documentado herdado de versões anteriores
@@ -170,6 +188,7 @@ struct ProviderInfo {
     std::string_view hosts;      // allowlist separada por vírgula
     std::string_view docsUrl;
     std::string_view note;       // estado/limite exibido nas configurações
+    std::string_view attribution; // crédito exigido pela fonte (ex.: "Letra do Unison")
     RightsPolicy rights;
 };
 const std::vector<ProviderInfo> &providerRegistry();
@@ -219,7 +238,7 @@ std::string fnv1a64Hex(std::string_view data);
 // ---------------------------------------------------------------- LRCLIB (API documentada)
 struct HttpRequest {
     std::string providerId;
-    std::string method = "GET"; // GET | POST | LEGACY (a plataforma roda as fontes alternativas herdadas)
+    std::string method = "GET"; // GET | POST | LEGACY (a plataforma roda KuGou, Migu e lyrics.ovh)
     std::string url;
     std::vector<std::pair<std::string, std::string>> headers; // podem conter chave: nunca registrar
     std::string body;
@@ -240,16 +259,25 @@ struct LookupResult {
     std::string detail;   // motivo curto, sem conteúdo da letra
     int retryAfterMs = 0;
     std::vector<std::string> attempts; // "lrclib:get:404", "lrclib:search:rejected:version_mismatch"...
+    // Crédito da fonte (Unison exige "Letra do Unison" + quem enviou, com links).
+    std::string sourceUrl, contributor, contributorUrl;
+    std::string matchedBy; // isrc | title | romaji | album | song_artist | linked_video
 };
 
 struct LookupConfig {
     bool lrclib = true;
-    bool legacy = true;   // NetEase, KuGou, QQ Music, Migu, lyrics.ovh (código de cada plataforma)
-    int maxRequests = 6;  // orçamento por faixa
+    bool unison = true;   // Unison (Better Lyrics): leitura sem chave, licença comunitária
+    bool netease = true;  // herdada (0.19.0): endpoint não documentado, só memória
+    bool qqmusic = true;  // herdada (0.19.0): endpoint não documentado, só memória
+    bool karalyr = true;  // Karalyr: API aberta compatível com LRCLIB (karaokê por palavra)
+    bool legacy = true;   // KuGou, Migu, lyrics.ovh (código de cada plataforma)
+    int maxRequests = 6;  // orçamento do LRCLIB por faixa
+    int timeoutMs = 4000; // por pedido (meta de 3–4 s por fonte)
     std::string userAgent = "TonalHub (https://github.com/mikerock12/tonal-hub)";
 };
 
-// Máquina de estados da busca: /api/get exato -> /api/search por variante -> fontes herdadas.
+// Máquina de estados da busca: LRCLIB /api/get -> Unison -> LRCLIB /api/search por variante ->
+// NetEase -> QQ Music -> Karalyr -> fontes herdadas da plataforma.
 // A plataforma chama next(), executa, entrega consume()/consumeLegacy() e repete até done().
 class LyricsLookup {
 public:
@@ -259,26 +287,42 @@ public:
     // Resultado das fontes herdadas: valida texto e etiqueta antes de aceitar.
     void consumeLegacy(bool found, bool instrumental, std::string_view providerId, std::string_view providerLabel,
                        std::string_view synced, std::string_view plain, bool hadNetworkError);
+    // Orçamento total esgotado (meta de 8 s por faixa): encerra sem inventar ausência quando houve erro.
+    void expire(std::string_view why);
     bool done() const { return m_done; }
     const LookupResult &result() const { return m_result; }
 
 private:
-    enum class Step { Get, Search, Legacy, Finished };
+    enum class Step { Get, Unison, Search, NetEase, NetEaseLyric, Qq, QqLyric, Karalyr, Legacy, Finished };
     void finish(std::string status, std::string detail = {});
-    bool acceptRecord(const json::Value &record, std::string_view how);
+    bool acceptRecord(const json::Value &record, std::string_view how, std::string_view provider = "lrclib");
+    bool acceptUnison(const json::Value &data);
+    void acceptText(std::string_view providerId, std::string_view label, std::string text, bool synced, const Candidate &c,
+                    int score, std::string_view matchedBy);
+    Step afterSearch() const;
+    void advanceFrom(Step step);
     TrackIdentity m_track;
     AliasTable m_aliases;
     LookupConfig m_config;
     std::vector<SearchVariant> m_variants;
     Step m_step = Step::Get;
+    Step m_pending = Step::Get; // passo do pedido em curso
     std::size_t m_variant = 0;
-    int m_requests = 0;
+    int m_requests = 0, m_stepQueries = 0;
+    std::string m_pickedId, m_pickedTitle, m_pickedArtist, m_pickedAlbum, m_pickedHow;
+    int m_pickedDurationMs = 0;
     bool m_hadError = false, m_rateLimited = false, m_awaiting = false, m_done = false;
     LookupResult m_result;
 };
 
+// Escolha de candidato em respostas de busca NetEase/QQ (exposta para testes): artista com apelidos,
+// título (inclusive kana romanizado) ou identidade pelo álbum. Retorna índice ou -1 e o motivo.
+int pickCatalogCandidate(const TrackIdentity &track, const std::vector<Candidate> &candidates, const AliasTable &aliases,
+                         std::string &how);
+
 // ---------------------------------------------------------------- traduções
-enum class TranslationKind { Official, Human, PublishedUnknown, ContextualAi, DeepL, Google, LocalUser };
+// ContextualAi e DeepL só existem para ler traduções guardadas pela 0.24.0; nenhuma é pedida.
+enum class TranslationKind { Official, Human, PublishedUnknown, ContextualAi, DeepL, Google, LocalUser, TranslationMemory };
 std::string_view translationKindId(TranslationKind kind);
 std::string_view translationKindLabel(TranslationKind kind);
 
@@ -300,16 +344,14 @@ struct Translation {
     std::string status = "unavailable"; // ready | partial | unavailable | unconfigured | rate_limited | not_needed | rights_restricted
     double completeness = 0;            // 0..1 das linhas com texto
     std::vector<std::string> warnings;  // códigos curtos, sem trechos da letra
-    std::vector<std::string> attempts;  // "openai:401", "deepl:ok"...
+    std::vector<std::string> attempts;  // "mymemory:quota", "google_web:ok", "google_web:chars:528"...
     std::string detail;
 };
 std::string serializeTranslation(const Translation &t);
 std::optional<Translation> parseTranslation(std::string_view jsonText);
 
 struct ProviderSettings {
-    std::string id;     // openai | anthropic | gemini | deepl | google_cloud | google_web
-    std::string apiKey; // só em memória; nunca serializado
-    std::string model;  // obrigatório para IA; validado [A-Za-z0-9._:-]
+    std::string id;     // google_web | mymemory
     bool enabled = false;
 };
 
@@ -317,17 +359,24 @@ struct ChainConfig {
     std::vector<ProviderSettings> providers; // na ordem automática; a plataforma inclui só os habilitados
     std::string manualProvider;              // "" = automático
     std::string target = std::string(kDefaultTarget);
-    std::string title, artist;               // contexto da obra para a IA/DeepL
-    int budgetMs = 120000;
+    std::string title, artist;               // só para diagnóstico; nunca enviados ao tradutor
+    int budgetMs = 10000;                    // meta: tentativa automática em até 8–10 s
     std::size_t maxChars = 60000;            // proteção por faixa
+    // Cota gratuita do MyMemory que ainda resta hoje neste aparelho (a plataforma conta e guarda por
+    // dia UTC). Sem saldo para a letra, a cadeia pula para o Google e registra "mymemory:daily_quota".
+    std::size_t myMemoryCharsLeft = 5000;
     const RightsPolicy *sourceRights = nullptr;
 };
 
-// Ordem automática de categorias (oficial/humana publicada -> IA -> DeepL -> Google oficial -> Google web).
+// Ordem automática (pedido do usuário, 09/12/2026): MyMemory até a cota diária gratuita acabar ->
+// Google Tradutor web (legado, em blocos). A tradução importada pelo
+// usuário e o cache são aplicados pela plataforma antes da cadeia.
 std::vector<std::string> automaticTranslationOrder();
-std::string_view promptText();
+// Par de idiomas do MyMemory para a letra ("ja" -> "ja|pt-BR"); vazio se o idioma não foi detectado.
+std::string myMemoryLangPair(std::string_view sourceLanguage, std::string_view target);
 
-// Pedido de tradução por provedor (um provedor; lotes com contexto, sem uma chamada por linha).
+// Pedido de tradução por provedor: blocos de linhas (sem uma chamada por linha), versos repetidos
+// enviados uma vez. Se o serviço não devolver o mesmo número de linhas, o bloco vira lacuna marcada.
 class TranslationJob {
 public:
     TranslationJob(std::vector<Line> lines, ProviderSettings provider, std::string target,
@@ -342,10 +391,9 @@ public:
 
 private:
     void buildBatches();
-    bool parseAi(std::string_view body, std::size_t batch);
-    bool parseDeepL(std::string_view body, std::size_t batch);
-    bool parseGoogleCloud(std::string_view body, std::size_t batch);
     bool parseGoogleWeb(std::string_view body, std::size_t batch);
+    bool parseMyMemory(std::string_view body, std::size_t batch);
+    bool applyBatch(const std::vector<std::string> &translated, std::size_t batch);
     std::vector<Line> m_lines;
     ProviderSettings m_provider;
     std::string m_target, m_title, m_artist, m_source;
@@ -353,7 +401,7 @@ private:
     std::vector<Batch> m_batches;
     std::size_t m_batch = 0;
     int m_attempt = 0;
-    bool m_repairing = false, m_done = false, m_ok = false;
+    bool m_done = false, m_ok = false;
     std::vector<TranslatedBlock> m_blocks;
     std::vector<std::string> m_warnings;
     HttpOutcome m_outcome;
@@ -385,6 +433,7 @@ private:
     Translation m_result;
     HttpOutcome m_lastOutcome;
     std::vector<std::string> m_attempts;
+    std::map<std::string, std::size_t> m_sentBy;
 };
 
 // Valida blocos contra as linhas (IDs conhecidos, ordem, duplicatas, cobertura, tamanho, cópia
@@ -422,6 +471,16 @@ struct ReferenceLink { std::string providerId, label, url; };
 std::vector<ReferenceLink> referenceLinks(const TrackIdentity &track, std::string_view lyricsLanguage = {});
 
 // ---------------------------------------------------------------- ponte JSON (JNI)
+// Rótulo da fonte com crédito ("Letra do Unison · enviada por X"), sem conteúdo da letra.
+std::string attributionText(const LookupResult &result);
+// Aviso para o painel quando a cadeia trocou de serviço (ex.: cota diária do MyMemory esgotada e a
+// tradução veio do Google). Vazio quando não há nada a informar.
+std::string translationNotice(const Translation &t);
+// Caracteres efetivamente enviados ao MyMemory por esta cadeia (a plataforma soma à cota do dia).
+std::size_t charsSentTo(const Translation &t, std::string_view providerId);
+// A cadeia informou cota do MyMemory esgotada (resposta do serviço ou saldo local zerado).
+bool myMemoryQuotaHit(const Translation &t);
+
 // Uma entrada para o Android: op + argumentos JSON -> resultado JSON. Windows usa a API C++.
 std::string dispatch(std::string_view op, std::string_view argsJson);
 

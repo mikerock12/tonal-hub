@@ -94,7 +94,7 @@ final class LyricView {
         }
         source.setOnClickListener(v -> {
             ArrayList<String> ids = new ArrayList<>(), names = new ArrayList<>();
-            ids.add(""); names.add("Tradução automática");
+            ids.add(""); names.add("Automática (MyMemory → Google)");
             JSONArray providers = LyricSettings.translationProviders(a);
             for (int i = 0; i < providers.length(); i++) {
                 JSONObject p = providers.optJSONObject(i);

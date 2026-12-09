@@ -78,13 +78,13 @@ ColumnLayout {
             id: sourcePick
             objectName: "translationSourcePicker"
             visible: selector.mode !== "original"
-            Layout.preferredWidth: 190
+            Layout.preferredWidth: 220
             font.pixelSize: 12
             textRole: "label"
             valueRole: "id"
-            // Só fontes implementadas e prontas para uso (chave guardada ou sem chave).
+            // Só serviços implementados e ligados (nenhum pede chave).
             model: {
-                let rows = [{id: "", label: "Tradução automática"}]
+                let rows = [{id: "", label: "Automática (MyMemory → Google)"}]
                 const list = selector.controller.translationProviders || []
                 for (const p of list)
                     if (p.implemented && p.id !== "user_import" && p.activation === "enabled")
@@ -107,5 +107,22 @@ ColumnLayout {
         wrapMode: Text.Wrap
         color: selector.muted
         font.pixelSize: 11
+    }
+    // Crédito exigido pelo Unison: link da letra e de quem a enviou.
+    Label {
+        objectName: "lyricSourceCredit"
+        readonly property var info: selector.controller.lyricSourceInfo || ({})
+        visible: selector.showSource && !!info.sourceUrl
+        Layout.fillWidth: true
+        textFormat: Text.StyledText
+        wrapMode: Text.Wrap
+        font.pixelSize: 11
+        color: selector.muted
+        linkColor: selector.accent
+        function esc(t) { return String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") }
+        text: "<a href=\"" + esc(info.sourceUrl) + "\">Ver no Unison</a>"
+              + (info.contributor ? " · enviada por " + (info.contributorUrl ? "<a href=\"" + esc(info.contributorUrl) + "\">" + esc(info.contributor) + "</a>" : esc(info.contributor)) : "")
+        onLinkActivated: link => Qt.openUrlExternally(link)
+        HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
     }
 }

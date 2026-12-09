@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Tonal VERSION 0.24.0 LANGUAGES C CXX)
+project(Tonal VERSION 0.25.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -345,7 +345,7 @@ if(BUILD_TESTING)
     set_tests_properties(drive_sync_cycle PROPERTIES TIMEOUT 120)
     add_executable(TonalCompanionTests tests/companion/CompanionTests.cpp)
     target_link_libraries(TonalCompanionTests PRIVATE tonal_companion)
-    qt_add_resources(TonalCompanionTests "companion_rules" PREFIX "/companion" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES resources/music-rules.json)
+    qt_add_resources(TonalCompanionTests "companion_rules" PREFIX "/companion" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES resources/music-rules.json resources/lyrics/aliases.json)
     if(MSVC)
         target_compile_options(TonalCompanionTests PRIVATE /utf-8)
     endif()
