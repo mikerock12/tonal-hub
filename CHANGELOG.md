@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.25.0 — 09/12/2026 (Letras e traduções gratuitas)
+
+- **IA, modelos e chaves removidos das letras e traduções:** OpenAI, Claude, Gemini, DeepL e Google Cloud saíram, com os campos de chave e modelo. As chaves guardadas pela 0.24.0 são apagadas uma vez na primeira abertura.
+- **Novas fontes gratuitas de letra:** Unison (Better Lyrics) e Karalyr, sem chave. O painel mostra o link da letra no Unison e quem a enviou. NetEase e QQ Music passam pela mesma validação de artista, título, versão e duração do LRCLIB, inclusive título em japonês romanizado e identificação pelo álbum.
+- **Tradução automática MyMemory → Google Tradutor:** o MyMemory traduz até acabar a cota gratuita do dia; então o Google Tradutor assume e o painel informa a troca. Versos vão em blocos, sem os tempos.
+- **Busca limitada a 8 s por música e tradução a 10 s.** Ausência de letra é lembrada por 30 min em lançamentos recentes e 6 h nos demais.
+- **Pedidos de letra sem cookies:** o NetEase mudava os resultados quando recebia de volta o próprio cookie, o que escondia letras existentes no Windows.
+- **Fontes das letras e das traduções:** fontes que funcionam de verdade, Testar fontes, links Buscar em outras fontes (Uta-Net, UtaTen, Genius…) e importação de letra ou tradução em TXT, LRC ou SRT.
+- Windows e Android em 0.25.0 (versionCode 70). UMAMI (HANABIE.): 4 de 11 faixas com letra nas fontes gratuitas. Detalhes e limites: [docs/LYRICS_FREE_SOURCES_0250.md](docs/LYRICS_FREE_SOURCES_0250.md).
+
 ## 0.24.0 — 09/12/2026 (Letras e traduções)
 
 - **Três modos no painel de letras (Tonalify e IndieTonal, Windows e Android):** Original, Original + tradução e Só tradução, no painel que já existia (página Letras, painel da música e tela cheia). A troca não interrompe a música, não busca a letra de novo e mantém sincronia, destaque e rolagem. O modo é lembrado entre sessões e músicas.

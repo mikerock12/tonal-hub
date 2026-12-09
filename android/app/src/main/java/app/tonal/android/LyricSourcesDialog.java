@@ -2,133 +2,236 @@ package app.tonal.android;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
+import android.net.Uri;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
+import java.util.HashMap;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
-/** Escolher fontes das letras das músicas (menu principal). A busca segue esta ordem. */
+/**
+ * Fontes das letras e das traduções (menu principal), 0.25.0: só fontes gratuitas, sem chave e sem IA.
+ * Mostra as fontes que funcionam de verdade, com o resultado do teste, os serviços de tradução (MyMemory
+ * até a cota gratuita do dia acabar, depois Google Tradutor), links para buscar a letra em outros sites e a
+ * importação de arquivo TXT/LRC/SRT. Os testes nunca guardam nem mostram o texto da letra.
+ */
 final class LyricSourcesDialog {
+    static final int IMPORT_LYRICS = 421, IMPORT_TRANSLATION = 422;
+    private static final int MAX_IMPORT = 256 * 1024;
+
     static void show(Activity a) {
         Ui ui = new Ui(a);
         LivingConfig cfg = LivingConfig.load(a);
         LinearLayout body = ui.column();
         ui.pad(body, 18, 8);
-        body.addView(ui.text("A busca tenta as fontes ligadas de cima para baixo e para na primeira que encontrar. As fontes da internet recebem só título, artista e duração.", 13, Ui.MUTED));
-        TextView count = ui.text("", 13, Ui.ACCENT_SOFT);
-        body.addView(count);
-        Runnable recount = () -> {
-            boolean[] all = {cfg.lyricLocalSidecar, cfg.lyricLrclib, cfg.lyricNetease, cfg.lyricKugou, cfg.lyricQqMusic, cfg.lyricMigu, cfg.lyricOvh};
-            int n = 0;
-            for (boolean b : all) if (b) n++;
-            count.setText(n == 0 ? "Nenhuma fonte ligada: as letras só aparecem se você importar manualmente." : n + " de 7 fontes ligadas");
-        };
-        body.addView(source(a, "1. Arquivo local", "Arquivo .lrc ou .txt ao lado da música. Nada sai do aparelho.", cfg.lyricLocalSidecar, on -> { cfg.lyricLocalSidecar = on; cfg.save(a); recount.run(); }));
-        body.addView(source(a, "2. LRCLIB", "Fonte principal, aberta, com letras sincronizadas.", cfg.lyricLrclib, on -> { cfg.lyricLrclib = on; cfg.save(a); recount.run(); }));
-        body.addView(source(a, "3. NetEase", "Alternativa com letras sincronizadas.", cfg.lyricNetease, on -> { cfg.lyricNetease = on; cfg.save(a); recount.run(); }));
-        body.addView(source(a, "4. KuGou", "Alternativa com letras sincronizadas.", cfg.lyricKugou, on -> { cfg.lyricKugou = on; cfg.save(a); recount.run(); }));
-        body.addView(source(a, "5. QQ Music", "Alternativa com letras sincronizadas.", cfg.lyricQqMusic, on -> { cfg.lyricQqMusic = on; cfg.save(a); recount.run(); }));
-        body.addView(source(a, "6. Migu", "Alternativa com letras sincronizadas.", cfg.lyricMigu, on -> { cfg.lyricMigu = on; cfg.save(a); recount.run(); }));
-        body.addView(source(a, "7. lyrics.ovh", "Última tentativa, só texto (sem sincronia).", cfg.lyricOvh, on -> { cfg.lyricOvh = on; cfg.save(a); recount.run(); }));
-        recount.run();
-        body.addView(ui.text("A mudança vale na próxima busca. Para buscar de novo a letra atual, use Atualizar letra na página da letra. Desde a 0.24.0 o LRCLIB confere artista (inclusive grafia japonesa, coreana e chinesa), título, versão e duração antes de aceitar a letra.", 12, Ui.MUTED));
-        body.addView(ui.text("NetEase, KuGou, QQ Music, Migu e lyrics.ovh não têm API pública oficial de letras: continuam disponíveis como nas versões anteriores, ficam só na memória e podem ser desligadas aqui.", 12, 0xffffcf8a));
-        translations(a, ui, body);
+        body.addView(ui.text("A busca tenta as fontes ligadas na ordem abaixo e para na primeira que tiver a letra desta versão. Elas recebem só título, artista, álbum e duração. Nenhuma pede conta ou chave.", 13, Ui.MUTED));
+
+        HashMap<String, TextView> status = new HashMap<>();
+        ui.space(body, 10);
+        body.addView(ui.title("Fontes de letras", 18));
+        JSONArray registry = LyricSettings.registry(a);
+        for (int i = 0; i < registry.length(); i++) {
+            JSONObject p = registry.optJSONObject(i);
+            if (p == null || !"lyrics".equals(p.optString("role")) || !p.optBoolean("implemented")) continue;
+            String id = p.optString("id");
+            if (!hasFlag(id)) continue;
+            Switch sw = source(a, p.optString("label"), note(id, p), flag(cfg, id), on -> { setFlag(cfg, id, on); cfg.save(a); });
+            sw.setTag("lyric-source-" + id);
+            body.addView(sw);
+            TextView st = ui.text("", 12, Ui.ACCENT_SOFT);
+            st.setTag("lyric-source-status-" + id);
+            body.addView(st);
+            status.put(id, st);
+        }
+        body.addView(ui.text("NetEase, QQ Music, KuGou e Migu não têm API pública oficial de letras: continuam como nas versões anteriores, ficam só na memória e podem ser desligadas. O Unison mostra o link da letra e quem a enviou.", 12, 0xffffcf8a));
+
+        ui.space(body, 16);
+        body.addView(ui.title("Tradução para português", 18));
+        body.addView(ui.text("Automática: MyMemory enquanto houver cota gratuita no dia; quando acaba, o Google Tradutor assume e o painel avisa. A tradução é feita em blocos de versos, sem enviar os tempos.", 12, Ui.MUTED));
+        JSONArray translators = LyricSettings.translationProviders(a);
+        for (int i = 0; i < translators.length(); i++) {
+            JSONObject p = translators.optJSONObject(i);
+            String id = p.optString("id");
+            if (!p.optBoolean("implemented") || "user_import".equals(id)) continue;
+            Switch sw = source(a, p.optString("label"), p.optString("quotaText", p.optString("note")), p.optBoolean("enabled"), on -> LyricSettings.setEnabled(a, id, on));
+            sw.setTag("translation-provider-" + id);
+            body.addView(sw);
+            TextView st = ui.text("", 12, Ui.ACCENT_SOFT);
+            st.setTag("translation-status-" + id);
+            body.addView(st);
+            status.put("t:" + id, st);
+        }
+
+        MusicStore store = MusicStore.get(a);
+        String title = store.current.optString("title"), artist = store.current.optString("artist");
+        ui.space(body, 16);
+        body.addView(ui.title("Buscar em outras fontes", 18));
+        if (title.isEmpty() || artist.isEmpty()) {
+            body.addView(ui.text("Toque uma música para ver links de busca da letra dela em outros sites.", 12, Ui.MUTED));
+        } else {
+            body.addView(ui.text("Abre a busca no navegador. O Tonal não copia letras desses sites: se encontrar, importe o arquivo ou cole a letra.", 12, Ui.MUTED));
+            JSONObject args = new JSONObject();
+            MusicStore.put(args, "title", title); MusicStore.put(args, "artist", artist); MusicStore.put(args, "album", store.current.optString("album"));
+            MusicStore.put(args, "durationMs", store.current.optInt("durationMs"));
+            JSONArray links = LyricsNative.call("referenceLinks", args).optJSONArray("links");
+            LinearLayout row = null;
+            for (int i = 0; links != null && i < links.length(); i++) {
+                JSONObject l = links.optJSONObject(i);
+                String url = l.optString("url");
+                if (!url.startsWith("https://")) continue;
+                if (row == null || row.getChildCount() >= 2) { row = ui.row(); body.addView(row); }
+                TextView b = ui.action(l.optString("label"), () -> {
+                    try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
+                    catch (Exception e) { Toast.makeText(a, "Nenhum navegador disponível", Toast.LENGTH_SHORT).show(); }
+                });
+                b.setTag("reference-link-" + l.optString("id"));
+                ui.weight(row, b);
+            }
+        }
+
+        ui.space(body, 16);
+        LinearLayout actions = ui.row();
+        TextView test = ui.action("Testar fontes", () -> {});
+        test.setTag("test-lyric-sources");
+        ui.weight(actions, test);
+        TextView importLyrics = ui.action("Importar letra", () -> pick(a, IMPORT_LYRICS));
+        importLyrics.setTag("import-lyrics-file");
+        ui.weight(actions, importLyrics);
+        TextView importTranslation = ui.action("Importar tradução", () -> pick(a, IMPORT_TRANSLATION));
+        importTranslation.setTag("import-translation-file");
+        ui.weight(actions, importTranslation);
+        body.addView(actions);
+        body.addView(ui.text("Testar fontes busca a música atual (ou uma faixa de referência) em cada fonte, uma por vez, e traduz duas linhas curtas. Arquivos aceitos: TXT, LRC e SRT de até 256 KiB.", 12, Ui.MUTED));
+
+        boolean[] running = {false};
+        ui.clickable(test, () -> {
+            if (running[0]) return;
+            running[0] = true;
+            test.setText("Testando…");
+            String tTitle = title.isEmpty() || artist.isEmpty() ? "Bohemian Rhapsody" : title;
+            String tArtist = title.isEmpty() || artist.isEmpty() ? "Queen" : artist;
+            String tAlbum = title.isEmpty() || artist.isEmpty() ? "A Night at the Opera" : store.current.optString("album");
+            int tDuration = title.isEmpty() || artist.isEmpty() ? 354000 : store.current.optInt("durationMs");
+            for (TextView v : status.values()) v.setText("Na fila do teste…");
+            new Thread(() -> {
+                for (String key : status.keySet().toArray(new String[0])) {
+                    TextView v = status.get(key);
+                    String text;
+                    if (key.startsWith("t:")) {
+                        String id = key.substring(2);
+                        a.runOnUiThread(() -> v.setText("Traduzindo…"));
+                        JSONObject r = MusicLyrics.probeTranslation(a, id);
+                        String s = r.optString("status");
+                        text = ("ready".equals(s) ? "Traduziu" : "rate_limited".equals(s) || "quota".equals(r.optString("detail")) ? "Cota esgotada agora" : "Não traduziu agora (" + (s.isEmpty() ? "sem resposta" : s) + ")")
+                            + " • " + seconds(r.optLong("ms"));
+                        if (!r.optString("notice").isEmpty()) text += " • " + r.optString("notice");
+                    } else {
+                        a.runOnUiThread(() -> v.setText("Buscando…"));
+                        JSONObject r = MusicLyrics.probeLyrics(a, key, tTitle, tArtist, tAlbum, tDuration);
+                        String s = r.optString("status");
+                        text = (r.optBoolean("found") ? "Encontrou a letra" + (r.optBoolean("synced") ? " sincronizada" : " (sem tempos)")
+                                : "rate_limited".equals(s) ? "Limite de uso agora" : "unavailable".equals(s) ? "Sem resposta agora" : "Sem esta letra")
+                            + " • " + seconds(r.optLong("ms"));
+                    }
+                    String shown = text;
+                    a.runOnUiThread(() -> v.setText(shown));
+                }
+                a.runOnUiThread(() -> { running[0] = false; test.setText("Testar fontes"); });
+            }, "TonalLyricSourceTest").start();
+        });
+
         ScrollView scroll = new ScrollView(a);
         scroll.addView(body);
         new AlertDialog.Builder(a).setTitle("Fontes das letras e das traduções").setView(scroll).setPositiveButton("Fechar", null).show();
     }
 
-    /** 0.24.0: fontes de tradução. Chaves vão ao Keystore (Secrets "lyrics") e nunca voltam à tela. */
-    private static void translations(Activity a, Ui ui, LinearLayout body) {
-        ui.space(body, 16);
-        body.addView(ui.title("Traduções para português", 18));
-        body.addView(ui.text("Ordem automática: IA contextual (OpenAI, Anthropic, Gemini) → DeepL → Google Cloud → Google Tradutor (web). Fontes pagas só funcionam com a sua própria chave e são cobradas na sua conta do serviço.", 12, Ui.MUTED));
-        LinearLayout list = ui.column();
-        body.addView(list);
-        Runnable[] fill = new Runnable[1];
-        fill[0] = () -> {
-            list.removeAllViews();
-            org.json.JSONArray providers = LyricSettings.translationProviders(a);
-            for (int i = 0; i < providers.length(); i++) {
-                org.json.JSONObject p = providers.optJSONObject(i);
-                String id = p.optString("id");
-                if (!p.optBoolean("implemented") || "user_import".equals(id)) continue;
-                LinearLayout card = ui.column();
-                ui.pad(card, 12, 10);
-                ui.rounded(card, Ui.CARD, 12);
-                card.setTag("translation-provider-" + id);
-                String state;
-                switch (p.optString("activation")) {
-                    case "enabled": state = "Ativa"; break;
-                    case "not_configured": state = p.optBoolean("needsCredential") ? "Precisa de chave" : "Não configurada"; break;
-                    case "degraded": state = "Pausada após falhas"; break;
-                    case "pending_license": state = "Depende de licença"; break;
-                    default: state = "Desligada";
+    private static String seconds(long ms) { return String.format(java.util.Locale.forLanguageTag("pt-BR"), "%.1f s", ms / 1000.0); }
+
+    private static void pick(Activity a, int request) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+            .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"text/*", "application/octet-stream", "application/x-subrip"});
+        try { a.startActivityForResult(i, request); } catch (Exception e) { Toast.makeText(a, "Nenhum seletor de arquivos disponível", Toast.LENGTH_SHORT).show(); }
+    }
+
+    /** Resultado do seletor: lê até 256 KiB em UTF-8 fora da UI e entrega à página da música aberta. */
+    static void importResult(Activity a, int request, int result, Intent data) {
+        if ((request != IMPORT_LYRICS && request != IMPORT_TRANSLATION) || result != Activity.RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        new Thread(() -> {
+            String text = null, error = null;
+            try (java.io.InputStream in = a.getContentResolver().openInputStream(uri)) {
+                if (in == null) throw new java.io.IOException();
+                byte[] buf = new byte[MAX_IMPORT + 1];
+                int n = 0, r;
+                while (n < buf.length && (r = in.read(buf, n, buf.length - n)) > 0) n += r;
+                if (n > MAX_IMPORT) error = "Arquivo maior que 256 KiB.";
+                else {
+                    int start = n >= 3 && (buf[0] & 0xff) == 0xEF && (buf[1] & 0xff) == 0xBB && (buf[2] & 0xff) == 0xBF ? 3 : 0;
+                    text = new String(buf, start, n - start, java.nio.charset.StandardCharsets.UTF_8);
+                    if (text.trim().isEmpty()) { text = null; error = "Arquivo vazio."; }
                 }
-                card.addView(source(a, "   " + p.optString("label") + " · " + state, p.optString("note"), p.optBoolean("enabled"), on -> { LyricSettings.setEnabled(a, id, on); fill[0].run(); }));
-                if (p.optBoolean("needsCredential")) {
-                    LinearLayout row = ui.row();
-                    android.widget.EditText key = new android.widget.EditText(a);
-                    key.setTag("translation-key-" + id);
-                    key.setSingleLine(true);
-                    key.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-                    key.setHint(p.optBoolean("hasKey") ? "Chave guardada • digite outra para trocar" : "Cole a sua chave de API");
-                    key.setTextColor(Ui.TEXT);
-                    key.setHintTextColor(Ui.MUTED);
-                    ui.weight(row, key);
-                    row.addView(ui.action("Salvar", () -> {
-                        String value = key.getText().toString().trim();
-                        if (value.isEmpty()) return;
-                        boolean ok = LyricSettings.setKey(a, id, value);
-                        key.setText("");
-                        android.widget.Toast.makeText(a, ok ? "Chave guardada no aparelho" : "Não foi possível guardar a chave", android.widget.Toast.LENGTH_SHORT).show();
-                        fill[0].run();
-                    }));
-                    if (p.optBoolean("hasKey")) row.addView(ui.action("Remover", () -> { LyricSettings.clearKey(a, id); fill[0].run(); }));
-                    card.addView(row);
-                }
-                if (p.optBoolean("needsModel")) {
-                    android.widget.EditText model = new android.widget.EditText(a);
-                    model.setTag("translation-model-" + id);
-                    model.setSingleLine(true);
-                    model.setText(p.optString("model"));
-                    model.setHint("Modelo (nome exato no serviço)");
-                    model.setTextColor(Ui.TEXT);
-                    model.setHintTextColor(Ui.MUTED);
-                    model.setOnFocusChangeListener((v, focus) -> { if (!focus) LyricSettings.setModel(a, id, model.getText().toString()); });
-                    card.addView(model);
-                }
-                android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(-1, -2);
-                lp.topMargin = ui.dp(8);
-                list.addView(card, lp);
-            }
-        };
-        fill[0].run();
-        ui.space(body, 16);
-        body.addView(ui.title("Fontes que dependem de contrato", 18));
-        body.addView(ui.text("Registradas, mas desligadas até existir licença ou acordo com o serviço. O Tonal não copia letras desses sites.", 12, Ui.MUTED));
-        org.json.JSONArray all = LyricSettings.registry(a);
-        for (int i = 0; i < all.length(); i++) {
-            org.json.JSONObject p = all.optJSONObject(i);
-            if (!"lyrics".equals(p.optString("role")) || p.optBoolean("implemented")) continue;
-            body.addView(ui.text("• " + p.optString("label") + (p.optString("note").isEmpty() ? "" : " — " + p.optString("note")), 12, Ui.TEXT));
+            } catch (Exception e) { error = "Não foi possível ler o arquivo."; }
+            String content = text, failure = error;
+            a.runOnUiThread(() -> {
+                String msg = failure != null ? failure : MusicPanel.importFromFile(a, content, request == IMPORT_TRANSLATION);
+                Toast.makeText(a, msg, Toast.LENGTH_LONG).show();
+            });
+        }, "TonalLyricImport").start();
+    }
+
+    private static boolean hasFlag(String id) {
+        switch (id) { case "local": case "lrclib": case "unison": case "netease": case "qqmusic": case "karalyr": case "kugou": case "migu": case "lyricsovh": return true; default: return false; }
+    }
+    private static boolean flag(LivingConfig c, String id) {
+        switch (id) {
+            case "local": return c.lyricLocalSidecar;
+            case "lrclib": return c.lyricLrclib;
+            case "unison": return c.lyricUnison;
+            case "netease": return c.lyricNetease;
+            case "qqmusic": return c.lyricQqMusic;
+            case "karalyr": return c.lyricKaralyr;
+            case "kugou": return c.lyricKugou;
+            case "migu": return c.lyricMigu;
+            default: return c.lyricOvh;
         }
+    }
+    private static void setFlag(LivingConfig c, String id, boolean on) {
+        switch (id) {
+            case "local": c.lyricLocalSidecar = on; break;
+            case "lrclib": c.lyricLrclib = on; break;
+            case "unison": c.lyricUnison = on; break;
+            case "netease": c.lyricNetease = on; break;
+            case "qqmusic": c.lyricQqMusic = on; break;
+            case "karalyr": c.lyricKaralyr = on; break;
+            case "kugou": c.lyricKugou = on; break;
+            case "migu": c.lyricMigu = on; break;
+            default: c.lyricOvh = on;
+        }
+    }
+    private static String note(String id, JSONObject p) {
+        if ("local".equals(id)) return "Arquivo .lrc ou .txt ao lado da música. Nada sai do aparelho.";
+        String n = p.optString("note");
+        return n.isEmpty() ? "Gratuita, sem chave." : n;
     }
 
     private static Switch source(Activity a, String name, String hint, boolean on, java.util.function.Consumer<Boolean> change) {
         Switch sw = new Switch(a);
         android.text.SpannableStringBuilder text = new android.text.SpannableStringBuilder(name);
         int start = text.length();
-        text.append('\n').append(hint);
-        text.setSpan(new android.text.style.RelativeSizeSpan(0.82f), start, text.length(), 0);
-        text.setSpan(new android.text.style.ForegroundColorSpan(Ui.MUTED), start, text.length(), 0);
+        if (hint != null && !hint.isEmpty()) {
+            text.append('\n').append(hint);
+            text.setSpan(new android.text.style.RelativeSizeSpan(0.82f), start, text.length(), 0);
+            text.setSpan(new android.text.style.ForegroundColorSpan(Ui.MUTED), start, text.length(), 0);
+        }
         sw.setText(text);
         sw.setTextColor(Ui.TEXT);
         sw.setTextSize(15);
         sw.setChecked(on);
-        sw.setPadding(0, 12, 0, 12);
-        sw.setTag("lyric-source-" + name.substring(3).toLowerCase(java.util.Locale.ROOT).replace(' ', '-'));
+        sw.setPadding(0, 12, 0, 4);
         sw.setOnCheckedChangeListener((v, checked) -> change.accept(checked));
         return sw;
     }

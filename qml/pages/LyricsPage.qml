@@ -185,7 +185,7 @@ Item {
         Label {
             width: parent.width
             visible: root.wantsTranslation
-            text: qsTr("Para traduzir, a letra é enviada à fonte de tradução ativa (IA com a sua chave, DeepL ou Google). Traduções automáticas podem conter erros.")
+            text: qsTr("Para traduzir, os versos vão sem os tempos ao MyMemory e, quando a cota gratuita do dia acaba, ao Google Tradutor. Traduções automáticas podem conter erros.")
             color: Theme.textSecondary
             font.pixelSize: 11
             wrapMode: Text.Wrap

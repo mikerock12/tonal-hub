@@ -256,10 +256,16 @@ final class LyricsProviders {
     /** Executes enabled alternative providers sequentially on the worker thread. */
     static Match searchAlternatives(String title, String artist, int durationMs, LivingConfig cfg,
                                     HttpGet http, java.util.function.Consumer<String> onStatus) {
+        return searchAlternatives(title, artist, durationMs, cfg, http, onStatus, false);
+    }
+
+    /** engineCatalogs = NetEase e QQ Music já consultados pelo motor compartilhado (0.25.0): não repete. */
+    static Match searchAlternatives(String title, String artist, int durationMs, LivingConfig cfg,
+                                    HttpGet http, java.util.function.Consumer<String> onStatus, boolean engineCatalogs) {
         String cleanTitle = cleanTrackName(title), cleanArtist = artist == null ? "" : artist.trim();
         if (cleanTitle.isEmpty() || cleanArtist.isEmpty()) return null;
 
-        if (cfg.lyricNetease) {
+        if (cfg.lyricNetease && !engineCatalogs) {
             if (onStatus != null) onStatus.accept("Buscando letra em fonte alternativa (NetEase)…");
             try {
                 String search = http.fetch("https://music.163.com/api/search/get?s=" + enc(cleanArtist + " " + cleanTitle) + "&type=1&limit=5", null);
@@ -286,7 +292,7 @@ final class LyricsProviders {
             } catch (Exception ignored) {}
         }
 
-        if (cfg.lyricQqMusic) {
+        if (cfg.lyricQqMusic && !engineCatalogs) {
             if (onStatus != null) onStatus.accept("Buscando letra em fonte alternativa (QQ Music)…");
             try {
                 String search = http.fetch("https://c.y.qq.com/soso/fcgi-bin/client_search_cp?w=" + enc(cleanArtist + " " + cleanTitle) + "&format=json&n=5", null);

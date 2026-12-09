@@ -2,6 +2,7 @@
 // Texto sempre cruza a fronteira como byte[] UTF-8: as funções *StringUTF* do JNI usam
 // UTF-8 modificado e corromperiam emojis e caracteres fora do plano básico das letras.
 // Máquinas de estado vivem em handles (new/free) e a plataforma executa os pedidos HTTP.
+#include <algorithm>
 #include "lyrics/LyricsEngine.hpp"
 
 #include <jni.h>
@@ -81,6 +82,10 @@ JNIEXPORT jlong JNICALL Java_app_tonal_android_LyricsNative_lookupNew(JNIEnv *en
     for (std::size_t i = 0; i < credits.size() && i < 16; ++i) t.artists.push_back(credits.at(i).str());
     LookupConfig config;
     config.lrclib = a["lrclib"].flag(true);
+    config.unison = a["unison"].flag(true);
+    config.netease = a["netease"].flag(true);
+    config.qqmusic = a["qqmusic"].flag(true);
+    config.karalyr = a["karalyr"].flag(true);
     config.legacy = a["legacy"].flag(true);
     config.userAgent = a["userAgent"].str(config.userAgent);
     const AliasTable aliases = parseAliasTable(a["aliases"].isObject() ? json::serialize(a["aliases"]) : std::string());
@@ -116,8 +121,15 @@ JNIEXPORT jbyteArray JNICALL Java_app_tonal_android_LyricsNative_lookupResult(JN
         .set("sourceKind", json::Value::of(r.sourceKind)).set("text", json::Value::of(r.text)).set("matchedTitle", json::Value::of(r.matchedTitle))
         .set("matchedArtist", json::Value::of(r.matchedArtist)).set("matchedAlbum", json::Value::of(r.matchedAlbum))
         .set("matchedDurationMs", json::Value::of(r.matchedDurationMs)).set("score", json::Value::of(r.score)).set("status", json::Value::of(r.status))
-        .set("detail", json::Value::of(r.detail)).set("retryAfterMs", json::Value::of(r.retryAfterMs)).set("attempts", attempts);
+        .set("detail", json::Value::of(r.detail)).set("retryAfterMs", json::Value::of(r.retryAfterMs)).set("attempts", attempts)
+        .set("sourceUrl", json::Value::of(r.sourceUrl)).set("contributor", json::Value::of(r.contributor))
+        .set("contributorUrl", json::Value::of(r.contributorUrl)).set("matchedBy", json::Value::of(r.matchedBy))
+        .set("attribution", json::Value::of(attributionText(r)));
     return toBytes(env, json::serialize(v));
+}
+
+JNIEXPORT void JNICALL Java_app_tonal_android_LyricsNative_lookupExpire(JNIEnv *env, jclass, jlong handle, jbyteArray why) {
+    if (handle) reinterpret_cast<LyricsLookup *>(handle)->expire(fromBytes(env, why));
 }
 
 JNIEXPORT void JNICALL Java_app_tonal_android_LyricsNative_lookupFree(JNIEnv *, jclass, jlong handle) {
@@ -135,11 +147,12 @@ JNIEXPORT jlong JNICALL Java_app_tonal_android_LyricsNative_chainNew(JNIEnv *env
     config.target = a["target"].str(std::string(kDefaultTarget));
     config.title = a["title"].str();
     config.artist = a["artist"].str();
-    config.budgetMs = static_cast<int>(a["budgetMs"].num(120000));
+    config.budgetMs = static_cast<int>(a["budgetMs"].num(10000));
+    config.myMemoryCharsLeft = static_cast<std::size_t>(std::max(0.0, a["myMemoryCharsLeft"].num(5000)));
     const json::Value &providers = a["providers"];
     for (std::size_t i = 0; i < providers.size() && i < 16; ++i) {
         const json::Value &p = providers.at(i);
-        config.providers.push_back({p["id"].str(), p["apiKey"].str(), p["model"].str(), p["enabled"].flag(true)});
+        config.providers.push_back({p["id"].str(), p["enabled"].flag(true)});
     }
     if (a["rights"].isObject()) {
         holder->rights.translationAllowed = a["rights"]["translationAllowed"].flag(true);

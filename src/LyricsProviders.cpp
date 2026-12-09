@@ -30,6 +30,9 @@ QString userAgent() {
 QNetworkRequest makeRequest(const QUrl &url, const QByteArray &referer = {}) {
   QNetworkRequest req(url);
   req.setHeader(QNetworkRequest::UserAgentHeader, userAgent());
+  // Sem cookies (o NetEase muda os resultados quando o cookie da sessão volta; nenhuma fonte precisa dele).
+  req.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
+  req.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
   if (!referer.isEmpty())
     req.setRawHeader("Referer", referer);
   req.setTransferTimeout(kRequestTimeoutMs);
@@ -76,6 +79,8 @@ ProviderConfig ProviderConfig::load() {
   ProviderConfig c;
   c.localSidecar = qs.value(QStringLiteral("localSidecar"), true).toBool();
   c.lrclib = qs.value(QStringLiteral("lrclib"), true).toBool();
+  c.unison = qs.value(QStringLiteral("unison"), true).toBool();
+  c.karalyr = qs.value(QStringLiteral("karalyr"), true).toBool();
   c.netease = qs.value(QStringLiteral("netease"), true).toBool();
   c.kugou = qs.value(QStringLiteral("kugou"), true).toBool();
   c.qqmusic = qs.value(QStringLiteral("qqmusic"), true).toBool();
@@ -90,6 +95,8 @@ void ProviderConfig::save() const {
   qs.beginGroup(QStringLiteral("lyricProviders"));
   qs.setValue(QStringLiteral("localSidecar"), localSidecar);
   qs.setValue(QStringLiteral("lrclib"), lrclib);
+  qs.setValue(QStringLiteral("unison"), unison);
+  qs.setValue(QStringLiteral("karalyr"), karalyr);
   qs.setValue(QStringLiteral("netease"), netease);
   qs.setValue(QStringLiteral("kugou"), kugou);
   qs.setValue(QStringLiteral("qqmusic"), qqmusic);
@@ -102,6 +109,8 @@ QVariantMap ProviderConfig::toVariantMap() const {
   return {
       {"localSidecar", localSidecar},
       {"lrclib", lrclib},
+      {"unison", unison},
+      {"karalyr", karalyr},
       {"netease", netease},
       {"kugou", kugou},
       {"qqmusic", qqmusic},
@@ -114,6 +123,8 @@ ProviderConfig ProviderConfig::fromVariantMap(const QVariantMap &m) {
   ProviderConfig c;
   if (m.contains(QStringLiteral("localSidecar"))) c.localSidecar = m.value(QStringLiteral("localSidecar")).toBool();
   if (m.contains(QStringLiteral("lrclib"))) c.lrclib = m.value(QStringLiteral("lrclib")).toBool();
+  if (m.contains(QStringLiteral("unison"))) c.unison = m.value(QStringLiteral("unison")).toBool();
+  if (m.contains(QStringLiteral("karalyr"))) c.karalyr = m.value(QStringLiteral("karalyr")).toBool();
   if (m.contains(QStringLiteral("netease"))) c.netease = m.value(QStringLiteral("netease")).toBool();
   if (m.contains(QStringLiteral("kugou"))) c.kugou = m.value(QStringLiteral("kugou")).toBool();
   if (m.contains(QStringLiteral("qqmusic"))) c.qqmusic = m.value(QStringLiteral("qqmusic")).toBool();

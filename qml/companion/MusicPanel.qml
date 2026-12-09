@@ -488,7 +488,7 @@ Dialog {
                 }
                 LyricModeSelector { Layout.fillWidth: true; controller: panel.controller; onModeChosen: panel.ensureLyrics() }
                 Label { text: panel.controller.lyricStatus; textFormat: Text.PlainText; wrapMode: Text.WordWrap; Layout.fillWidth: true; color: "#b5c9d6" }
-                Label { text: "Buscar envia título/artista ao LRCLIB e às fontes alternativas ativadas; traduzir envia a letra à fonte de tradução ativa (IA com a sua chave, DeepL ou Google)."; wrapMode: Text.WordWrap; Layout.fillWidth: true; font.pixelSize: 11; color: "#a3b8c8" }
+                Label { text: "Buscar envia título/artista ao LRCLIB e às fontes alternativas ativadas; traduzir envia os versos, sem os tempos, ao MyMemory e, quando a cota gratuita do dia acaba, ao Google Tradutor."; wrapMode: Text.WordWrap; Layout.fillWidth: true; font.pixelSize: 11; color: "#a3b8c8" }
                 RowLayout {
                     ComboBox { model:stage.modes; Component.onCompleted: currentIndex=Math.max(0,model.indexOf(panel.controller.background)); onActivated: {panel.controller.background=currentText;panel.audioEngine.visualizerActive=panel.visible && tabs.currentIndex===2 && songPages.currentIndex===1 && (currentText==="Ondas"||currentText==="Espectro");stage.requestPaint()} }
                     Button { text: "Escolher foto da banda"; onClicked: photoPicker.open() }
