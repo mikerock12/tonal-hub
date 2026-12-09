@@ -1,0 +1,28 @@
+{
+  "version": "0.25.1",
+  "androidVersionCode": 71,
+  "date": "2026-12-09",
+  "scope": "Correção da tradução no Android: pedidos sem User-Agent do Tonal recebiam 302 do Google (captcha); 3xx de tradutor passa a encerrar o serviço na hora.",
+  "rootCause": "HttpURLConnection do Android envia User-Agent Dalvik/…; translate.googleapis.com responde 302 para google.com/sorry. A 0.25.0 tratava o 302 como bloco recusado e refazia verso a verso até estourar 10 s. A cota do MyMemory já vinha esgotada pelo IP (HTTP 429 com aviso), então nenhuma fonte traduzia.",
+  "engine": {
+    "lyricsEngineChecks": "TonalLyricsEngineChecks: 225 checagens, 0 falhas (novas: User-Agent nos pedidos MyMemory e Google; 302 encerra o Google sem novos pedidos e o aviso diz que o Google não respondeu)."
+  },
+  "windows": {
+    "build": "cmake --build out/build/release sem erros.",
+    "ctest": "26/26 aprovados na rodada serial final (319,9 s). Rodada anterior com -j 4 e o emulador ligado: text_playlist_import, spotify_recovery (timeout) e audio_integration falharam; repetidos em série, os dois primeiros passaram. audio_integration ('no output underrun while reading ahead…') falhou com o emulador e os daemons do Gradle ainda ocupando a CPU e passou após encerrá-los. Nenhum código de áudio foi alterado.",
+    "liveLyrics": "TonalCompanionTests --live-lyrics com 3 faixas de UMAMI: 1 letra (LRCLIB, 69 versos) traduzida pelo Google, 69/69, 447 ms, com o aviso da cota do MyMemory; 2 sem letra nas fontes gratuitas, como na 0.25.0.",
+    "portable": "Tonal-Hub-0.25.1-local: TonalHub, IndieTonal e Tonalify iniciam (smoke offscreen, exit 0), ZIP com CRC íntegro e igual à pasta (1.439 arquivos), executáveis iguais ao build, sem arquivos privados."
+  },
+  "android": {
+    "liveTranslationAvd": "docs/lyrics-live-android-0251.json: AVD Tonal_Local_20261015, rede real, 5 letras. 0.25.0: 0/5 (só Google: todos os pedidos 302; automática: mymemory:quota + google_web:time_budget). 0.25.1: 5/5 prontas, cobertura 100% (só Google 119–1.430 ms; automática 118–2.264 ms, Google com aviso de cota).",
+    "lyricPipelineTests": "Aprovado na AVD, com Google sintético que responde 302 a pedidos sem o User-Agent do Tonal (check translation_requests_carry_tonal_user_agent).",
+    "notRun": "Não testado no aparelho físico do usuário nem em outra operadora."
+  },
+  "limits": [
+    "Sem aparelho físico; a AVD usa o IP do PC, não o da operadora do celular.",
+    "Google Tradutor web e MyMemory são serviços gratuitos não contratados; o Google pode voltar a pedir verificação para um IP com muitos pedidos.",
+    "A cota do MyMemory é por IP; no celular pode vir esgotada desde a primeira música.",
+    "Sem Spotify autenticado nesta correção."
+  ],
+  "toolsInstalled": "Nenhum aplicativo ou ferramenta adicional instalado ou baixado no PC."
+}

@@ -516,6 +516,42 @@ int main() {
         require(translationNotice(chain.result()).find("MyMemory indisponível agora") == 0, "aviso de indisponibilidade passageira");
     }
     {
+        // 0.25.1: todo pedido da cadeia leva o User-Agent do Tonal (o Google manda "Dalvik/…" ao captcha).
+        ChainConfig cfg;
+        cfg.userAgent = "TonalHub/9.9 (teste)";
+        cfg.providers.push_back({"mymemory", true});
+        cfg.providers.push_back({"google_web", true});
+        TranslationChain chain(lines, cfg);
+        auto r = chain.next(0);
+        auto hasUa = [&](const std::optional<HttpRequest> &q) {
+            if (!q) return false;
+            for (const auto &[k, v] : q->headers) if (k == "User-Agent" && v == cfg.userAgent) return true;
+            return false;
+        };
+        require(hasUa(r), "MyMemory recebe o User-Agent do Tonal");
+        chain.consume(429, "", R"({"responseData":{"translatedText":"MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS FOR TODAY."}})");
+        r = chain.next(10);
+        require(hasUa(r) && r->providerId == "google_web", "Google recebe o User-Agent do Tonal");
+    }
+    {
+        // Google redireciona para /sorry (captcha): o serviço é encerrado no primeiro pedido, sem refazer
+        // verso a verso até estourar o orçamento, e o aviso diz que o Google não respondeu.
+        ChainConfig cfg;
+        cfg.myMemoryCharsLeft = 0;
+        cfg.providers.push_back({"mymemory", true});
+        cfg.providers.push_back({"google_web", true});
+        TranslationChain chain(lines, cfg);
+        auto r = chain.next(0);
+        require(r && r->providerId == "google_web", "sem saldo do dia vai direto ao Google");
+        chain.consume(302, "", "");
+        require(!chain.next(10), "redirecionamento encerra o Google sem novos pedidos");
+        const Translation t = chain.result();
+        bool redirected = false;
+        for (const auto &a : t.attempts) redirected = redirected || a == "google_web:redirected";
+        require(redirected && t.status == "unavailable", "tentativa registrada como redirected");
+        require(translationNotice(t).find("o Google Tradutor não respondeu agora") != std::string::npos, "aviso honesto quando o Google recusa");
+    }
+    {
         // Saldo do dia zerado: nem chega a consultar o MyMemory.
         ChainConfig cfg;
         cfg.myMemoryCharsLeft = 10;

@@ -1,6 +1,11 @@
 # Contexto do Tonal Hub
 
-Atualizado em **09/12/2026**. Versão de trabalho **Windows 0.25.0 e Android 0.25.0**, versionCode 70.
+Atualizado em **09/12/2026**. Versão de trabalho **Windows 0.25.1 e Android 0.25.1**, versionCode 71.
+
+0.25.1 (tradução no Android):
+- **User-Agent em toda a cadeia:** `ChainConfig.userAgent` → `TranslationJob::setUserAgent` → cabeçalho em cada pedido. No Android, `MusicLyrics.withUserAgent` também garante o cabeçalho na execução. Sem ele o `HttpURLConnection` manda `Dalvik/…` e o Google responde 302 para `/sorry` (captcha).
+- **3xx encerra o tradutor:** `google_web:redirected`, sem refazer verso a verso.
+- **Teste ao vivo no emulador:** ação `lyricLiveTranslation` do benchmark (`LyricLiveTranslation.java`), listas de versos só no aparelho de teste, relatório só com metadados.
 
 0.25.0 (letras e traduções gratuitas):
 - **Sem IA e sem chaves:** cadeia automática `automaticTranslationOrder()` = MyMemory → Google web. `ChainConfig.myMemoryCharsLeft` vem do saldo diário da plataforma (QSettings `translation/mymemory/*` no Windows, `lyrics-settings` `mymemory.*` no Android; 5.000 caracteres/dia UTC). O aviso de troca sai de `translationNotice`; o consumo por serviço vem nas tentativas `id:chars:N`.
