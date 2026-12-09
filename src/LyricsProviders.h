@@ -8,8 +8,10 @@
 //  5. Migu Music (LRC sincronizada via lyricUrl)
 //  6. lyrics.ovh (texto simples)
 //
-// Nunca registra texto de letras em log. Todas as 5 alternativas HTTPS vêm
+// Nunca registra texto de letras em log. Todas as alternativas HTTPS vêm
 // ligadas por padrão e podem ser ativadas/desativadas individualmente.
+// Desde a 0.25.0 NetEase e QQ Music são consultados pelo motor compartilhado
+// (src/lyrics), com validação de identidade; a cascata daqui cobre KuGou, Migu e lyrics.ovh.
 
 #include <QByteArray>
 #include <QJsonDocument>
@@ -35,6 +37,8 @@ struct Query {
 struct ProviderConfig {
   bool localSidecar = true;
   bool lrclib = true;
+  bool unison = true;  // 0.25.0: Unison (Better Lyrics), motor compartilhado
+  bool karalyr = true; // 0.25.0: Karalyr, motor compartilhado
   bool netease = true;
   bool kugou = true;
   bool qqmusic = true;

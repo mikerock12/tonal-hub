@@ -10,6 +10,14 @@ A base original C++/Qt e a integração inicial Spotify são de Matheus. As
 extensões deste fork preservam os [créditos](CREDITS.md) e a [licença MIT](LICENSE).
 As entregas pessoais não são releases oficiais do projeto original ou do Spotify.
 
+**0.25.0 — Letras e traduções gratuitas (Windows e Android):**
+- **Sem IA e sem chaves:** as letras vêm de fontes gratuitas (LRCLIB, Unison, Karalyr, NetEase, QQ Music, KuGou, Migu e lyrics.ovh), com crédito a quem enviou a letra no Unison.
+- **Tradução automática:** MyMemory até acabar a cota gratuita do dia; depois o Google Tradutor assume e o painel avisa.
+- **Busca mais rápida:** até 8 s por música. Nas fontes asiáticas, o título também casa pela grafia japonesa romanizada ou pelo álbum.
+- **Fontes das letras e das traduções:** Testar fontes, links para buscar a letra em outros sites e importação de TXT, LRC ou SRT.
+
+Ver [docs/LYRICS_FREE_SOURCES_0250.md](docs/LYRICS_FREE_SOURCES_0250.md).
+
 **0.24.0 — Letras e traduções (Windows e Android):**
 - **Três modos no painel de letras:** Original, Original + tradução e Só tradução. A troca é imediata, sem parar a música.
 - **Busca mais rigorosa:** confere artista (inclusive grafias japonesas, coreanas e chinesas), título, versão e duração, e mostra de onde veio a letra.

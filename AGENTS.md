@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 09/12/2026, Windows 0.24.0 e Android 0.24.0, versionCode 69. Para Living Sound 3D, Repertório V2, letras e traduções, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
+Estado atual: 09/12/2026, Windows 0.25.0 e Android 0.25.0, versionCode 70. Para Living Sound 3D, Repertório V2, letras e traduções, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -1006,3 +1006,12 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
 - Chaves só no Credential Manager (`Tonal/lyrics-<fonte>`) ou em `Secrets(lyrics)`. Logs e relatórios sem versos, traduções, chaves ou prompt.
 - `[offset:]` LRC: tempo = carimbo − offset (padrão). Mudou no Android.
 - Validação ao vivo: `TonalCompanionTests --live-lyrics <lista.json>` (só metadados na saída). Sem chaves de IA/DeepL/Google Cloud, Spotify tocando ou aparelho físico nesta entrega.
+
+## Letras e traduções gratuitas — 0.25.0 (09/12/2026)
+
+- Ler docs/LYRICS_FREE_SOURCES_0250.md. Sem IA, modelos ou chaves nas letras e traduções (pedido do usuário). Não reintroduzir APIs pagas, campos de chave ou LLM; a 0.25.0 apaga uma vez as chaves da 0.24.0.
+- Tradução automática: MyMemory até a cota gratuita do dia, depois Google Tradutor, sempre com aviso (`translationNotice`). HTTP 429 do MyMemory com "MYMEMORY WARNING" no corpo é cota diária, não limite passageiro. Cota do MyMemory não passa pelo disjuntor.
+- Busca: no máximo 8 s por faixa, com limite rígido; tradução 10 s. Pedidos de letra e tradução sem cookies (o NetEase devolve resultados genéricos quando o cookie `NMTID` volta).
+- Unison exige crédito: link da letra e quem enviou. Sem raspagem; Uta-Net, UtaTen, Genius, LyricsTranslate e Letras são só link.
+- O executável de teste precisa de `resources/lyrics/aliases.json` nos recursos, como os apps. `--live-lyrics` usa a organização `TonalLiveTests` para o saldo do MyMemory.
+- Validação: motor 219/0, CTest 26/26, QML das letras 10/10, ao vivo em docs/lyrics-live-0250.json (UMAMI 4/11). Sem Spotify autenticado, aparelho físico ou app Android executado nesta entrega.

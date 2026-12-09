@@ -6,9 +6,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Regressão sintética do motor de letras (0.24.0), só na fixture depurável e sem rede: LRCLIB sem
- * resultado exato cai para a busca validada; a cadeia de tradução com DeepL fora do ar passa para a
- * fonte seguinte; e os três modos mudam só a exibição. Nenhuma letra real nem chave real.
+ * Regressão sintética do motor de letras (0.25.0), só na fixture depurável e sem rede: LRCLIB sem
+ * resultado exato cai para a busca validada (Unison fora do ar não interrompe); a tradução em bloco com
+ * contagem de linhas diferente é refeita verso a verso; e os três modos mudam só a exibição.
  */
 final class DebugLyricChecks {
     static void run(MainActivity host,MusicStore store,Runnable done){

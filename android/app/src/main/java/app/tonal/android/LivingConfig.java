@@ -33,6 +33,8 @@ final class LivingConfig {
     // 5+ alternative lyric providers enabled by default after LRCLIB.
     boolean lyricLocalSidecar = true;
     boolean lyricLrclib = true;
+    boolean lyricUnison = true;  // 0.25.0: Unison (Better Lyrics), motor compartilhado
+    boolean lyricKaralyr = true; // 0.25.0: Karalyr, motor compartilhado
     boolean lyricNetease = true;
     boolean lyricKugou = true;
     boolean lyricQqMusic = true;
@@ -80,6 +82,8 @@ final class LivingConfig {
         c.visualOffsetMs = Math.max(-500, Math.min(500, p.getInt("visualOffsetMs", 0)));
         c.lyricLocalSidecar = p.getBoolean("lyricLocalSidecar", true);
         c.lyricLrclib = p.getBoolean("lyricLrclib", true);
+        c.lyricUnison = p.getBoolean("lyricUnison", true);
+        c.lyricKaralyr = p.getBoolean("lyricKaralyr", true);
         c.lyricNetease = p.getBoolean("lyricNetease", true);
         c.lyricKugou = p.getBoolean("lyricKugou", true);
         c.lyricQqMusic = p.getBoolean("lyricQqMusic", true);
@@ -123,6 +127,8 @@ final class LivingConfig {
             .putInt("visualOffsetMs", visualOffsetMs)
             .putBoolean("lyricLocalSidecar", lyricLocalSidecar)
             .putBoolean("lyricLrclib", lyricLrclib)
+            .putBoolean("lyricUnison", lyricUnison)
+            .putBoolean("lyricKaralyr", lyricKaralyr)
             .putBoolean("lyricNetease", lyricNetease)
             .putBoolean("lyricKugou", lyricKugou)
             .putBoolean("lyricQqMusic", lyricQqMusic)

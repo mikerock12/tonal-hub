@@ -1,6 +1,12 @@
 # Contexto do Tonal Hub
 
-Atualizado em **09/12/2026**. Versão de trabalho **Windows 0.24.0 e Android 0.24.0**, versionCode 69.
+Atualizado em **09/12/2026**. Versão de trabalho **Windows 0.25.0 e Android 0.25.0**, versionCode 70.
+
+0.25.0 (letras e traduções gratuitas):
+- **Sem IA e sem chaves:** cadeia automática `automaticTranslationOrder()` = MyMemory → Google web. `ChainConfig.myMemoryCharsLeft` vem do saldo diário da plataforma (QSettings `translation/mymemory/*` no Windows, `lyrics-settings` `mymemory.*` no Android; 5.000 caracteres/dia UTC). O aviso de troca sai de `translationNotice`; o consumo por serviço vem nas tentativas `id:chars:N`.
+- **Busca:** LRCLIB get → Unison → LRCLIB search → NetEase → QQ → Karalyr → cascata herdada (KuGou, Migu, lyrics.ovh). Limite rígido de 8 s (`LookupRunner::start` no Windows, `lookupExpire` no Android). `matchedBy` = title/romaji/album.
+- **Sem cookies** nos pedidos de letra e tradução (o NetEase muda os resultados quando o cookie `NMTID` volta).
+- **Validação:** UMAMI 4/11 (LRCLIB 1, NetEase 3); 32 faixas ao vivo em docs/lyrics-live-0250.json. Ver docs/LYRICS_FREE_SOURCES_0250.md.
 
 0.24.0 (letras e traduções):
 - **Motor compartilhado `src/lyrics`:** C++ sem Qt e sem rede (`LyricsEngine`, `LyricsTranslation`, `LyricsJson`). Windows usa `LyricsService`; Android usa `LyricsJni.cpp` + `LyricsNative.java`. As plataformas só executam os pedidos HTTP que o motor emite; `LEGACY` roda as fontes herdadas.

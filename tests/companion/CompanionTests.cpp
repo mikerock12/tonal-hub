@@ -130,8 +130,10 @@ public:
       auto translated=restored.lines().value(0).toMap()["translation"].toString();if(!translated.contains("Olá",Qt::CaseInsensitive))std::cerr<<"Translation status: "<<restored.lyricStatus().toStdString()<<"\n";require(translated.contains("Olá",Qt::CaseInsensitive),"live pt-BR translation failed");std::cout<<"LIVE_TRANSLATION_PASS: synthetic phrase translated to Portuguese\n";
     }
     if(args.contains("--live-lyrics")){
-      // 0.24.0: busca e tradução reais (LRCLIB + fontes herdadas + Google web sem chave). A saída tem só
+      // 0.25.0: busca e tradução reais (fontes gratuitas sem chave; MyMemory e depois Google). A saída tem só
       // metadados (fonte, status, contagens, idioma); nenhum verso de letra ou de tradução é impresso.
+      // Organização própria dos testes ao vivo: o saldo diário do MyMemory fica separado do app real.
+      QCoreApplication::setOrganizationName(QStringLiteral("TonalLiveTests"));
       const int at=int(args.indexOf("--live-lyrics"));QFile in(args.value(at+1));require(in.open(QIODevice::ReadOnly),"live lyrics track list missing");
       const QJsonArray tracks=QJsonDocument::fromJson(in.readAll()).array();QJsonArray report;
       MusicCompanion live(nullptr,dir.path()+"/live-lyrics");live.setLyricViewMode("bilingual");
@@ -140,13 +142,13 @@ public:
         QElapsedTimer clock;clock.start();live.fetchLyrics();while(live.busy()&&clock.elapsed()<90000){QCoreApplication::processEvents();QThread::msleep(20);}
         const qint64 lookupMs=clock.elapsed();QJsonObject row{{"group",t["group"]},{"artist",t["artist"]},{"title",t["title"]},{"durationMs",t["durationMs"]},{"lookupMs",double(lookupMs)}};
         const auto lines=live.lines();int nonEmpty=0;bool synced=false;for(const auto &l:lines){const auto m=l.toMap();if(!m["text"].toString().isEmpty())nonEmpty++;synced=synced||m["time"].toInt()>=0;}
-        row["found"]=!lines.isEmpty();row["lines"]=int(lines.size());row["verses"]=nonEmpty;row["synced"]=synced;row["source"]=live.lyricSource();row["providerId"]=live.m_lyricProviderId;
+        row["found"]=!lines.isEmpty();row["lines"]=int(lines.size());row["verses"]=nonEmpty;row["synced"]=synced;row["source"]=live.lyricSource();row["providerId"]=live.m_lyricProviderId;row["matchedBy"]=live.m_lyricSourceInfo.value("matchedBy").toString();row["sourceUrl"]=live.m_lyricSourceInfo.value("sourceUrl").toString();row["lookupAttempts"]=QJsonArray::fromStringList(live.m_lyricSourceInfo.value("attempts").toStringList());row["lookupStatus"]=live.m_lyricSourceInfo.value("status").toString();
         row["status"]=live.lyricStatus().contains("instrumental",Qt::CaseInsensitive)?"instrumental":lines.isEmpty()?"not_found_or_unavailable":"found";
         if(lines.isEmpty())row["statusText"]=live.lyricStatus();
         if(!lines.isEmpty()&&t["translate"].toBool(true)){
           clock.restart();live.translate("auto");while(live.busy()&&clock.elapsed()<150000){QCoreApplication::processEvents();QThread::msleep(20);}
           const auto info=live.translationInfo();int translated=0,gaps=0;for(const auto &l:live.lines()){const auto m=l.toMap();if(m["text"].toString().isEmpty())continue;if(m["gap"].toBool())gaps++;else if(!m["translation"].toString().isEmpty()||m["continuation"].toBool())translated++;}
-          row["translation"]=QJsonObject{{"status",info["status"].toString()},{"kind",info["kind"].toString()},{"provider",info["providerLabel"].toString()},{"sourceLanguage",info["sourceLanguage"].toString()},{"completeness",info["completeness"].toDouble()},{"translatedVerses",translated},{"gaps",gaps},{"ms",double(clock.elapsed())},{"attempts",QJsonArray::fromStringList(info["attempts"].toStringList())}};
+          row["translation"]=QJsonObject{{"status",info["status"].toString()},{"kind",info["kind"].toString()},{"provider",info["providerLabel"].toString()},{"sourceLanguage",info["sourceLanguage"].toString()},{"completeness",info["completeness"].toDouble()},{"translatedVerses",translated},{"gaps",gaps},{"ms",double(clock.elapsed())},{"notice",info["notice"].toString()},{"attempts",QJsonArray::fromStringList(info["attempts"].toStringList())}};
         }
         report.append(row);std::cout<<"LIVE_LYRICS "<<QJsonDocument(row).toJson(QJsonDocument::Compact).toStdString()<<"\n"<<std::flush;
         QElapsedTimer pause;pause.start();while(pause.elapsed()<1200){QCoreApplication::processEvents();QThread::msleep(20);} // ritmo gentil com o LRCLIB

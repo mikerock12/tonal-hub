@@ -1,11 +1,12 @@
 #pragma once
 
 // Execução Qt do motor de letras (src/lyrics/LyricsEngine): o núcleo decide os pedidos, este
-// arquivo só os executa com QNetworkAccessManager, guarda chaves no cofre do Windows
-// (TokenStore, "Tonal/lyrics-<provedor>") e mantém o cache privado de traduções.
+// arquivo só os executa com QNetworkAccessManager e mantém o cache privado de traduções.
+// Desde a 0.25.0 nenhuma fonte usa chave: as chaves de IA/DeepL/Google Cloud da 0.24.0 são
+// apagadas do cofre do Windows na primeira execução.
 // Compartilhado por Tonalify (Lyrics + MusicCompanion), IndieTonal e Tonal Hub.
 //
-// Nada de letra, tradução, chave ou prompt em log: só provedor, código HTTP e motivo curto.
+// Nada de letra ou tradução em log: só provedor, código HTTP e motivo curto.
 
 #include "lyrics/LyricsEngine.hpp"
 
@@ -37,7 +38,8 @@ using Alive = std::function<bool()>;
 engine::TrackIdentity identity(const LyricsTrack &track);
 const engine::AliasTable &aliases();
 
-// Busca: local (fora daqui) -> LRCLIB com validação de identidade -> fontes herdadas (fetchAlternativeLyrics).
+// Busca: local (fora daqui) -> LRCLIB -> Unison -> NetEase -> QQ Music -> Karalyr -> KuGou/Migu/lyrics.ovh
+// (fetchAlternativeLyrics), com validação de identidade e orçamento total de 8 s.
 void lookup(QNetworkAccessManager *nam, QObject *context, const LyricsTrack &track, const ProviderConfig &config, Alive alive,
             std::function<void(const QString &status)> onStatus, std::function<void(const engine::LookupResult &)> onDone);
 
@@ -47,12 +49,19 @@ void setViewMode(const QString &mode);
 QString manualTranslationProvider(); // "" = automático
 void setManualTranslationProvider(const QString &id);
 
-// Provedores de tradução para a tela de fontes (sem chaves: só "configurada" ou não).
+// Serviços de tradução para a tela de fontes (nenhum pede chave ou conta).
 QVariantList translationProviders();
-void setTranslationProvider(const QString &id, bool enabled, const QString &model);
-bool setTranslationKey(const QString &id, const QString &key); // false = cofre indisponível
-void clearTranslationKey(const QString &id);
-QVariantList lyricSourceRegistry();  // registro de fontes de letra com estado de licença
+void setTranslationProvider(const QString &id, bool enabled);
+QVariantList lyricSourceRegistry(const ProviderConfig &config); // fontes de letra com estado real
+// Cota gratuita do MyMemory que resta hoje (dia UTC) neste PC.
+int myMemoryCharsLeft();
+// Remove, uma vez, chaves e preferências das fontes retiradas na 0.25.0.
+void purgeRemovedProviders();
+// "Testar fontes": consulta cada fonte habilitada isoladamente para a faixa e cada tradutor com
+// uma frase curta. Resultado: {id, label, role, status (found|not_found|error|rate_limited|off), ms, detail}.
+void testSources(QNetworkAccessManager *nam, QObject *context, const LyricsTrack &track, const ProviderConfig &config,
+                 std::function<void(const QVariantList &)> onDone);
+QVariantMap lookupInfo(const engine::LookupResult &result); // créditos e link da fonte para a tela
 
 struct TranslateOptions {
     QString title, artist;

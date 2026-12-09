@@ -49,13 +49,14 @@ function sourceText(info, lyricSource) {
     let parts = []
     if (lyricSource) parts.push("Letra: " + lyricSource)
     if (translated(info)) {
+        // kindLabel já nomeia o serviço ("Tradução automática (MyMemory)").
         let t = "Tradução: " + info.kindLabel
-        if (info.providerLabel && info.kind !== "local_user") t += " • " + info.providerLabel
-        if (info.model) t += " (" + info.model + ")"
         if (info.status === "partial") t += " • parcial " + Math.round((info.completeness || 0) * 100) + "%"
         parts.push(t)
     } else if (info && info.statusLabel) {
         parts.push(info.statusLabel)
     }
+    // Troca automática de serviço (cota diária do MyMemory esgotada -> Google) sempre aparece.
+    if (info && info.notice) parts.push(info.notice)
     return parts.join("  ·  ")
 }

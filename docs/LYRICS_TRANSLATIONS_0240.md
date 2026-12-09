@@ -1,3 +1,7 @@
+> **Substituído pela 0.25.0:** a cadeia com IA, DeepL e Google Cloud e os campos de chave foram removidos.
+> As letras e traduções passaram a usar só fontes gratuitas, sem chave. Ver
+> [LYRICS_FREE_SOURCES_0250.md](LYRICS_FREE_SOURCES_0250.md).
+
 # Letras e traduções — 0.24.0
 
 Windows e Android 0.24.0, versionCode 69. Pedido do usuário: `TONAL_HUB_LETRAS_E_TRADUCOES.md`
