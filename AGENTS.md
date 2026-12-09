@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 09/12/2026, Windows 0.25.0 e Android 0.25.0, versionCode 70. Para Living Sound 3D, Repertório V2, letras e traduções, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
+Estado atual: 09/12/2026, Windows 0.25.1 e Android 0.25.1, versionCode 71. Para Living Sound 3D, Repertório V2, letras e traduções, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -1016,3 +1016,10 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
 - O executável de teste precisa de `resources/lyrics/aliases.json` nos recursos, como os apps. `--live-lyrics` usa a organização `TonalLiveTests` para o saldo do MyMemory.
 - Validação: motor 219/0, CTest 26/26, QML das letras 10/10, ao vivo em docs/lyrics-live-0250.json (UMAMI 4/11). Sem Spotify autenticado, aparelho físico ou app Android executado nesta entrega.
 - Entrega 0.25.0 (09/12/2026): PR110 merge `fd72eac9f84e600794d8a28920fe949572eb8c1c` (CI 4/4; android-components passou na reexecução após HTTP 429 do Maven Central), código de produto `64499fa`, release v0.25.0 com Windows, ZIP, APKs (versionCode 70) e `SHA256SUMS.txt` (digests remotos iguais). Portal PR138 merge `49270b6`, Worker `f4c6b7b0-b346-449d-96f0-e756086a0439` (npm run verify 70/70; API, hashes, redirects, catálogo e `/server/download` 401 conferidos). Backup privado pelo Drive Desktop: pastas `15wRy-6FI9ezSd61DSjHvdXMVMhuk8HzM` (15 arquivos) e `1v5aBJJJ8F8GktX_hUS8GUKQBICHfzKPy` (4 arquivos), ambas privadas. Evidências: docs/release-0250-tests.json e docs/artifacts-0250.json. Commits documentais posteriores não significam rebuild.
+
+## Tradução no Android — 0.25.1 (09/12/2026)
+
+- Ler a seção 0.25.1 de docs/LYRICS_FREE_SOURCES_0250.md. Todo pedido de letra e tradução leva o User-Agent do Tonal (`ChainConfig.userAgent`, `MusicLyrics.withUserAgent`). Sem ele o Android manda `Dalvik/…` e o Google devolve 302 para o captcha: foi a causa de "Tradução indisponível" no celular na 0.25.0.
+- Redirecionamento de um tradutor encerra aquele serviço (`redirected`); não refazer verso a verso até estourar o orçamento.
+- A cota do MyMemory é por IP; no celular (IP de operadora) pode vir esgotada na primeira música. Isso é esperado: o Google assume com aviso.
+- Teste ao vivo Android: ação `lyricLiveTranslation` do benchmark, listas em files/lyric-live só no emulador. Nunca versionar as listas de versos. Sem teste em aparelho físico nesta correção.

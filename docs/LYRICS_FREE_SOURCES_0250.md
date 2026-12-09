@@ -197,3 +197,45 @@ tem:
   busca exata no Unison.
 - Permitir informar um e-mail ao MyMemory (cota maior, 50.000 caracteres por dia), só por escolha explícita
   do usuário.
+
+## Correção 0.25.1 — tradução no Android
+
+**Sintoma (aparelho do usuário):** na primeira música aberta, o painel mostrou "Tradução indisponível • Cota
+diária gratuita do MyMemory esgotada e o Google Tradutor não respondeu agora." Nenhum verso foi traduzido.
+
+**Causa, reproduzida no emulador com a rede real:**
+- A cota do MyMemory é por IP. No celular, o IP da operadora pode ser compartilhado e a cota pode já estar
+  esgotada. O HTTP 429 com aviso é tratado como cota diária e a cadeia passa ao Google, como esperado.
+- O Google falhava sempre no Android. O `HttpURLConnection` do Android manda o User-Agent `Dalvik/…`, e o
+  Google responde **302 para `/sorry`** (página de captcha). Com o mesmo pedido identificado como Tonal, ou
+  sem User-Agent, a resposta foi 200.
+- A 0.25.0 tratava esse 302 como bloco recusado: refazia verso a verso até gastar os 10 s, sempre 302.
+- O Windows não foi afetado porque o Qt já enviava o User-Agent do Tonal. A 0.23.2 também enviava esse
+  cabeçalho no Android; a regressão veio da troca para o motor compartilhado.
+
+**Correção:**
+- `ChainConfig.userAgent`, repassado a cada `TranslationJob`: todo pedido da cadeia leva
+  `TonalHub/<versão> (https://github.com/mikerock12/tonal-hub)`. O Android passa o próprio `USER_AGENT`,
+  e `MusicLyrics.withUserAgent` acrescenta o cabeçalho a qualquer pedido de letra ou tradução sem ele.
+- Resposta 3xx de um tradutor encerra aquele serviço na hora (`google_web:redirected`) e o aviso diz que o
+  Google não respondeu.
+
+**Validação:**
+- Motor: `TonalLyricsEngineChecks` 225 checagens, 0 falhas (User-Agent nos pedidos do MyMemory e do Google;
+  302 encerra sem novos pedidos).
+- Emulador Android (AVD Tonal_Local_20261015, rede real, benchmark `lyricLiveTranslation`, cinco letras
+  sincronizadas do LRCLIB: quatro em japonês e uma em inglês):
+  - 0.25.0, só Google: 0/5, todos os pedidos 302;
+  - 0.25.0, automática: 0/5, `mymemory:quota` e `google_web:time_budget`;
+  - 0.25.1, só Google: 5/5 prontas, cobertura 100%, 119–1.430 ms;
+  - 0.25.1, automática: 5/5 pelo Google com aviso de cota, 118–2.264 ms (a primeira inclui o 429 do
+    MyMemory).
+- `LyricPipelineTests` na AVD: aprovado, com um Google sintético que responde 302 a pedidos sem o
+  User-Agent do Tonal.
+- Windows: CTest 26/26; `--live-lyrics` com três faixas de UMAMI: uma letra encontrada, 69/69 versos
+  traduzidos pelo Google com o aviso.
+- Registro: `docs/release-0251-tests.json` e `docs/lyrics-live-android-0251.json` (só metadados).
+
+**Limites:** não testado no aparelho físico do usuário nem com outra operadora. O Google Tradutor web
+continua não documentado e pode voltar a pedir verificação para um IP com muitos pedidos; nesse caso o
+painel avisa e a tradução fica indisponível até nova tentativa.

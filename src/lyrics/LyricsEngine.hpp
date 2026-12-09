@@ -365,6 +365,9 @@ struct ChainConfig {
     // Cota gratuita do MyMemory que ainda resta hoje neste aparelho (a plataforma conta e guarda por
     // dia UTC). Sem saldo para a letra, a cadeia pula para o Google e registra "mymemory:daily_quota".
     std::size_t myMemoryCharsLeft = 5000;
+    // Identificação enviada aos tradutores. O Google manda o User-Agent padrão do Android ("Dalvik/…")
+    // para a página de captcha (HTTP 302 para /sorry): todo pedido da cadeia leva este cabeçalho.
+    std::string userAgent = "TonalHub (https://github.com/mikerock12/tonal-hub)";
     const RightsPolicy *sourceRights = nullptr;
 };
 
@@ -388,8 +391,10 @@ public:
     HttpOutcome lastOutcome() const { return m_outcome; }
     Translation result() const;
     std::string failure() const { return m_failure; }
+    void setUserAgent(std::string userAgent) { m_userAgent = std::move(userAgent); }
 
 private:
+    std::string m_userAgent;
     void buildBatches();
     bool parseGoogleWeb(std::string_view body, std::size_t batch);
     bool parseMyMemory(std::string_view body, std::size_t batch);

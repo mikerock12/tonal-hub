@@ -1,0 +1,397 @@
+{
+ "version": "0.25.1",
+ "date": "2026-12-09",
+ "device": "AVD Tonal_Local_20261015 (porta 5560), rede real do PC; não é aparelho físico",
+ "method": "Benchmark DeviceInstrumentation action lyricLiveTranslation: cadeia de tradução do app com WebRequest real. Cinco letras sincronizadas do LRCLIB colocadas só no emulador. Relatório só com metadados; nenhum verso ou tradução.",
+ "songs": [
+  "YOASOBI — アイドル (78 linhas)",
+  "Ado — うっせぇわ (57)",
+  "花冷え。 — 命短し対する乙女よ (70)",
+  "BABYMETAL — ギミチョコ！！ (43)",
+  "Queen — Bohemian Rhapsody (61)"
+ ],
+ "before_0250_google_only": {
+  "passed": false,
+  "summary": "0/5 traduzidas; todos os 45 pedidos ao translate.googleapis.com responderam HTTP 302 (redirecionamento para /sorry, captcha) com User-Agent Dalvik; cada letra terminou em google_web:time_budget após cerca de 10 s."
+ },
+ "before_0250_automatic": {
+  "passed": false,
+  "provider": "auto",
+  "results": [
+   {
+    "status": "unavailable",
+    "detail": "time_budget",
+    "providerId": "",
+    "completeness": 0,
+    "attempts": [
+     "mymemory:quota",
+     "google_web:time_budget",
+     "google_web:chars:681",
+     "mymemory:chars:179"
+    ],
+    "notice": "Cota diária gratuita do MyMemory esgotada e o Google Tradutor não respondeu agora.",
+    "ms": 11110,
+    "name": "01-yoasobi-idol",
+    "lines": 78,
+    "myMemoryLeftAfter": 0
+   },
+   {
+    "status": "unavailable",
+    "detail": "time_budget",
+    "providerId": "",
+    "completeness": 0,
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:time_budget",
+     "google_web:chars:610"
+    ],
+    "notice": "Cota diária gratuita do MyMemory esgotada e o Google Tradutor não respondeu agora.",
+    "ms": 11684,
+    "name": "02-ado-usseewa",
+    "lines": 57,
+    "myMemoryLeftAfter": 0
+   },
+   {
+    "status": "unavailable",
+    "detail": "time_budget",
+    "providerId": "",
+    "completeness": 0,
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:time_budget",
+     "google_web:chars:727"
+    ],
+    "notice": "Cota diária gratuita do MyMemory esgotada e o Google Tradutor não respondeu agora.",
+    "ms": 10291,
+    "name": "03-hanabie-life",
+    "lines": 70,
+    "myMemoryLeftAfter": 0
+   },
+   {
+    "status": "unavailable",
+    "detail": "time_budget",
+    "providerId": "",
+    "completeness": 0,
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:time_budget",
+     "google_web:chars:738"
+    ],
+    "notice": "Cota diária gratuita do MyMemory esgotada e o Google Tradutor não respondeu agora.",
+    "ms": 10160,
+    "name": "04-babymetal-gimme",
+    "lines": 43,
+    "myMemoryLeftAfter": 0
+   },
+   {
+    "status": "unavailable",
+    "detail": "time_budget",
+    "providerId": "",
+    "completeness": 0,
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:time_budget",
+     "google_web:chars:2169"
+    ],
+    "notice": "Cota diária gratuita do MyMemory esgotada e o Google Tradutor não respondeu agora.",
+    "ms": 10366,
+    "name": "05-queen-bohemian",
+    "lines": 61,
+    "myMemoryLeftAfter": 0
+   }
+  ]
+ },
+ "after_0251_google_only": {
+  "passed": true,
+  "provider": "google_web",
+  "results": [
+   {
+    "status": "ready",
+    "detail": "",
+    "providerId": "google_web",
+    "completeness": 1,
+    "attempts": [
+     "google_web:ok",
+     "google_web:chars:866"
+    ],
+    "notice": "",
+    "ms": 1430,
+    "trace": [
+     {
+      "host": "translate.googleapis.com",
+      "status": 200,
+      "ms": 879,
+      "urlLength": 5525,
+      "bodyBytes": 10127,
+      "timeoutMs": 6000
+     },
+     {
+      "host": "translate.googleapis.com",
+      "status": 200,
+      "ms": 150,
+      "urlLength": 1949,
+      "bodyBytes": 3490,
+      "timeoutMs": 6000
+     }
+    ],
+    "name": "01-yoasobi-idol",
+    "lines": 78,
+    "myMemoryLeftAfter": 0
+   },
+   {
+    "status": "ready",
+    "detail": "",
+    "providerId": "google_web",
+    "completeness": 1,
+    "attempts": [
+     "google_web:ok",
+     "google_web:chars:528"
+    ],
+    "notice": "",
+    "ms": 154,
+    "trace": [
+     {
+      "host": "translate.googleapis.com",
+      "status": 200,
+      "ms": 150,
+      "urlLength": 4956,
+      "bodyBytes": 8234,
+      "timeoutMs": 6000
+     }
+    ],
+    "name": "02-ado-usseewa",
+    "lines": 57,
+    "myMemoryLeftAfter": 0
+   },
+   {
+    "status": "ready",
+    "detail": "",
+    "providerId": "google_web",
+    "completeness": 1,
+    "attempts": [
+     "google_web:ok",
+     "google_web:chars:628"
+    ],
+    "notice": "",
+    "ms": 1038,
+    "trace": [
+     {
+      "host": "translate.googleapis.com",
+      "status": 200,
+      "ms": 1033,
+      "urlLength": 4628,
+      "bodyBytes": 10814,
+      "timeoutMs": 6000
+     }
+    ],
+    "name": "03-hanabie-life",
+    "lines": 70,
+    "myMemoryLeftAfter": 0
+   },
+   {
+    "status": "ready",
+    "detail": "",
+    "providerId": "google_web",
+    "completeness": 1,
+    "attempts": [
+     "google_web:ok",
+     "google_web:chars:598"
+    ],
+    "notice": "",
+    "ms": 129,
+    "trace": [
+     {
+      "host": "translate.googleapis.com",
+      "status": 200,
+      "ms": 125,
+      "urlLength": 3934,
+      "bodyBytes": 6695,
+      "timeoutMs": 6000
+     }
+    ],
+    "name": "04-babymetal-gimme",
+    "lines": 43,
+    "myMemoryLeftAfter": 0
+   },
+   {
+    "status": "ready",
+    "detail": "",
+    "providerId": "google_web",
+    "completeness": 1,
+    "attempts": [
+     "google_web:ok",
+     "google_web:chars:1802"
+    ],
+    "notice": "",
+    "ms": 119,
+    "trace": [
+     {
+      "host": "translate.googleapis.com",
+      "status": 200,
+      "ms": 114,
+      "urlLength": 2916,
+      "bodyBytes": 8891,
+      "timeoutMs": 6000
+     }
+    ],
+    "name": "05-queen-bohemian",
+    "lines": 61,
+    "myMemoryLeftAfter": 0
+   }
+  ]
+ },
+ "after_0251_automatic": {
+  "passed": true,
+  "provider": "auto",
+  "results": [
+   {
+    "status": "ready",
+    "detail": "",
+    "providerId": "google_web",
+    "completeness": 1,
+    "attempts": [
+     "mymemory:quota",
+     "google_web:ok",
+     "google_web:chars:866",
+     "mymemory:chars:179"
+    ],
+    "notice": "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar.",
+    "ms": 2264,
+    "trace": [
+     {
+      "host": "api.mymemory.translated.net",
+      "status": 429,
+      "ms": 1064,
+      "urlLength": 1404,
+      "bodyBytes": 576,
+      "timeoutMs": 6000
+     },
+     {
+      "host": "translate.googleapis.com",
+      "status": 200,
+      "ms": 730,
+      "urlLength": 5525,
+      "bodyBytes": 10127,
+      "timeoutMs": 6000
+     },
+     {
+      "host": "translate.googleapis.com",
+      "status": 200,
+      "ms": 109,
+      "urlLength": 1949,
+      "bodyBytes": 3490,
+      "timeoutMs": 6000
+     }
+    ],
+    "name": "01-yoasobi-idol",
+    "lines": 78,
+    "myMemoryLeftAfter": 0
+   },
+   {
+    "status": "ready",
+    "detail": "",
+    "providerId": "google_web",
+    "completeness": 1,
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:ok",
+     "google_web:chars:528"
+    ],
+    "notice": "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar.",
+    "ms": 133,
+    "trace": [
+     {
+      "host": "translate.googleapis.com",
+      "status": 200,
+      "ms": 125,
+      "urlLength": 4956,
+      "bodyBytes": 8234,
+      "timeoutMs": 6000
+     }
+    ],
+    "name": "02-ado-usseewa",
+    "lines": 57,
+    "myMemoryLeftAfter": 0
+   },
+   {
+    "status": "ready",
+    "detail": "",
+    "providerId": "google_web",
+    "completeness": 1,
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:ok",
+     "google_web:chars:628"
+    ],
+    "notice": "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar.",
+    "ms": 203,
+    "trace": [
+     {
+      "host": "translate.googleapis.com",
+      "status": 200,
+      "ms": 197,
+      "urlLength": 4628,
+      "bodyBytes": 10814,
+      "timeoutMs": 6000
+     }
+    ],
+    "name": "03-hanabie-life",
+    "lines": 70,
+    "myMemoryLeftAfter": 0
+   },
+   {
+    "status": "ready",
+    "detail": "",
+    "providerId": "google_web",
+    "completeness": 1,
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:ok",
+     "google_web:chars:598"
+    ],
+    "notice": "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar.",
+    "ms": 139,
+    "trace": [
+     {
+      "host": "translate.googleapis.com",
+      "status": 200,
+      "ms": 135,
+      "urlLength": 3934,
+      "bodyBytes": 6695,
+      "timeoutMs": 6000
+     }
+    ],
+    "name": "04-babymetal-gimme",
+    "lines": 43,
+    "myMemoryLeftAfter": 0
+   },
+   {
+    "status": "ready",
+    "detail": "",
+    "providerId": "google_web",
+    "completeness": 1,
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:ok",
+     "google_web:chars:1802"
+    ],
+    "notice": "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar.",
+    "ms": 118,
+    "trace": [
+     {
+      "host": "translate.googleapis.com",
+      "status": 200,
+      "ms": 111,
+      "urlLength": 2916,
+      "bodyBytes": 8891,
+      "timeoutMs": 6000
+     }
+    ],
+    "name": "05-queen-bohemian",
+    "lines": 61,
+    "myMemoryLeftAfter": 0
+   }
+  ]
+ },
+ "userAgentProbe": "Mesmo pedido pelo nc do emulador: User-Agent Dalvik/2.1.0 -> 302 Location google.com/sorry; TonalHub/0.25.0 -> 200; sem User-Agent -> 200."
+}

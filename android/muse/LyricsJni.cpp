@@ -144,6 +144,7 @@ JNIEXPORT jlong JNICALL Java_app_tonal_android_LyricsNative_chainNew(JNIEnv *env
     auto holder = std::make_unique<ChainHolder>();
     ChainConfig config;
     config.manualProvider = a["manualProvider"].str();
+    config.userAgent = a["userAgent"].str(config.userAgent);
     config.target = a["target"].str(std::string(kDefaultTarget));
     config.title = a["title"].str();
     config.artist = a["artist"].str();

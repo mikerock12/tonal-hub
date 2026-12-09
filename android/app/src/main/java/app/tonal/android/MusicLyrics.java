@@ -124,6 +124,7 @@ final class MusicLyrics implements AutoCloseable {
     }
 
     static final long LOOKUP_BUDGET_MS = 8000;
+    static final int TRANSLATION_BUDGET_MS = 10000;
 
     private static String labelOf(JSONArray registry, String id) {
         for (int i = 0; i < registry.length(); i++) {
@@ -143,7 +144,25 @@ final class MusicLyrics implements AutoCloseable {
         String host;
         try { host = new java.net.URI(url).getHost(); } catch (Exception e) { host = null; }
         if (!LyricSettings.hostAllowed(LyricSettings.hostsOf(registry, provider), host)) return new WebRequest.Response(0, "", "");
-        return http.exchange(req.optString("method", "GET"), url, req.optJSONArray("headers"), req.optString("body"), req.optInt("timeoutMs", 12000));
+        return http.exchange(req.optString("method", "GET"), url, withUserAgent(req.optJSONArray("headers")), req.optString("body"), req.optInt("timeoutMs", 12000));
+    }
+
+    /**
+     * Todo pedido de letra ou tradução sai identificado como Tonal. Sem isso o HttpURLConnection manda
+     * "Dalvik/…", que o Google trata como robô (302 para a página de captcha) — a causa da tradução
+     * indisponível no celular na 0.25.0.
+     */
+    static JSONArray withUserAgent(JSONArray headers) {
+        JSONArray out = new JSONArray();
+        boolean has = false;
+        if (headers != null) for (int i = 0; i < headers.length(); i++) {
+            JSONArray h = headers.optJSONArray(i);
+            if (h == null) continue;
+            has = has || "user-agent".equalsIgnoreCase(h.optString(0));
+            out.put(h);
+        }
+        if (!has) out.put(new JSONArray().put("User-Agent").put(USER_AGENT));
+        return out;
     }
 
     private void finishLookup(JSONObject r, int g) {
@@ -274,19 +293,31 @@ final class MusicLyrics implements AutoCloseable {
 
     /** Traduz duas linhas curtas em inglês só pelo serviço indicado. Devolve {status, notice, ms}; nunca o texto. */
     static JSONObject probeTranslation(Context context, String providerId) {
-        JSONObject out = new JSONObject();
-        long started = SystemClock.elapsedRealtime();
-        if (!LyricsNative.READY) { MusicStore.put(out, "status", "engine_unavailable"); return out; }
         JSONArray lines = new JSONArray();
         String[] sample = {"The night is young and the city is awake", "We sing together until the morning light"};
         for (int i = 0; i < sample.length; i++) {
             JSONObject l = new JSONObject(); MusicStore.put(l, "id", "L" + (i + 1)); MusicStore.put(l, "text", sample[i]); MusicStore.put(l, "time", -1); lines.put(l);
         }
         JSONObject provider = new JSONObject(); MusicStore.put(provider, "id", providerId); MusicStore.put(provider, "enabled", true);
+        return translateLines(context, DEFAULT_HTTP, lines, new JSONArray().put(provider), providerId);
+    }
+
+    /**
+     * Cadeia de tradução completa com a rede do app, fora da tela (teste de fontes e teste ao vivo do emulador).
+     * providers nulo = ordem automática do app (MyMemory -> Google). Devolve só metadados: estado, serviço,
+     * tentativas, cobertura, aviso e tempo; nunca versos ou traduções.
+     */
+    static JSONObject translateLines(Context context, Http http, JSONArray lines, JSONArray providers, String manual) {
+        JSONObject out = new JSONObject();
+        long started = SystemClock.elapsedRealtime();
+        if (!LyricsNative.READY) { MusicStore.put(out, "status", "engine_unavailable"); return out; }
+        JSONArray skipped = new JSONArray();
         JSONObject args = new JSONObject();
-        MusicStore.put(args, "lines", lines); MusicStore.put(args, "providers", new JSONArray().put(provider));
-        MusicStore.put(args, "manualProvider", providerId); MusicStore.put(args, "target", "pt-BR");
-        MusicStore.put(args, "budgetMs", 10000); MusicStore.put(args, "myMemoryCharsLeft", LyricSettings.myMemoryLeft(context));
+        MusicStore.put(args, "lines", lines);
+        MusicStore.put(args, "providers", providers != null ? providers : LyricSettings.chainProviders(context, skipped));
+        MusicStore.put(args, "manualProvider", manual == null ? "" : manual); MusicStore.put(args, "target", "pt-BR");
+        MusicStore.put(args, "budgetMs", TRANSLATION_BUDGET_MS); MusicStore.put(args, "myMemoryCharsLeft", LyricSettings.myMemoryLeft(context));
+        MusicStore.put(args, "userAgent", USER_AGENT);
         JSONObject t = null;
         long h = LyricsNative.chainNew(LyricsNative.bytes(args.toString()));
         try {
@@ -294,8 +325,9 @@ final class MusicLyrics implements AutoCloseable {
             while (h != 0) {
                 JSONObject req = LyricsNative.object(LyricsNative.chainNext(h, SystemClock.elapsedRealtime() - started));
                 if (req == null) break;
-                WebRequest.Response response = execute(DEFAULT_HTTP, req, registry);
-                LyricsNative.chainConsume(h, response.status, LyricsNative.bytes(response.retryAfter), LyricsNative.bytes(response.body));
+                WebRequest.Response response = execute(http, req, registry);
+                JSONObject outcome = LyricsNative.object(LyricsNative.chainConsume(h, response.status, LyricsNative.bytes(response.retryAfter), LyricsNative.bytes(response.body)));
+                if (outcome != null) LyricSettings.report(outcome.optString("provider"), outcome.optString("outcome"), outcome.optLong("retryAfterMs"));
             }
             if (h != 0) t = LyricsNative.object(LyricsNative.chainResult(h));
         } catch (InterruptedException e) {
@@ -303,8 +335,13 @@ final class MusicLyrics implements AutoCloseable {
         } finally { if (h != 0) LyricsNative.chainFree(h); }
         if (t == null) t = new JSONObject();
         LyricSettings.recordMyMemory(context, t);
+        JSONArray attempts = t.optJSONArray("attempts") == null ? new JSONArray() : t.optJSONArray("attempts");
+        for (int i = 0; i < skipped.length(); i++) attempts.put(skipped.opt(i));
         MusicStore.put(out, "status", t.optString("status"));
         MusicStore.put(out, "detail", t.optString("detail"));
+        MusicStore.put(out, "providerId", t.optString("providerId"));
+        MusicStore.put(out, "completeness", t.optDouble("completeness", 0));
+        MusicStore.put(out, "attempts", attempts);
         MusicStore.put(out, "notice", LyricSettings.notice(t));
         MusicStore.put(out, "ms", SystemClock.elapsedRealtime() - started);
         return out;
@@ -369,8 +406,9 @@ final class MusicLyrics implements AutoCloseable {
         MusicStore.put(args, "target", "pt-BR");
         MusicStore.put(args, "title", store.current.optString("title"));
         MusicStore.put(args, "artist", store.current.optString("artist"));
-        MusicStore.put(args, "budgetMs", 10000);
+        MusicStore.put(args, "budgetMs", TRANSLATION_BUDGET_MS);
         MusicStore.put(args, "myMemoryCharsLeft", LyricSettings.myMemoryLeft(context));
+        MusicStore.put(args, "userAgent", USER_AGENT);
         JSONObject r = new JSONObject();
         MusicStore.put(r, "translationAllowed", true);
         MusicStore.put(r, "thirdPartyProcessingAllowed", rights.optBoolean("thirdPartyProcessingAllowed", true));
