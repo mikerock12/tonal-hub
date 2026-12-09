@@ -106,6 +106,8 @@ jobs:
           out/ci-playlist/living-data-checks
           g++ -std=c++20 -O2 -Wall -Wextra -Isrc tests/visual/LivingSceneChecks.cpp src/visual/LivingSceneEngine.cpp -o out/ci-playlist/living-scene-checks
           out/ci-playlist/living-scene-checks
+          g++ -std=c++20 -O2 -Wall -Wextra -Isrc tests/lyrics/LyricsEngineChecks.cpp src/lyrics/LyricsEngine.cpp src/lyrics/LyricsTranslation.cpp -o out/ci-playlist/lyrics-engine-checks
+          out/ci-playlist/lyrics-engine-checks
       - name: Reject unsolicited playback and late recovery
         run: |
           mkdir -p out/ci-playback

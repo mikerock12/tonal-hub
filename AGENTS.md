@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 08/12/2026, Windows 0.23.2 e Android 0.23.2, versionCode 68. Para Living Sound 3D, Repertório V2, fontes alternativas de letras, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
+Estado atual: 09/12/2026, Windows 0.24.0 e Android 0.24.0, versionCode 69. Para Living Sound 3D, Repertório V2, letras e traduções, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -995,3 +995,14 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
   - **Backup privado:** Drive Desktop em `G:\Meu Drive\Tonal\Tonal Hub 0.23.2 — Natal, Papai Noel e aba Letras — 2026-12-08` (19 arquivos, inclui os quatro quadros-chave JPG) e no backup do portal (4 arquivos). Pastas `1AG2WaSCkGhNfx5pYh_nDEmLhGsjwALdK` e `1CeO2Wd9iuMdOUEVSRZr0-cpm0KB9v956`, ambas privadas.
   - **Evidências:** docs/release-0232-tests.json e docs/artifacts-0232.json.
   - Commits documentais posteriores não significam rebuild.
+
+## Letras e traduções — 0.24.0 (09/12/2026)
+
+- Ler docs/LYRICS_TRANSLATIONS_0240.md. Regras de busca, validação, cadeia de tradução, circuito, cache e alinhamento ficam em `src/lyrics` (Windows direto; Android via `LyricsJni.cpp`). Não duplicar em QML/Java: a UI só lê as linhas alinhadas (`LyricView.js` / `LyricView.java`).
+- Três modos no painel existente, sem página nova. Trocar o modo nunca busca a letra de novo, nunca refaz uma tradução pronta e nunca toca no áudio ou na fila.
+- Ordem da tradução: importada → IA contextual com a chave do usuário → DeepL → Google Cloud → Google web legado. IA e APIs pagas só com chave e autorização do usuário; isso não autoriza LLM em recursos simples nem modelo local.
+- Validar artista (apelidos em `resources/lyrics/aliases.json`, cópia idêntica no Android), título, versão, duração (5 s sincronizada, 8 s texto) e ISRC. Nunca inventar ISRC, duração, licença ou tradução; lacuna fica marcada.
+- Não raspar Melon, Genius, Letras, Uta-Net ou UtaTen. As fontes licenciadas continuam pendentes de contrato. NetEase, KuGou, QQ, Migu e o Google web seguem herdados, rotulados não oficiais, só em memória e desligáveis.
+- Chaves só no Credential Manager (`Tonal/lyrics-<fonte>`) ou em `Secrets(lyrics)`. Logs e relatórios sem versos, traduções, chaves ou prompt.
+- `[offset:]` LRC: tempo = carimbo − offset (padrão). Mudou no Android.
+- Validação ao vivo: `TonalCompanionTests --live-lyrics <lista.json>` (só metadados na saída). Sem chaves de IA/DeepL/Google Cloud, Spotify tocando ou aparelho físico nesta entrega.

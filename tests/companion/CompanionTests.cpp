@@ -36,7 +36,8 @@ public:
       require(!MusicCompanion::safeTrack(signedTrack).contains("stream"),"signed stream persisted");
       require(!MusicCompanion::safeTrack(song).contains("password"),"unknown sensitive field persisted");
       auto lrc=MusicCompanion::parseLyrics("[ar:Fixture]\n[offset:-100]\n[00:01.20][00:02.345]Synthetic line\n[00:00.50]Earlier line");
-      require(lrc.size()==3&&lrc[0].toMap()["time"].toInt()==400&&lrc[2].toMap()["time"].toInt()==2245,"LRC fractions, multiple stamps or offset broken");
+      // Padrão LRC: [offset:-100] atrasa a letra 100 ms (positivo adianta). Até a 0.23 o sinal era invertido.
+      require(lrc.size()==3&&lrc[0].toMap()["time"].toInt()==600&&lrc[2].toMap()["time"].toInt()==2445,"LRC fractions, multiple stamps or offset broken");
       m.importLyrics("[00:00.00]fire rage fight\n[00:01.00]dance");
       require(m.retryLyrics(503,m.m_generation)&&m.retryLyrics(429,m.m_generation)&&!m.retryLyrics(503,m.m_generation)&&!m.retryLyrics(401,m.m_generation),"lyric retries not bounded to temporary failures");
       ++m.m_generation; // invalidate the queued retries before continuing with another version
@@ -75,7 +76,12 @@ public:
       for(const auto &font:MusicCompanion::lyricFonts()){m.setLyricStyle("translationFont",font);require(m.lyricStyle()["translationFont"]==font,"lyric font option rejected");}
       for(const auto &effect:MusicCompanion::lyricEffects()){m.setLyricStyle("translationEffect",effect);require(m.lyricStyle()["translationEffect"]==effect,"lyric effect option rejected");}
       m.setLyricStyle("translationFont","Sans");m.setLyricStyle("translationEffect","Normal");
-      m.importLyrics("Hello\nworld");m.m_translationCache["auto|Hello"]="Olá";m.m_translationCache["auto|world"]="mundo";m.translate("auto");require(!m.busy()&&m.lines()[1].toMap()["translation"]=="mundo","cached translation tail not delivered");
+      m.importLyrics("Hello\nworld");m.importLyrics("Olá\nmundo",true);require(!m.busy()&&m.lines()[1].toMap()["translation"]=="mundo"&&m.translationInfo()["kind"]=="local_user","imported translation not aligned");
+      {const auto before=m.lines();m.translate("auto");require(!m.busy()&&m.lines()==before,"ready translation requested again on mode change");}
+      {const QString mode=m.lyricViewMode();m.setLyricViewMode("translation_only");require(m.lyricViewMode()=="translation_only"&&m.lines()[1].toMap()["only"]=="mundo","view mode or translation-only text missing");m.setLyricViewMode("invalid");require(m.lyricViewMode()=="translation_only","invalid view mode accepted");m.setLyricViewMode(mode.isEmpty()?"original":mode);}
+      m.importLyrics("Eu não sei o que fazer\nVocê é meu coração\nNão vou embora agora");m.translateWith("");
+      {QElapsedTimer wait;wait.start();while(m.busy()&&wait.elapsed()<2000){QCoreApplication::processEvents();QThread::msleep(5);}}
+      require(!m.busy()&&m.translationInfo()["status"]=="not_needed","Portuguese lyrics sent to translation");
       require(m.statistics(7,"albums")["rows"].toList().size()==1,"known album missing from ranking");m.mergeMetadata(MusicCompanion::key(song),{{"genre","punk"}});m.save();auto summary=m.summary("track",MusicCompanion::key(song));require(summary["plays"].toInt()==4&&summary["ms"].toDouble()==300000,"inline summary differs from full journal");
       m.m_pendingMs=0;m.flush();
     }
@@ -122,6 +128,30 @@ public:
       restored.selectTrack(song);restored.importLyrics("[00:00.00]Hello world");restored.translate("auto");QElapsedTimer deadline;deadline.start();
       while(restored.busy()&&deadline.elapsed()<30000){QCoreApplication::processEvents();QThread::msleep(20);}
       auto translated=restored.lines().value(0).toMap()["translation"].toString();if(!translated.contains("Olá",Qt::CaseInsensitive))std::cerr<<"Translation status: "<<restored.lyricStatus().toStdString()<<"\n";require(translated.contains("Olá",Qt::CaseInsensitive),"live pt-BR translation failed");std::cout<<"LIVE_TRANSLATION_PASS: synthetic phrase translated to Portuguese\n";
+    }
+    if(args.contains("--live-lyrics")){
+      // 0.24.0: busca e tradução reais (LRCLIB + fontes herdadas + Google web sem chave). A saída tem só
+      // metadados (fonte, status, contagens, idioma); nenhum verso de letra ou de tradução é impresso.
+      const int at=int(args.indexOf("--live-lyrics"));QFile in(args.value(at+1));require(in.open(QIODevice::ReadOnly),"live lyrics track list missing");
+      const QJsonArray tracks=QJsonDocument::fromJson(in.readAll()).array();QJsonArray report;
+      MusicCompanion live(nullptr,dir.path()+"/live-lyrics");live.setLyricViewMode("bilingual");
+      for(const auto &v:tracks){const QJsonObject t=v.toObject();
+        live.selectTrack({{"provider","Fixture"},{"id",t["artist"].toString()+"|"+t["title"].toString()+"|"+QString::number(t["durationMs"].toInt())},{"title",t["title"].toString()},{"artist",t["artist"].toString()},{"album",t["album"].toString()},{"durationMs",t["durationMs"].toInt()}});
+        QElapsedTimer clock;clock.start();live.fetchLyrics();while(live.busy()&&clock.elapsed()<90000){QCoreApplication::processEvents();QThread::msleep(20);}
+        const qint64 lookupMs=clock.elapsed();QJsonObject row{{"group",t["group"]},{"artist",t["artist"]},{"title",t["title"]},{"durationMs",t["durationMs"]},{"lookupMs",double(lookupMs)}};
+        const auto lines=live.lines();int nonEmpty=0;bool synced=false;for(const auto &l:lines){const auto m=l.toMap();if(!m["text"].toString().isEmpty())nonEmpty++;synced=synced||m["time"].toInt()>=0;}
+        row["found"]=!lines.isEmpty();row["lines"]=int(lines.size());row["verses"]=nonEmpty;row["synced"]=synced;row["source"]=live.lyricSource();row["providerId"]=live.m_lyricProviderId;
+        row["status"]=live.lyricStatus().contains("instrumental",Qt::CaseInsensitive)?"instrumental":lines.isEmpty()?"not_found_or_unavailable":"found";
+        if(lines.isEmpty())row["statusText"]=live.lyricStatus();
+        if(!lines.isEmpty()&&t["translate"].toBool(true)){
+          clock.restart();live.translate("auto");while(live.busy()&&clock.elapsed()<150000){QCoreApplication::processEvents();QThread::msleep(20);}
+          const auto info=live.translationInfo();int translated=0,gaps=0;for(const auto &l:live.lines()){const auto m=l.toMap();if(m["text"].toString().isEmpty())continue;if(m["gap"].toBool())gaps++;else if(!m["translation"].toString().isEmpty()||m["continuation"].toBool())translated++;}
+          row["translation"]=QJsonObject{{"status",info["status"].toString()},{"kind",info["kind"].toString()},{"provider",info["providerLabel"].toString()},{"sourceLanguage",info["sourceLanguage"].toString()},{"completeness",info["completeness"].toDouble()},{"translatedVerses",translated},{"gaps",gaps},{"ms",double(clock.elapsed())},{"attempts",QJsonArray::fromStringList(info["attempts"].toStringList())}};
+        }
+        report.append(row);std::cout<<"LIVE_LYRICS "<<QJsonDocument(row).toJson(QJsonDocument::Compact).toStdString()<<"\n"<<std::flush;
+        QElapsedTimer pause;pause.start();while(pause.elapsed()<1200){QCoreApplication::processEvents();QThread::msleep(20);} // ritmo gentil com o LRCLIB
+      }
+      if(args.size()>at+2){QFile out(args.value(at+2));if(out.open(QIODevice::WriteOnly))out.write(QJsonDocument(report).toJson());}
     }
     if(args.contains("--live-artist")){
       MusicCompanion notes(nullptr,dir.path()+"/artist-notes");

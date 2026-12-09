@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.24.0 — 09/12/2026 (Letras e traduções)
+
+- **Três modos no painel de letras (Tonalify e IndieTonal, Windows e Android):** Original, Original + tradução e Só tradução, no painel que já existia (página Letras, painel da música e tela cheia). A troca não interrompe a música, não busca a letra de novo e mantém sincronia, destaque e rolagem. O modo é lembrado entre sessões e músicas.
+- **Motor de letras compartilhado em C++ (`src/lyrics`):** Windows direto e Android pelo JNI. Valida artista (com grafias nativas e romanizadas), título, versão, duração e ISRC antes de aceitar uma letra. Mostra a fonte da letra e da tradução. Ausência de letra de lançamento recente volta a ser consultada depois de 6 h.
+- **Traduções contextuais:** cadeia com tradução importada por você, IA contextual com a sua chave (OpenAI, Claude ou Gemini), DeepL, Google Cloud Translation e, por último, o Google Tradutor web legado. Cada linha fica alinhada aos tempos; verso sem tradução aparece como lacuna, nunca inventado. Dá para trocar a fonte da tradução ao lado dos modos.
+- **Fontes das letras e das traduções:** ligar e desligar cada fonte, guardar a chave (Credential Manager no Windows, Keystore no Android), escolher o modelo e ver as fontes que dependem de contrato. Cada fonte tem circuito próprio: falha, quota ou limite de uma não derruba as outras.
+- **`[offset:]` de arquivos LRC segue o padrão:** tempo = carimbo − offset. O Android somava o valor; arquivos ajustados para o comportamento antigo podem precisar de revisão.
+- Nenhuma API paga foi contratada. Windows e Android em 0.24.0 (versionCode 69). Detalhes, validação ao vivo e limites: [docs/LYRICS_TRANSLATIONS_0240.md](docs/LYRICS_TRANSLATIONS_0240.md).
+
 ## 0.23.2 — 08/12/2026 (Natal, Papai Noel e aba Letras)
 
 - **Aba Letras pelos favoritos (Tonalify, Windows):** abre a página Letras do próprio player, em vez de um segundo player flutuante. O painel da música ganhou botão de fechar e passou a consumir cliques e rolagem que nenhum controle tratou.

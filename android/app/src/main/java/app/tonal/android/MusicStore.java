@@ -17,13 +17,15 @@ final class MusicStore {
     static synchronized MusicStore get(Context c){if(instance==null)instance=new MusicStore(c.getApplicationContext());return instance;}
     final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService disk=Executors.newSingleThreadExecutor();
-    private final Context app;private LocalStories stories;private boolean playbackPriority;
+    final Context app;private LocalStories stories;private boolean playbackPriority;
     void setPlaybackPriority(boolean desired){playbackPriority=desired;if(stories!=null)stories.setPlaying(desired);}
     LocalStories stories(){if(stories==null){stories=new LocalStories(app,module);stories.setPlaying(playing||playbackPriority);}return stories;}
     private final AtomicFile file;
     private final PersonalDatabase database;
     JSONObject data=new JSONObject(),current=new JSONObject(),rules=new JSONObject();
     JSONArray lines=new JSONArray();String lyricStatus="Busque a letra desta faixa • LRCLIB";
+    // 0.24.0: letra original (ids L1…), tradução em blocos e origem, só em memória (nunca no backup).
+    JSONArray lyricSource=new JSONArray();JSONObject lyricTranslation;JSONObject translationInfo=new JSONObject();String lyricProviderId="",lyricSourceLabel="";
     boolean busy;int generation,lyricVersion;
     private final String module=Application.getProcessName().endsWith(":indie")?"indie":"tonalify";
     private String session=UUID.randomUUID().toString();private int position;
@@ -190,7 +192,7 @@ final class MusicStore {
         if(t.optString("title").isEmpty())return;String id=key(t);JSONObject old=storedTrack(id),next=safe(t);
         if(unresolved(next)&&old.length()>0&&!unresolved(old))next=safe(old);else if(!unresolved(next))next.remove("unresolved");
         for(String k:new String[]{"album","image","albumId","artistId","genre","genreSource","metadataSource","tone","lyricsAnalyzed","topics","topicVersion"})if(old.has(k)&&(!next.has(k)||next.optString(k).isEmpty()))put(next,k,old.opt(k));
-        if(!id.equals(key(current))){checkpoint();session=UUID.randomUUID().toString();pending=total=0;position=0;playing=false;at=SystemClock.elapsedRealtime();generation++;busy=false;lines=new JSONArray();lyricStatus="Busque a letra desta faixa • LRCLIB";}
+        if(!id.equals(key(current))){checkpoint();session=UUID.randomUUID().toString();pending=total=0;position=0;playing=false;at=SystemClock.elapsedRealtime();generation++;busy=false;lines=new JSONArray();clearLyricSource();lyricStatus="Busque a letra desta faixa • LRCLIB";}
         current=next;
         rememberTrack(id,next);
         save();
@@ -650,7 +652,13 @@ statsRevision=-1;statsGeneration++;statisticsReport=new JSONObject();insightsRep
     void align(int row,int position){if(row<0||row>=lines.length())return;JSONObject s=syncState();int time=lines.optJSONObject(row).optInt("time",-1);if(time>=0)put(s,"offsetMs",time-position);else {JSONObject marks=object(s,"marks");put(marks,String.valueOf(row),Math.max(0,position));put(s,"marks",marks);}put(s,"enabled",true);JSONObject all=object(data,"lyricSync");put(all,syncKey(),s);put(data,"lyricSync",all);lyricVersion++;save();}
     int lineAt(int position){JSONObject s=syncState();if(!s.optBoolean("enabled",true))return -1;int selected=-1;for(int i=0;i<lines.length();i++){int t=lines.optJSONObject(i).optInt("time",-1);if(t>=0){if(t<=position+s.optInt("offsetMs"))selected=i;}else {int mark=object(s,"marks").optInt(String.valueOf(i),-1);if(mark>=0&&mark<=position)selected=i;}}return selected;}
     String syncFeedback(){JSONObject result=new JSONObject();put(result,"format","tonal-lyrics-sync-feedback-v1");put(result,"track",safe(current));put(result,"lyricFingerprint",syncKey());put(result,"alignment",syncState());put(result,"provider","LRCLIB");put(result,"notice","Ajuste local para esta versão; revise antes de compartilhar. Nenhum envio automático.");return result.toString();}
-    static JSONArray parseLyrics(String text){JSONArray result=new JSONArray();Pattern stamp=Pattern.compile("\\[(\\d{1,3}):(\\d{2})(?:[.:](\\d{1,3}))?\\]");Matcher offsetMatcher=Pattern.compile("\\[offset:([+-]?\\d+)\\]",Pattern.CASE_INSENSITIVE).matcher(text);int offset=offsetMatcher.find()?Integer.parseInt(offsetMatcher.group(1)):0;ArrayList<JSONObject> rows=new ArrayList<>();boolean synced=false;
+    void clearLyricSource(){lyricSource=new JSONArray();lyricTranslation=null;translationInfo=new JSONObject();lyricProviderId="";lyricSourceLabel="";}
+    /** Linhas {time,text}. Com o motor compartilhado: mesmo leitor LRC do Windows ([offset:+N] adianta N ms, padrão LRC). */
+    static JSONArray parseLyrics(String text){
+        if(LyricsNative.READY){JSONObject args=new JSONObject();put(args,"text",text.substring(0,Math.min(100000,text.length())));JSONObject parsed=LyricsNative.call("parseLyrics",args);JSONArray rows=parsed.optJSONArray("lines");if(rows!=null){JSONArray out=new JSONArray();boolean synced=parsed.optBoolean("synced");for(int i=0;i<rows.length()&&i<1000;i++){JSONObject r=rows.optJSONObject(i),row=new JSONObject();put(row,"time",synced?r.optInt("time",-1):-1);put(row,"text",r.optString("text"));out.put(row);}return out;}}
+        return parseLyricsJava(text);
+    }
+    static JSONArray parseLyricsJava(String text){JSONArray result=new JSONArray();Pattern stamp=Pattern.compile("\\[(\\d{1,3}):(\\d{2})(?:[.:](\\d{1,3}))?\\]");Matcher offsetMatcher=Pattern.compile("\\[offset:([+-]?\\d+)\\]",Pattern.CASE_INSENSITIVE).matcher(text);int offset=offsetMatcher.find()?Integer.parseInt(offsetMatcher.group(1)):0;ArrayList<JSONObject> rows=new ArrayList<>();boolean synced=false;
         for(String raw:text.substring(0,Math.min(100000,text.length())).split("\n",-1)){Matcher m=stamp.matcher(raw);ArrayList<Integer> times=new ArrayList<>();int end=0;while(m.find()){String fraction=m.group(3)==null?"0":m.group(3);fraction=(fraction+"000").substring(0,3);times.add(Math.max(0,Integer.parseInt(m.group(1))*60000+Integer.parseInt(m.group(2))*1000+Integer.parseInt(fraction)+offset));end=m.end();}String line=raw.substring(end).trim();if(!times.isEmpty())synced=true;if(times.isEmpty()&&line.startsWith("["))continue;if(times.isEmpty())times.add(-1);for(int time:times){JSONObject row=new JSONObject();put(row,"time",time);put(row,"text",line);rows.add(row);}if(rows.size()>=1000)break;}
         if(synced){rows.removeIf(r->r.optInt("time")<0);rows.sort(Comparator.comparingInt(r->r.optInt("time")));}for(JSONObject row:rows)result.put(row);return result;
     }

@@ -1,6 +1,13 @@
 # Contexto do Tonal Hub
 
-Atualizado em **08/12/2026**. Versão de trabalho **Windows 0.23.2 e Android 0.23.2**, versionCode 68.
+Atualizado em **09/12/2026**. Versão de trabalho **Windows 0.24.0 e Android 0.24.0**, versionCode 69.
+
+0.24.0 (letras e traduções):
+- **Motor compartilhado `src/lyrics`:** C++ sem Qt e sem rede (`LyricsEngine`, `LyricsTranslation`, `LyricsJson`). Windows usa `LyricsService`; Android usa `LyricsJni.cpp` + `LyricsNative.java`. As plataformas só executam os pedidos HTTP que o motor emite; `LEGACY` roda as fontes herdadas.
+- **Três modos:** `original` / `bilingual` / `translation_only`. Persistidos em `lyricViewMode` (Windows) e `lyrics-settings` (Android), com migração da antiga tradução automática. A UI só lê as linhas alinhadas (`LyricView.js`, `LyricView.java`).
+- **Cadeia de tradução:** importada → IA contextual (chave do usuário) → DeepL → Google Cloud → Google web legado. As fontes licenciadas (Musixmatch, LyricFind, PetitLyrics) estão registradas como pendentes; Uta-Net, UtaTen, LyricsTranslate e Letras são só link.
+- **Circuito por fonte:** 3 transitórias = 5 min, quota = 1 h, 429 = Retry-After (mín. 30 s). No Android, a regra vem do núcleo pela operação `breaker`.
+- **Validação ao vivo:** UMAMI 1/11 com letra (as outras 10 não existem no LRCLIB nem nas fontes herdadas). Ver docs/LYRICS_TRANSLATIONS_0240.md.
 
 0.23.2 (Natal, Papai Noel e aba Letras):
 - **Aba Letras dos favoritos (Tonalify):** leva à página Letras do player (`externalLyrics`/`lyricsRequested`), sem segundo player. O painel tem sempre o botão Fechar e consome cliques soltos. O IndieTonal mantém a letra embutida.
