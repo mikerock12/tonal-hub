@@ -300,6 +300,7 @@ std::optional<HttpRequest> TranslationJob::next() {
     r.providerId = m_provider.id;
     r.method = "GET";
     r.timeoutMs = info ? info->timeoutMs : 6000;
+    if (!m_userAgent.empty()) r.headers.push_back({"User-Agent", m_userAgent});
     if (m_attempt > 0) r.delayBeforeMs = backoffMs(m_attempt - 1, m_outcome.retryAfterMs, static_cast<std::uint32_t>(m_batch * 7919 + m_attempt * 104729));
     else if (m_batch > 0) r.delayBeforeMs = 250; // sem rajadas: um bloco por vez
     std::string joined;
@@ -381,6 +382,13 @@ void TranslationJob::consume(int status, std::string_view retryAfter, std::strin
             m_failure = "quota";
             return;
         }
+    }
+    // Redirecionamento (ex.: Google -> /sorry, captcha para robôs): o serviço recusou este cliente agora.
+    // Refazer verso a verso só gastaria o orçamento; a cadeia passa ao próximo serviço.
+    if (status >= 300 && status < 400) {
+        m_done = true;
+        m_failure = "redirected";
+        return;
     }
     auto finishJob = [&](std::string failure) {
         m_done = true;
@@ -513,6 +521,7 @@ std::optional<HttpRequest> TranslationChain::next(std::int64_t elapsedMs) {
                 }
             }
             m_job.emplace(m_lines, p, m_config.target, m_config.title, m_config.artist, m_result.sourceLanguage);
+            m_job->setUserAgent(m_config.userAgent);
         }
         if (auto req = m_job->next()) {
             if (m_charsSent + req->billableChars > m_config.maxChars) {

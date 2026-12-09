@@ -42,6 +42,7 @@ public final class DeviceInstrumentation extends Instrumentation {
                 result.putString("result","CPP_BACKUP_IMPORT_PASS");finish(0,result);return;
             }
             if(args.getString("action","").equals("lyricPipelineTests")){result.putString("result",LyricPipelineTests.run(this));finish(0,result);return;}
+            if(args.getString("action","").equals("lyricLiveTranslation")){result.putString("result",LyricLiveTranslation.run(getTargetContext(),args.getString("provider",""),args.getString("resetQuota","").equals("true")));finish(0,result);return;}
             if(args.getString("action","").equals("songFeatureTests")){result.putString("result",SongFeatureTests.run(this));finish(0,result);return;}
             if(args.getString("action","").equals("coreTests")){result.putString("result",new CoreTests().run(this).toString());finish(0,result);return;}
             if(args.getString("action","").equals("playbackSafetyTests")){result.putString("result",new CoreTests().run(this,true).toString());finish(0,result);return;}

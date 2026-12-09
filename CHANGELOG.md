@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.25.1 — 09/12/2026 (Tradução no Android)
+
+- **Tradução voltou a funcionar no celular:** na 0.25.0 o Android pedia a tradução sem se identificar. O Google trata esse pedido como robô e devolve a página de verificação; nenhum verso era traduzido e o painel mostrava "Tradução indisponível". Agora todo pedido de letra e de tradução sai identificado como Tonal, no Android e no Windows.
+- **Recusa do Google encerra na hora:** um redirecionamento do Google não é mais repetido verso a verso até gastar os 10 s; a cadeia registra `google_web:redirected` e o aviso diz que o Google não respondeu.
+- **A cota do MyMemory é por IP:** no celular, a operadora pode compartilhar o mesmo IP com muita gente, e a cota do dia pode já vir esgotada na primeira música. Isso continua normal: o Google assume e o painel avisa.
+- Teste ao vivo no emulador Android com a rede real: 5 de 5 letras traduzidas pelo Google (antes 0 de 5), em 0,1 a 2,3 s. Windows e Android em 0.25.1 (versionCode 71). Detalhes: [docs/LYRICS_FREE_SOURCES_0250.md](docs/LYRICS_FREE_SOURCES_0250.md#correção-0251--tradução-no-android).
+
 ## 0.25.0 — 09/12/2026 (Letras e traduções gratuitas)
 
 - **IA, modelos e chaves removidos das letras e traduções:** OpenAI, Claude, Gemini, DeepL e Google Cloud saíram, com os campos de chave e modelo. As chaves guardadas pela 0.24.0 são apagadas uma vez na primeira abertura.

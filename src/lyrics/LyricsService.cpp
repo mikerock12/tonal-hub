@@ -451,6 +451,7 @@ void translate(QNetworkAccessManager *nam, QObject *context, const std::vector<e
     purgeRemovedProviders();
     QSettings s = settings();
     engine::ChainConfig cfg;
+    cfg.userAgent = utf8(userAgent());
     cfg.title = utf8(options.title);
     cfg.artist = utf8(options.artist);
     cfg.manualProvider = utf8(options.manualProvider);
@@ -577,6 +578,7 @@ struct SourceTester : std::enable_shared_from_this<SourceTester> {
         if (id == QLatin1String("google_web") || id == QLatin1String("mymemory")) {
             const std::vector<eng::Line> lines = {{"L1", "Good morning, my friend", 0, -1}, {"L2", "The sun is rising again", 2000, -1}};
             eng::ChainConfig cfg;
+            cfg.userAgent = utf8(userAgent());
             cfg.providers.push_back({utf8(id), true});
             cfg.myMemoryCharsLeft = std::size_t(myMemoryCharsLeft());
             auto runner = std::make_shared<ChainRunner>();

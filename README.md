@@ -10,6 +10,8 @@ A base original C++/Qt e a integração inicial Spotify são de Matheus. As
 extensões deste fork preservam os [créditos](CREDITS.md) e a [licença MIT](LICENSE).
 As entregas pessoais não são releases oficiais do projeto original ou do Spotify.
 
+**0.25.1 — Tradução no Android:** o celular voltou a traduzir as letras. A 0.25.0 pedia a tradução sem se identificar, e o Google recusava o pedido. Agora o app sempre se identifica, e a cadeia passa ao aviso imediatamente se o Google recusar.
+
 **0.25.0 — Letras e traduções gratuitas (Windows e Android):**
 - **Sem IA e sem chaves:** as letras vêm de fontes gratuitas (LRCLIB, Unison, Karalyr, NetEase, QQ Music, KuGou, Migu e lyrics.ovh), com crédito a quem enviou a letra no Unison.
 - **Tradução automática:** MyMemory até acabar a cota gratuita do dia; depois o Google Tradutor assume e o painel avisa.
