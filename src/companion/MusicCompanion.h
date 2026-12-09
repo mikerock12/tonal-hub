@@ -45,10 +45,14 @@ class MusicCompanion : public QObject {
   Q_PROPERTY(QVariantMap lyricStyle READ lyricStyle NOTIFY changed)
   Q_PROPERTY(QVariantMap lyricProviders READ lyricProviders NOTIFY changed)
   // 0.24.0: modo da letra compartilhado entre Tonalify, IndieTonal e Tonal Hub (original | bilingual |
-  // translation_only), fonte/método da tradução e provedores configuráveis (chaves só no cofre).
+  // translation_only), fonte/método da tradução e serviços sem chave (0.25.0: MyMemory e depois Google).
   Q_PROPERTY(QString lyricViewMode READ lyricViewMode WRITE setLyricViewMode NOTIFY lyricViewModeChanged)
   Q_PROPERTY(QVariantMap translationInfo READ translationInfo NOTIFY lyricsChanged)
   Q_PROPERTY(QString lyricSource READ lyricSource NOTIFY lyricsChanged)
+  // Créditos e link da fonte da letra exibida (Unison exige crédito a quem enviou).
+  Q_PROPERTY(QVariantMap lyricSourceInfo READ lyricSourceInfo NOTIFY lyricsChanged)
+  Q_PROPERTY(QVariantList sourceTestResults READ sourceTestResults NOTIFY sourceTestChanged)
+  Q_PROPERTY(bool sourceTesting READ sourceTesting NOTIFY sourceTestChanged)
   Q_PROPERTY(QVariantList translationProviders READ translationProviders NOTIFY translationProvidersChanged)
   Q_PROPERTY(QString manualTranslationProvider READ manualTranslationProvider WRITE setManualTranslationProvider NOTIFY translationProvidersChanged)
   Q_PROPERTY(QObject* driveSync READ driveSync CONSTANT)
@@ -98,12 +102,15 @@ public:
   void setLyricViewMode(const QString &mode);
   QVariantMap translationInfo() const{return m_translationInfo;}
   QString lyricSource() const{return m_lyricSourceLabel;}
+  QVariantMap lyricSourceInfo() const{return m_lyricSourceInfo;}
+  QVariantList sourceTestResults() const{return m_sourceTestResults;}
+  bool sourceTesting() const{return m_sourceTesting;}
+  // Consulta cada fonte habilitada para a música atual (ou uma faixa de referência) e cada tradutor.
+  Q_INVOKABLE void testSources();
   QVariantList translationProviders() const;
   QString manualTranslationProvider() const;
   void setManualTranslationProvider(const QString &id);
-  Q_INVOKABLE void setTranslationProvider(const QString &id,bool enabled,const QString &model);
-  Q_INVOKABLE bool setTranslationKey(const QString &id,const QString &key);
-  Q_INVOKABLE void clearTranslationKey(const QString &id);
+  Q_INVOKABLE void setTranslationProvider(const QString &id,bool enabled);
   Q_INVOKABLE QVariantList lyricSourceRegistry() const;
   Q_INVOKABLE QVariantList referenceLinks() const;
   // Refaz a tradução com outra fonte ("" = automático) sem trocar a letra nem a reprodução.
@@ -160,6 +167,8 @@ public:
   Q_INVOKABLE void reloadLyrics(){if(m_busy)return;m_lyricCache.remove(key(m_current));fetchLyrics();}
   Q_INVOKABLE void translate(const QString &language);
   Q_INVOKABLE void importLyrics(const QString &,bool translation=false);
+  // Arquivo TXT/LRC/SRT do próprio usuário (até 256 KiB, UTF-8): lido uma vez, só na memória.
+  Q_INVOKABLE bool importLyricsFile(const QUrl &file,bool translation=false);
   Q_INVOKABLE bool useDisplayedLyrics(const QString &trackUri,const QVariantList &lines,const QString &providerId={},const QString &providerLabel={});
   Q_INVOKABLE void seek(int ms){emit seekRequested(ms);}
   bool backupBusy() const{return bool(m_backup);}
@@ -192,7 +201,7 @@ signals:
   void statisticsChanged();
   void metadataRequested(const QVariantMap &track);
   void artistNotesChanged();
-  void changed();void currentChanged();void lyricsChanged();void lyricViewModeChanged();void translationProvidersChanged();
+  void changed();void currentChanged();void lyricsChanged();void lyricViewModeChanged();void translationProvidersChanged();void sourceTestChanged();
   void message(const QString &);
   void queueRequested(const QVariantList &,int);
   void seekRequested(int);
@@ -262,6 +271,8 @@ private:
   std::optional<tonal::lyrics::engine::Translation> m_translation;
   QVariantMap m_translationInfo;
   QString m_viewMode,m_lyricProviderId,m_lyricSourceLabel;
+  QVariantMap m_lyricSourceInfo;QHash<QString,QVariantMap> m_lyricSourceInfoCache;
+  QVariantList m_sourceTestResults;bool m_sourceTesting=false;
   QHash<QString,QString> m_translationCache;
   QString m_language;int m_translationRetries=0,m_translationFailures=0;
   QStringList m_metadataQueue;QSet<QString> m_metadataPending;bool m_metadataBusy=false;

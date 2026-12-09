@@ -62,16 +62,20 @@ QtObject {
         property var translationInfo: ({})
         property string lyricSource: "LRCLIB"
         property string manualTranslationProvider: ""
-        property var translationProviders: [{id:"deepl",label:"DeepL",implemented:true,activation:"enabled",needsCredential:true,hasKey:true,enabled:true},{id:"openai",label:"OpenAI",implemented:true,activation:"not_configured",needsCredential:true,hasKey:false,enabled:true,needsModel:true,model:""},{id:"google_web",label:"Google Tradutor (web)",implemented:true,activation:"enabled"}]
+        property var translationProviders: [{id:"mymemory",label:"MyMemory",implemented:true,activation:"enabled",enabled:true,quotaText:"Cota gratuita de hoje: cerca de 5000 de 5000 caracteres",note:"API pública sem chave."},{id:"google_web",label:"Google Tradutor",implemented:true,unofficial:true,activation:"enabled",enabled:true,note:"Sem chave."}]
+        property var lyricSourceInfo: ({})
+        property var sourceTestResults: []
+        property bool sourceTesting: false
+        function testSources(){sourceTestResults=[{id:"lrclib",label:"LRCLIB",role:"lyrics",status:"found",ms:640,detail:"Letra sincronizada"},{id:"unison",label:"Unison (Better Lyrics)",role:"lyrics",status:"not_found",ms:410,detail:""},{id:"mymemory",label:"MyMemory",role:"translation",status:"rate_limited",ms:300,detail:"quota"},{id:"google_web",label:"Google Tradutor",role:"translation",status:"found",ms:520,detail:""}]}
+        function referenceLinks(){return [{id:"utanet",label:"Uta-Net (consulta)",url:"https://www.google.com/search?q=site%3Auta-net.com"},{id:"genius",label:"Genius (consulta)",url:"https://www.google.com/search?q=site%3Agenius.com"}]}
+        property var importedFiles: []
+        function importLyricsFile(url,translation){importedFiles=importedFiles.concat([translation]);return true}
         property var translateWithCalls: []
         function translateWith(id){translateWithCalls=translateWithCalls.concat([id])}
-        property var lyricProviders: ({localSidecar:true,lrclib:true,netease:true,kugou:true,qqmusic:true,migu:true,lyricsovh:true})
+        property var lyricProviders: ({localSidecar:true,lrclib:true,unison:true,karalyr:true,netease:true,kugou:true,qqmusic:true,migu:true,lyricsovh:true})
         function setLyricProvider(id,on){let m=Object.assign({},lyricProviders);m[id]=on;lyricProviders=m}
-        property var savedKeys: ({})
-        function setTranslationKey(id,key){let k=Object.assign({},savedKeys);k[id]=key.length;savedKeys=k;translationProviders=translationProviders.map(p=>p.id===id?Object.assign({},p,{hasKey:true,activation:"enabled"}):p);return true}
-        function clearTranslationKey(id){translationProviders=translationProviders.map(p=>p.id===id?Object.assign({},p,{hasKey:false,activation:"not_configured"}):p)}
-        function setTranslationProvider(id,on,model){translationProviders=translationProviders.map(p=>p.id===id?Object.assign({},p,{enabled:on,model:model}):p)}
-        function lyricSourceRegistry(){return [{id:"lrclib",label:"LRCLIB",implemented:true},{id:"musixmatch",label:"Musixmatch",implemented:false,note:"Requer contrato comercial"}]}
+        function setTranslationProvider(id,on){translationProviders=translationProviders.map(p=>p.id===id?Object.assign({},p,{enabled:on,activation:on?"enabled":"disabled"}):p)}
+        function lyricSourceRegistry(){return [{id:"local",key:"localSidecar",label:"Arquivo local",implemented:true,note:"No computador."},{id:"lrclib",key:"lrclib",label:"LRCLIB",implemented:true,note:"API pública."},{id:"unison",key:"unison",label:"Unison (Better Lyrics)",implemented:true,note:"Crédito a quem enviou."},{id:"netease",key:"netease",label:"NetEase Cloud Music",implemented:true,unofficial:true,note:"Herdada."},{id:"utanet",key:"utanet",label:"Uta-Net",implemented:false,note:"Só consulta externa."}]}
         property bool busy: false
         function refreshMetadata(){}
         function insights(days){return {vibe:"Clima intenso",ms:60000,plays:3,coverage:1,lyricCoverage:1,artistCount:1,albumCount:1,modelCoverage:1,themes:[{label:"rebeldia",percent:75}],artists:[{label:"Artista de teste",ms:60000,plays:3,trackCount:1,tracks:[]}],albums:[],genres:[],model:"Modelo de teste"}}

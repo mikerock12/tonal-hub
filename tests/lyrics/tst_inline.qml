@@ -86,18 +86,25 @@ Item {
             tryCompare(full,"visible",false)
             App.music.busy=savedBusy
         }
-        // 0.24.0: chaves de tradução vão ao controlador (cofre do sistema) e o campo é limpo; nada é exibido de volta.
+        // 0.25.0: nenhuma chave; fontes com estado real do teste, links externos e importação.
         function test_translation_sources_dialog(){
             sources.open();tryCompare(sources,"opened",true)
-            const key=findChild(sources.contentItem,"translationKey_openai");verify(key!==null)
-            compare(key.echoMode,TextInput.Password)
-            compare(findChild(sources.contentItem,"translationActivation_openai").text,"Precisa de chave")
-            key.text="sk-synthetic-test";const save=findChild(sources.contentItem,"translationSave_openai");verify(save!==null&&save.enabled);save.clicked()
-            compare(App.music.savedKeys.openai,17);compare(key.text,"")
-            tryCompare(findChild(sources.contentItem,"translationActivation_openai"),"text","Ativa")
-            const model=findChild(sources.contentItem,"translationModel_openai");verify(model!==null)
-            grabImage(sources.contentItem).save("translation-sources-0240.png")
-            App.music.clearTranslationKey("openai");sources.close();tryCompare(sources,"visible",false)
+            compare(findChild(sources.contentItem,"translationKey_openai"),null)
+            compare(findChild(sources.contentItem,"translationModel_openai"),null)
+            verify(findChild(sources.contentItem,"lyricSource_unison")!==null)
+            compare(findChild(sources.contentItem,"lyricSource_utanet"),null) // externa: só link, sem interruptor
+            compare(findChild(sources.contentItem,"sourceStatus_lrclib").text,"Ligada")
+            const test=findChild(sources.footer,"testLyricSources");verify(test!==null);test.clicked()
+            tryCompare(findChild(sources.contentItem,"sourceStatus_lrclib"),"text","Encontrou a letra • 0,6 s")
+            compare(findChild(sources.contentItem,"sourceStatus_unison").text,"Sem esta letra • 0,4 s")
+            compare(findChild(sources.contentItem,"sourceStatus_mymemory").text,"Cota do dia esgotada")
+            verify(findChild(sources.contentItem,"referenceLink_utanet")!==null)
+            const mm=findChild(sources.contentItem,"translationEnabled_mymemory");verify(mm!==null);mm.toggle();mm.toggled()
+            tryCompare(App.music.translationProviders[0],"enabled",false)
+            verify(findChild(sources.footer,"importLyricsFile")!==null&&findChild(sources.footer,"closeLyricSources")!==null)
+            grabImage(sources.contentItem).save("translation-sources-0250.png")
+            App.music.setTranslationProvider("mymemory",true);App.music.sourceTestResults=[]
+            sources.close();tryCompare(sources,"visible",false)
         }
         // 0.24.0: três modos no próprio painel. Trocar o modo não refaz a busca nem a tradução já pronta.
         function test_translation_modes_and_track_change() {
@@ -115,7 +122,9 @@ Item {
             verify(bilingual.active)
             App.music.lines = [{time:-1,text:"Hello world",translation:"Olá mundo",only:"Olá mundo",block:0},
                                {time:-1,text:"",block:1}, {time:-1,text:"A synthetic verse",translation:"Um verso sintético",only:"Um verso sintético",block:2}]
-            App.music.translationInfo = ({status:"ready",kind:"contextual_ai",kindLabel:"Tradução contextual por IA",providerLabel:"DeepL",completeness:1})
+            // 0.25.0: cota do MyMemory esgotada -> Google Tradutor, com aviso no painel.
+            App.music.translationInfo = ({status:"ready",kind:"google",kindLabel:"Tradução automática (Google Tradutor)",providerLabel:"Google Tradutor",completeness:1,
+                                          notice:"Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar."})
             App.music.busy = false
             tryCompare(page, "hasTranslation", true)
             const translated = findChild(page, "lyricTranslationLine")
@@ -125,8 +134,9 @@ Item {
             verify(translated.visible)
             const source = findChild(page, "translationSourceLabel")
             verify(source !== null)
-            verify(source.text.indexOf("DeepL") >= 0)
-            grabImage(page).save("mode-bilingual-0240.png")
+            verify(source.text.indexOf("Google Tradutor") >= 0)
+            verify(source.text.indexOf("Cota diária gratuita do MyMemory esgotada") >= 0)
+            grabImage(page).save("mode-bilingual-0250.png")
             const callsBefore = App.music.translateCalls, fetchBefore = App.music.fetchCalls, reloadBefore = App.lyrics.reloadCalls
             const playing = App.player.isPlaying, position = App.player.positionMs
             mouseClick(original)
@@ -160,10 +170,10 @@ Item {
             // Escolher a fonte da tradução refaz só a tradução.
             const picker = findChild(page, "translationSourcePicker")
             verify(picker !== null && picker.visible)
-            compare(picker.count, 3) // automática + DeepL + Google web (OpenAI sem chave fica fora)
-            picker.currentIndex = 1; picker.activated(1)
-            compare(App.music.manualTranslationProvider, "deepl")
-            compare(App.music.translateWithCalls[App.music.translateWithCalls.length-1], "deepl")
+            compare(picker.count, 3) // automática (MyMemory -> Google) + MyMemory + Google
+            picker.currentIndex = 2; picker.activated(2)
+            compare(App.music.manualTranslationProvider, "google_web")
+            compare(App.music.translateWithCalls[App.music.translateWithCalls.length-1], "google_web")
             App.music.manualTranslationProvider = ""
             // Replacing the original version or changing tracks must hide stale translations.
             App.lyrics.lines = [{time:-1,text:"Another recording"}]

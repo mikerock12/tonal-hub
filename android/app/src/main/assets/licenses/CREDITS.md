@@ -28,9 +28,24 @@ Os pacotes incluem os avisos e licenças de Qt, librespot, FFmpeg, OpenAL Soft,
 libiamf e demais dependências em `licenses/`. No Android, esses avisos também
 estão nos assets do aplicativo. Consulte `third_party/AUDIO-NOTICES.md`.
 
+Desde a 0.21.0 o Android usa o Google Play services Auth (`com.google.android.gms:play-services-auth`
+21.3.0, com as bibliotecas AndroidX que ele traz) para pedir acesso ao Google Drive; os termos são os
+do Android SDK e das APIs do Google. O backup usa a Google Drive API v3 com o escopo `drive.appdata`.
+
 Audius, Internet Archive, Live Music Archive, a coleção Aadam Jacobs,
 MusicBrainz, Jamendo e bibliotecas OpenSubsonic mantêm a identificação de suas
 fontes. Gravações e metadados pertencem aos respectivos autores e titulares.
+
+## Letras e traduções (0.25.0)
+
+As letras vêm de fontes gratuitas, sem conta e sem chave: [LRCLIB](https://lrclib.net) (acervo
+comunitário), [Unison / Better Lyrics](https://github.com/better-lyrics/unison) (o painel mostra o link
+da letra e quem a enviou, como pede a licença comunitária do Unison), [Karalyr](https://www.karalyr.com)
+e [lyrics.ovh](https://github.com/NTag/lyrics.ovh), além das fontes herdadas NetEase Cloud Music, QQ
+Music, KuGou e Migu (endpoints não documentados, só memória da sessão, desligáveis). A tradução
+automática usa a API pública do [MyMemory](https://mymemory.translated.net) (Translated) até a cota
+gratuita do dia e depois o serviço web do Google Tradutor. Os direitos das letras e das traduções
+pertencem aos respectivos autores e titulares; o Tonal não guarda letras completas no backup.
 
 ## Resumo local por regras
 

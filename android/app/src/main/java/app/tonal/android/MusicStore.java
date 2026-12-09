@@ -26,6 +26,8 @@ final class MusicStore {
     JSONArray lines=new JSONArray();String lyricStatus="Busque a letra desta faixa • LRCLIB";
     // 0.24.0: letra original (ids L1…), tradução em blocos e origem, só em memória (nunca no backup).
     JSONArray lyricSource=new JSONArray();JSONObject lyricTranslation;JSONObject translationInfo=new JSONObject();String lyricProviderId="",lyricSourceLabel="";
+    // 0.25.0: créditos da fonte (Unison exige link e quem enviou) e aviso de troca de tradutor.
+    String lyricSourceUrl="",lyricContributor="",lyricContributorUrl="",translationNotice="";
     boolean busy;int generation,lyricVersion;
     private final String module=Application.getProcessName().endsWith(":indie")?"indie":"tonalify";
     private String session=UUID.randomUUID().toString();private int position;
@@ -652,7 +654,7 @@ statsRevision=-1;statsGeneration++;statisticsReport=new JSONObject();insightsRep
     void align(int row,int position){if(row<0||row>=lines.length())return;JSONObject s=syncState();int time=lines.optJSONObject(row).optInt("time",-1);if(time>=0)put(s,"offsetMs",time-position);else {JSONObject marks=object(s,"marks");put(marks,String.valueOf(row),Math.max(0,position));put(s,"marks",marks);}put(s,"enabled",true);JSONObject all=object(data,"lyricSync");put(all,syncKey(),s);put(data,"lyricSync",all);lyricVersion++;save();}
     int lineAt(int position){JSONObject s=syncState();if(!s.optBoolean("enabled",true))return -1;int selected=-1;for(int i=0;i<lines.length();i++){int t=lines.optJSONObject(i).optInt("time",-1);if(t>=0){if(t<=position+s.optInt("offsetMs"))selected=i;}else {int mark=object(s,"marks").optInt(String.valueOf(i),-1);if(mark>=0&&mark<=position)selected=i;}}return selected;}
     String syncFeedback(){JSONObject result=new JSONObject();put(result,"format","tonal-lyrics-sync-feedback-v1");put(result,"track",safe(current));put(result,"lyricFingerprint",syncKey());put(result,"alignment",syncState());put(result,"provider","LRCLIB");put(result,"notice","Ajuste local para esta versão; revise antes de compartilhar. Nenhum envio automático.");return result.toString();}
-    void clearLyricSource(){lyricSource=new JSONArray();lyricTranslation=null;translationInfo=new JSONObject();lyricProviderId="";lyricSourceLabel="";}
+    void clearLyricSource(){lyricSource=new JSONArray();lyricTranslation=null;translationInfo=new JSONObject();lyricProviderId="";lyricSourceLabel="";lyricSourceUrl="";lyricContributor="";lyricContributorUrl="";translationNotice="";}
     /** Linhas {time,text}. Com o motor compartilhado: mesmo leitor LRC do Windows ([offset:+N] adianta N ms, padrão LRC). */
     static JSONArray parseLyrics(String text){
         if(LyricsNative.READY){JSONObject args=new JSONObject();put(args,"text",text.substring(0,Math.min(100000,text.length())));JSONObject parsed=LyricsNative.call("parseLyrics",args);JSONArray rows=parsed.optJSONArray("lines");if(rows!=null){JSONArray out=new JSONArray();boolean synced=parsed.optBoolean("synced");for(int i=0;i<rows.length()&&i<1000;i++){JSONObject r=rows.optJSONObject(i),row=new JSONObject();put(row,"time",synced?r.optInt("time",-1):-1);put(row,"text",r.optString("text"));out.put(row);}return out;}}

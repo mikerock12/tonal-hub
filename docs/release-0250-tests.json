@@ -1,0 +1,37 @@
+{
+  "version": "0.25.0",
+  "androidVersionCode": 70,
+  "date": "2026-12-09",
+  "scope": "Letras e traduções gratuitas: sem IA, modelos ou chaves; fontes LRCLIB, Unison, Karalyr, NetEase, QQ Music, KuGou, Migu e lyrics.ovh; tradução MyMemory até a cota do dia e depois Google Tradutor com aviso; busca limitada a 8 s; diálogo de fontes com teste, links e importação.",
+  "engine": {
+    "lyricsEngineChecks": "tests/lyrics/LyricsEngineChecks.cpp: 219 checagens, 0 falhas (MSVC local). Cobre registro sem IA, ExternalOnly, cache de ausência 30 min/6 h, TTML (incluindo XML malicioso e aninhamento profundo), SRT, título romanizado e identidade pelo álbum, Unison (ISRC, crédito), NetEase (busca por álbum, créditos removidos), QQ (Referer, entidades), Karalyr, tradução em bloco do Google, divisão por contagem divergente, cota do MyMemory em 200 e em HTTP 429 com aviso, 429 sem aviso, saldo diário zerado, avisos pela ponte JSON, orçamento de tempo, disjuntor e links de outras fontes."
+  },
+  "windows": {
+    "build": "cmake --build out/build/release sem erros.",
+    "ctest": "26/26 aprovados.",
+    "lyricsProviders": "TonalLyricsProvidersChecks aprovado (falha inicial era executável desatualizado; passou após recompilar o alvo).",
+    "qmlLyrics": "tests/lyrics/run_ui.py 10/10, com o diálogo de fontes 0.25.0 (Testar fontes, links, importação, saldo do MyMemory) e o aviso de troca para o Google no rodapé da letra.",
+    "liveLyrics": "TonalCompanionTests --live-lyrics tests/lyrics/live-list-0250.json: docs/lyrics-live-0250.json (32 faixas; 22 letras, 2 instrumentais, 8 sem letra; UMAMI 4/11; busca com letra: mediana 0,29 s, máx. 5,9 s; sem letra: termina em 8,0-8,1 s; 20 traduções Google, mediana 0,17 s, todas com o aviso da cota do MyMemory).",
+    "liveQuota": "Rodada de confirmação com 3 faixas: 1ª mymemory:quota (HTTP 429 com aviso) e Google; seguintes mymemory:daily_quota e Google em 135-170 ms; saldo gravado 5.000/5.000 na organização TonalLiveTests."
+  },
+  "android": {
+    "javaCompile": "gradle compileReleaseJavaWithJavac compileBenchmarkJavaWithJavac compileComparisonJavaWithJavac :automation:compileDebugJavaWithJavac: BUILD SUCCESSFUL.",
+    "apk": "packaging/build-android-local.ps1 (libtonal_muse recompilado com o motor 0.25.0): APK gerado.",
+    "lyricPipelineTests": "Atualizado para a tradução em bloco e o disjuntor sem cota do MyMemory; executado pelo job android-components do CI.",
+    "notRun": "App Android não executado em AVD nem em aparelho físico nesta entrega."
+  },
+  "defectsFoundAndFixed": [
+    "NetEase devolvia resultados genéricos quando o cookie NMTID do primeiro pedido voltava nos seguintes; pedidos de letra e tradução passaram a sair sem cookies (Windows). Escondia 3 das 4 letras de UMAMI.",
+    "Executável de teste sem resources/lyrics/aliases.json (os apps têm): apelidos de artista ausentes no teste ao vivo.",
+    "Busca podia passar de 8 s (até 17 s) porque o orçamento só era conferido entre pedidos; agora há limite rígido.",
+    "HTTP 429 do MyMemory com aviso de cota era tratado como limite passageiro: aviso errado e saldo do dia não zerado."
+  ],
+  "limits": [
+    "Sem Spotify autenticado (cotas do Spotify esgotadas; teste feito fora do player, pelo mesmo motor).",
+    "Sem aparelho físico, sem AVD e sem medição de CPU/bateria.",
+    "NetEase, QQ, KuGou, Migu e Google Tradutor web são endpoints não documentados.",
+    "A cota do MyMemory é por IP e o saldo local é estimativa; o aviso do serviço tem a palavra final.",
+    "Concordância entre fontes compara textos normalizados; não garante a letra correta."
+  ],
+  "toolsInstalled": "Nenhum aplicativo ou ferramenta adicional instalado ou baixado no PC."
+}

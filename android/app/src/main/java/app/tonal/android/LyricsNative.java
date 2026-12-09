@@ -25,6 +25,7 @@ final class LyricsNative {
     static native void lookupConsume(long handle, int status, byte[] retryAfter, byte[] body);
     static native void lookupLegacy(long handle, byte[] result);
     static native byte[] lookupResult(long handle);
+    static native void lookupExpire(long handle, byte[] why);
     static native void lookupFree(long handle);
     static native long chainNew(byte[] args);
     static native byte[] chainNext(long handle, long elapsedMs);

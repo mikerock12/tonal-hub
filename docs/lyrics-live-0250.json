@@ -1,0 +1,1343 @@
+{
+ "date": "2026-12-09",
+ "version": "0.25.0",
+ "tool": "TonalCompanionTests --live-lyrics (MusicCompanion real: LRCLIB, Unison, NetEase, QQ Music, Karalyr e cascata KuGou/Migu/lyrics.ovh; MyMemory e Google Tradutor sem chave)",
+ "note": "Somente metadados: nenhuma linha de letra ou de tradução. UMAMI pelas durações do lançamento MusicBrainz d6318f5c-3b11-4ee0-b78f-f72bea50acb8; faixas complementares com título, álbum e duração do catálogo público do Deezer (versão de estúdio, exceto a faixa ao vivo). Sem Spotify: as cotas do Spotify estavam esgotadas e a pedido do usuário o teste foi feito fora do player, pelo mesmo motor e serviço que os apps usam.",
+ "summary": {
+  "tracks": 32,
+  "found": 22,
+  "instrumental": 2,
+  "notFound": 8,
+  "umamiFound": 4,
+  "umamiTotal": 11,
+  "lookupFoundMedianMs": 285.0,
+  "lookupFoundMaxMs": 5874,
+  "lookupNotFoundMaxMs": 8069,
+  "translated": 20,
+  "translationMedianMs": 165.0,
+  "translationMaxMs": 1013,
+  "translationPartial": 1,
+  "notices": [
+   "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar."
+  ]
+ },
+ "finalRun": [
+  {
+   "group": "UMAMI",
+   "artist": "HANABIE.",
+   "title": "Perfect Matcha Day",
+   "durationMs": 209293,
+   "status": "not_found_or_unavailable",
+   "source": "",
+   "providerId": "",
+   "matchedBy": "",
+   "synced": false,
+   "lines": 0,
+   "verses": 0,
+   "lookupMs": 8034,
+   "lookupStatus": "not_found",
+   "lookupAttempts": [
+    "lrclib:get:404",
+    "unison:get:404",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "budget:time_budget"
+   ],
+   "statusText": "Letra não encontrada nas fontes gratuitas. Use Buscar em outras fontes ou importe TXT/LRC/SRT."
+  },
+  {
+   "group": "UMAMI",
+   "artist": "HANABIE.",
+   "title": "Edomo",
+   "durationMs": 212840,
+   "status": "not_found_or_unavailable",
+   "source": "",
+   "providerId": "",
+   "matchedBy": "",
+   "synced": false,
+   "lines": 0,
+   "verses": 0,
+   "lookupMs": 8040,
+   "lookupStatus": "not_found",
+   "lookupAttempts": [
+    "lrclib:get:404",
+    "unison:get:404",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "netease:search:200",
+    "netease:no_match:10",
+    "netease:search:200",
+    "netease:lyric:200",
+    "netease:rejected:empty",
+    "budget:time_budget"
+   ],
+   "statusText": "Letra não encontrada nas fontes gratuitas. Use Buscar em outras fontes ou importe TXT/LRC/SRT."
+  },
+  {
+   "group": "UMAMI",
+   "artist": "HANABIE.",
+   "title": "Life Is Short, O Brave Girl",
+   "durationMs": 227240,
+   "status": "found",
+   "source": "LRCLIB",
+   "providerId": "lrclib",
+   "matchedBy": "title",
+   "synced": true,
+   "lines": 69,
+   "verses": 69,
+   "lookupMs": 2708,
+   "lookupStatus": "ready",
+   "lookupAttempts": [
+    "lrclib:get:404",
+    "unison:get:404",
+    "lrclib:search:200"
+   ],
+   "translation": {
+    "status": "ready",
+    "kind": "google",
+    "provider": "Google Tradutor",
+    "sourceLanguage": "ja",
+    "completeness": 1,
+    "translatedVerses": 69,
+    "gaps": 0,
+    "ms": 381,
+    "notice": "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar.",
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:ok",
+     "google_web:chars:628"
+    ]
+   }
+  },
+  {
+   "group": "UMAMI",
+   "artist": "HANABIE.",
+   "title": "Karu Garu Everyday!!",
+   "durationMs": 163907,
+   "status": "found",
+   "source": "NetEase",
+   "providerId": "netease",
+   "matchedBy": "romaji",
+   "synced": true,
+   "lines": 83,
+   "verses": 64,
+   "lookupMs": 5874,
+   "lookupStatus": "ready",
+   "lookupAttempts": [
+    "lrclib:get:404",
+    "unison:get:404",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "netease:search:200",
+    "netease:lyric:200"
+   ],
+   "translation": {
+    "status": "ready",
+    "kind": "google",
+    "provider": "Google Tradutor",
+    "sourceLanguage": "ja",
+    "completeness": 1,
+    "translatedVerses": 64,
+    "gaps": 0,
+    "ms": 162,
+    "notice": "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar.",
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:ok",
+     "google_web:chars:314"
+    ]
+   }
+  },
+  {
+   "group": "UMAMI",
+   "artist": "HANABIE.",
+   "title": "No No Kuwazu Girai",
+   "durationMs": 242080,
+   "status": "not_found_or_unavailable",
+   "source": "",
+   "providerId": "",
+   "matchedBy": "",
+   "synced": false,
+   "lines": 0,
+   "verses": 0,
+   "lookupMs": 8069,
+   "lookupStatus": "not_found",
+   "lookupAttempts": [
+    "lrclib:get:404",
+    "unison:get:404",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "netease:search:200",
+    "netease:no_match:0",
+    "netease:search:200",
+    "netease:lyric:200",
+    "netease:rejected:empty",
+    "qqmusic:search:200",
+    "qqmusic:no_match:10",
+    "qqmusic:search:200",
+    "budget:time_budget"
+   ],
+   "statusText": "Letra não encontrada nas fontes gratuitas. Use Buscar em outras fontes ou importe TXT/LRC/SRT."
+  },
+  {
+   "group": "UMAMI",
+   "artist": "HANABIE.",
+   "title": "Uma Uma Paradise",
+   "durationMs": 77907,
+   "status": "not_found_or_unavailable",
+   "source": "",
+   "providerId": "",
+   "matchedBy": "",
+   "synced": false,
+   "lines": 0,
+   "verses": 0,
+   "lookupMs": 8052,
+   "lookupStatus": "not_found",
+   "lookupAttempts": [
+    "lrclib:get:404",
+    "unison:get:404",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "netease:search:200",
+    "netease:no_match:10",
+    "netease:search:200",
+    "netease:lyric:200",
+    "netease:rejected:empty",
+    "qqmusic:search:200",
+    "qqmusic:no_match:10",
+    "qqmusic:search:200",
+    "qqmusic:lyric:200",
+    "qqmusic:rejected:empty",
+    "budget:time_budget"
+   ],
+   "statusText": "Letra não encontrada nas fontes gratuitas. Use Buscar em outras fontes ou importe TXT/LRC/SRT."
+  },
+  {
+   "group": "UMAMI",
+   "artist": "HANABIE.",
+   "title": "Bari Bari Buddy",
+   "durationMs": 215893,
+   "status": "found",
+   "source": "NetEase",
+   "providerId": "netease",
+   "matchedBy": "romaji",
+   "synced": true,
+   "lines": 85,
+   "verses": 66,
+   "lookupMs": 4604,
+   "lookupStatus": "ready",
+   "lookupAttempts": [
+    "lrclib:get:404",
+    "unison:get:404",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "netease:search:200",
+    "netease:lyric:200"
+   ],
+   "translation": {
+    "status": "ready",
+    "kind": "google",
+    "provider": "Google Tradutor",
+    "sourceLanguage": "ja",
+    "completeness": 1,
+    "translatedVerses": 66,
+    "gaps": 0,
+    "ms": 161,
+    "notice": "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar.",
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:ok",
+     "google_web:chars:529"
+    ]
+   }
+  },
+  {
+   "group": "UMAMI",
+   "artist": "HANABIE.",
+   "title": "Hyper OMUSUBI Story",
+   "durationMs": 183747,
+   "status": "not_found_or_unavailable",
+   "source": "",
+   "providerId": "",
+   "matchedBy": "",
+   "synced": false,
+   "lines": 0,
+   "verses": 0,
+   "lookupMs": 8052,
+   "lookupStatus": "not_found",
+   "lookupAttempts": [
+    "lrclib:get:404",
+    "unison:get:404",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "netease:search:200",
+    "netease:lyric:200",
+    "netease:rejected:empty",
+    "qqmusic:search:200",
+    "qqmusic:no_match:0",
+    "qqmusic:search:200",
+    "qqmusic:lyric:200",
+    "qqmusic:rejected:empty",
+    "karalyr:get:404",
+    "budget:time_budget"
+   ],
+   "statusText": "Letra não encontrada nas fontes gratuitas. Use Buscar em outras fontes ou importe TXT/LRC/SRT."
+  },
+  {
+   "group": "UMAMI",
+   "artist": "HANABIE.",
+   "title": "MIDNIGHT BLAST",
+   "durationMs": 218120,
+   "status": "not_found_or_unavailable",
+   "source": "",
+   "providerId": "",
+   "matchedBy": "",
+   "synced": false,
+   "lines": 0,
+   "verses": 0,
+   "lookupMs": 8049,
+   "lookupStatus": "not_found",
+   "lookupAttempts": [
+    "lrclib:get:404",
+    "unison:get:404",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "netease:search:200",
+    "netease:lyric:200",
+    "netease:rejected:empty",
+    "qqmusic:search:200",
+    "qqmusic:no_match:0",
+    "qqmusic:search:200",
+    "qqmusic:lyric:200",
+    "qqmusic:rejected:empty",
+    "budget:time_budget"
+   ],
+   "statusText": "Letra não encontrada nas fontes gratuitas. Use Buscar em outras fontes ou importe TXT/LRC/SRT."
+  },
+  {
+   "group": "UMAMI",
+   "artist": "HANABIE.",
+   "title": "Tasty Survivor",
+   "durationMs": 179960,
+   "status": "found",
+   "source": "NetEase",
+   "providerId": "netease",
+   "matchedBy": "album",
+   "synced": true,
+   "lines": 61,
+   "verses": 53,
+   "lookupMs": 4959,
+   "lookupStatus": "ready",
+   "lookupAttempts": [
+    "lrclib:get:404",
+    "unison:get:404",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "netease:search:200",
+    "netease:no_match:7",
+    "netease:search:200",
+    "netease:lyric:200"
+   ],
+   "translation": {
+    "status": "ready",
+    "kind": "google",
+    "provider": "Google Tradutor",
+    "sourceLanguage": "ja",
+    "completeness": 1,
+    "translatedVerses": 53,
+    "gaps": 0,
+    "ms": 201,
+    "notice": "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar.",
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:ok",
+     "google_web:chars:507"
+    ]
+   }
+  },
+  {
+   "group": "UMAMI",
+   "artist": "HANABIE.",
+   "title": "BBB!",
+   "durationMs": 95760,
+   "status": "not_found_or_unavailable",
+   "source": "",
+   "providerId": "",
+   "matchedBy": "",
+   "synced": false,
+   "lines": 0,
+   "verses": 0,
+   "lookupMs": 8037,
+   "lookupStatus": "not_found",
+   "lookupAttempts": [
+    "lrclib:get:404",
+    "unison:get:404",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "lrclib:search:rejected:artist_mismatch",
+    "lrclib:search:rejected:artist_mismatch",
+    "lrclib:search:rejected:artist_mismatch",
+    "lrclib:search:rejected:artist_mismatch",
+    "lrclib:search:rejected:artist_mismatch",
+    "lrclib:search:rejected:artist_mismatch",
+    "lrclib:search:rejected:artist_mismatch",
+    "lrclib:search:rejected:artist_mismatch",
+    "lrclib:search:rejected:artist_mismatch",
+    "lrclib:search:rejected:artist_mismatch",
+    "lrclib:search:rejected:artist_mismatch",
+    "lrclib:search:rejected:artist_mismatch",
+    "lrclib:search:rejected:artist_mismatch",
+    "lrclib:search:rejected:artist_mismatch",
+    "lrclib:search:rejected:artist_mismatch",
+    "lrclib:search:rejected:artist_mismatch",
+    "lrclib:search:rejected:artist_mismatch",
+    "lrclib:search:rejected:artist_mismatch",
+    "lrclib:search:rejected:artist_mismatch",
+    "lrclib:search:rejected:artist_mismatch",
+    "netease:search:200",
+    "netease:no_match:3",
+    "netease:search:200",
+    "netease:lyric:200",
+    "netease:rejected:empty",
+    "qqmusic:search:200",
+    "qqmusic:no_match:0",
+    "budget:time_budget"
+   ],
+   "statusText": "Letra não encontrada nas fontes gratuitas. Use Buscar em outras fontes ou importe TXT/LRC/SRT."
+  },
+  {
+   "group": "JP",
+   "artist": "Otoboke Beaver",
+   "title": "Don't light my fire",
+   "durationMs": 136000,
+   "status": "found",
+   "source": "LRCLIB",
+   "providerId": "lrclib",
+   "matchedBy": "title",
+   "synced": true,
+   "lines": 45,
+   "verses": 41,
+   "lookupMs": 350,
+   "lookupStatus": "ready",
+   "lookupAttempts": [
+    "lrclib:get:200"
+   ],
+   "translation": {
+    "status": "partial",
+    "kind": "google",
+    "provider": "Google Tradutor",
+    "sourceLanguage": "ja",
+    "completeness": 0.975609756097561,
+    "translatedVerses": 40,
+    "gaps": 1,
+    "ms": 150,
+    "notice": "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar.",
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:partial",
+     "google_web:chars:460"
+    ]
+   }
+  },
+  {
+   "group": "JP",
+   "artist": "Maximum The Hormone",
+   "title": "Koino Mega Lover",
+   "durationMs": 327000,
+   "status": "found",
+   "source": "LRCLIB",
+   "providerId": "lrclib",
+   "matchedBy": "title",
+   "synced": true,
+   "lines": 101,
+   "verses": 100,
+   "lookupMs": 288,
+   "lookupStatus": "ready",
+   "lookupAttempts": [
+    "lrclib:get:200"
+   ],
+   "translation": {
+    "status": "ready",
+    "kind": "google",
+    "provider": "Google Tradutor",
+    "sourceLanguage": "ja",
+    "completeness": 1,
+    "translatedVerses": 100,
+    "gaps": 0,
+    "ms": 538,
+    "notice": "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar.",
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:ok",
+     "google_web:chars:726"
+    ]
+   }
+  },
+  {
+   "group": "JP",
+   "artist": "BABYMETAL",
+   "title": "Gimme Chocolate!!",
+   "durationMs": 233000,
+   "status": "found",
+   "source": "LRCLIB",
+   "providerId": "lrclib",
+   "matchedBy": "title",
+   "synced": true,
+   "lines": 43,
+   "verses": 38,
+   "lookupMs": 251,
+   "lookupStatus": "ready",
+   "lookupAttempts": [
+    "lrclib:get:200"
+   ],
+   "translation": {
+    "status": "ready",
+    "kind": "google",
+    "provider": "Google Tradutor",
+    "sourceLanguage": "ja",
+    "completeness": 1,
+    "translatedVerses": 38,
+    "gaps": 0,
+    "ms": 158,
+    "notice": "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar.",
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:ok",
+     "google_web:chars:598"
+    ]
+   }
+  },
+  {
+   "group": "JP",
+   "artist": "BAND-MAID",
+   "title": "Thrill",
+   "durationMs": 242000,
+   "status": "found",
+   "source": "LRCLIB",
+   "providerId": "lrclib",
+   "matchedBy": "title",
+   "synced": true,
+   "lines": 58,
+   "verses": 54,
+   "lookupMs": 274,
+   "lookupStatus": "ready",
+   "lookupAttempts": [
+    "lrclib:get:200"
+   ],
+   "translation": {
+    "status": "ready",
+    "kind": "google",
+    "provider": "Google Tradutor",
+    "sourceLanguage": "en",
+    "completeness": 1,
+    "translatedVerses": 54,
+    "gaps": 0,
+    "ms": 152,
+    "notice": "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar.",
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:ok",
+     "google_web:chars:834"
+    ]
+   }
+  },
+  {
+   "group": "JP",
+   "artist": "YOASOBI",
+   "title": "アイドル",
+   "durationMs": 213000,
+   "status": "found",
+   "source": "LRCLIB",
+   "providerId": "lrclib",
+   "matchedBy": "title",
+   "synced": true,
+   "lines": 154,
+   "verses": 151,
+   "lookupMs": 253,
+   "lookupStatus": "ready",
+   "lookupAttempts": [
+    "lrclib:get:200"
+   ],
+   "translation": {
+    "status": "ready",
+    "kind": "google",
+    "provider": "Google Tradutor",
+    "sourceLanguage": "ja",
+    "completeness": 1,
+    "translatedVerses": 151,
+    "gaps": 0,
+    "ms": 1013,
+    "notice": "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar.",
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:ok",
+     "google_web:chars:3033"
+    ]
+   }
+  },
+  {
+   "group": "JP",
+   "artist": "Ado",
+   "title": "Usseewa",
+   "durationMs": 204000,
+   "status": "found",
+   "source": "LRCLIB",
+   "providerId": "lrclib",
+   "matchedBy": "title",
+   "synced": true,
+   "lines": 57,
+   "verses": 53,
+   "lookupMs": 273,
+   "lookupStatus": "ready",
+   "lookupAttempts": [
+    "lrclib:get:200"
+   ],
+   "translation": {
+    "status": "ready",
+    "kind": "google",
+    "provider": "Google Tradutor",
+    "sourceLanguage": "ja",
+    "completeness": 1,
+    "translatedVerses": 53,
+    "gaps": 0,
+    "ms": 222,
+    "notice": "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar.",
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:ok",
+     "google_web:chars:528"
+    ]
+   }
+  },
+  {
+   "group": "KR",
+   "artist": "IU",
+   "title": "Blueming",
+   "durationMs": 217000,
+   "status": "found",
+   "source": "LRCLIB",
+   "providerId": "lrclib",
+   "matchedBy": "title",
+   "synced": true,
+   "lines": 45,
+   "verses": 44,
+   "lookupMs": 273,
+   "lookupStatus": "ready",
+   "lookupAttempts": [
+    "lrclib:get:200"
+   ],
+   "translation": {
+    "status": "ready",
+    "kind": "google",
+    "provider": "Google Tradutor",
+    "sourceLanguage": "ko",
+    "completeness": 1,
+    "translatedVerses": 44,
+    "gaps": 0,
+    "ms": 218,
+    "notice": "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar.",
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:ok",
+     "google_web:chars:639"
+    ]
+   }
+  },
+  {
+   "group": "KR",
+   "artist": "NewJeans",
+   "title": "Ditto",
+   "durationMs": 185000,
+   "status": "found",
+   "source": "LRCLIB",
+   "providerId": "lrclib",
+   "matchedBy": "title",
+   "synced": true,
+   "lines": 69,
+   "verses": 69,
+   "lookupMs": 285,
+   "lookupStatus": "ready",
+   "lookupAttempts": [
+    "lrclib:get:200"
+   ],
+   "translation": {
+    "status": "ready",
+    "kind": "google",
+    "provider": "Google Tradutor",
+    "sourceLanguage": "en",
+    "completeness": 1,
+    "translatedVerses": 69,
+    "gaps": 0,
+    "ms": 156,
+    "notice": "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar.",
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:ok",
+     "google_web:chars:546"
+    ]
+   }
+  },
+  {
+   "group": "EN",
+   "artist": "BTS",
+   "title": "Dynamite",
+   "durationMs": 199000,
+   "status": "found",
+   "source": "LRCLIB",
+   "providerId": "lrclib",
+   "matchedBy": "title",
+   "synced": true,
+   "lines": 58,
+   "verses": 57,
+   "lookupMs": 699,
+   "lookupStatus": "ready",
+   "lookupAttempts": [
+    "lrclib:get:200"
+   ],
+   "translation": {
+    "status": "ready",
+    "kind": "google",
+    "provider": "Google Tradutor",
+    "sourceLanguage": "en",
+    "completeness": 1,
+    "translatedVerses": 57,
+    "gaps": 0,
+    "ms": 254,
+    "notice": "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar.",
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:ok",
+     "google_web:chars:1503"
+    ]
+   }
+  },
+  {
+   "group": "ZH",
+   "artist": "Jay Chou",
+   "title": "Sunny Day",
+   "durationMs": 270000,
+   "status": "found",
+   "source": "LRCLIB",
+   "providerId": "lrclib",
+   "matchedBy": "title",
+   "synced": true,
+   "lines": 29,
+   "verses": 28,
+   "lookupMs": 554,
+   "lookupStatus": "ready",
+   "lookupAttempts": [
+    "lrclib:get:200"
+   ],
+   "translation": {
+    "status": "ready",
+    "kind": "google",
+    "provider": "Google Tradutor",
+    "sourceLanguage": "zh",
+    "completeness": 1,
+    "translatedVerses": 28,
+    "gaps": 0,
+    "ms": 159,
+    "notice": "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar.",
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:ok",
+     "google_web:chars:238"
+    ]
+   }
+  },
+  {
+   "group": "ZH",
+   "artist": "Teresa Teng",
+   "title": "月亮代表我的心",
+   "durationMs": 208000,
+   "status": "found",
+   "source": "LRCLIB",
+   "providerId": "lrclib",
+   "matchedBy": "title",
+   "synced": true,
+   "lines": 20,
+   "verses": 18,
+   "lookupMs": 1403,
+   "lookupStatus": "ready",
+   "lookupAttempts": [
+    "lrclib:get:404",
+    "unison:get:404",
+    "lrclib:search:200"
+   ],
+   "translation": {
+    "status": "ready",
+    "kind": "google",
+    "provider": "Google Tradutor",
+    "sourceLanguage": "zh",
+    "completeness": 1,
+    "translatedVerses": 18,
+    "gaps": 0,
+    "ms": 156,
+    "notice": "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar.",
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:ok",
+     "google_web:chars:83"
+    ]
+   }
+  },
+  {
+   "group": "PT",
+   "artist": "Legião Urbana",
+   "title": "Tempo Perdido",
+   "durationMs": 300000,
+   "status": "found",
+   "source": "LRCLIB",
+   "providerId": "lrclib",
+   "matchedBy": "title",
+   "synced": true,
+   "lines": 39,
+   "verses": 37,
+   "lookupMs": 285,
+   "lookupStatus": "ready",
+   "lookupAttempts": [
+    "lrclib:get:200"
+   ],
+   "translation": {
+    "status": "not_needed",
+    "kind": "google",
+    "provider": "",
+    "sourceLanguage": "pt",
+    "completeness": 0,
+    "translatedVerses": 0,
+    "gaps": 0,
+    "ms": 0,
+    "notice": "",
+    "attempts": []
+   }
+  },
+  {
+   "group": "PT",
+   "artist": "Pitty",
+   "title": "Máscara",
+   "durationMs": 288000,
+   "status": "found",
+   "source": "LRCLIB",
+   "providerId": "lrclib",
+   "matchedBy": "title",
+   "synced": true,
+   "lines": 45,
+   "verses": 45,
+   "lookupMs": 279,
+   "lookupStatus": "ready",
+   "lookupAttempts": [
+    "lrclib:get:200"
+   ],
+   "translation": {
+    "status": "not_needed",
+    "kind": "google",
+    "provider": "",
+    "sourceLanguage": "pt",
+    "completeness": 0,
+    "translatedVerses": 0,
+    "gaps": 0,
+    "ms": 0,
+    "notice": "",
+    "attempts": []
+   }
+  },
+  {
+   "group": "EN",
+   "artist": "Nirvana",
+   "title": "Smells Like Teen Spirit",
+   "durationMs": 301000,
+   "status": "found",
+   "source": "LRCLIB",
+   "providerId": "lrclib",
+   "matchedBy": "title",
+   "synced": true,
+   "lines": 61,
+   "verses": 58,
+   "lookupMs": 277,
+   "lookupStatus": "ready",
+   "lookupAttempts": [
+    "lrclib:get:200"
+   ],
+   "translation": {
+    "status": "ready",
+    "kind": "google",
+    "provider": "Google Tradutor",
+    "sourceLanguage": "en",
+    "completeness": 1,
+    "translatedVerses": 58,
+    "gaps": 0,
+    "ms": 162,
+    "notice": "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar.",
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:ok",
+     "google_web:chars:609"
+    ]
+   }
+  },
+  {
+   "group": "EN",
+   "artist": "Queen",
+   "title": "Bohemian Rhapsody",
+   "durationMs": 354000,
+   "status": "found",
+   "source": "LRCLIB",
+   "providerId": "lrclib",
+   "matchedBy": "title",
+   "synced": true,
+   "lines": 55,
+   "verses": 50,
+   "lookupMs": 248,
+   "lookupStatus": "ready",
+   "lookupAttempts": [
+    "lrclib:get:200"
+   ],
+   "translation": {
+    "status": "ready",
+    "kind": "google",
+    "provider": "Google Tradutor",
+    "sourceLanguage": "en",
+    "completeness": 1,
+    "translatedVerses": 50,
+    "gaps": 0,
+    "ms": 332,
+    "notice": "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar.",
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:ok",
+     "google_web:chars:1796"
+    ]
+   }
+  },
+  {
+   "group": "ES",
+   "artist": "ROSALÍA",
+   "title": "DESPECHÁ",
+   "durationMs": 157000,
+   "status": "found",
+   "source": "LRCLIB",
+   "providerId": "lrclib",
+   "matchedBy": "title",
+   "synced": true,
+   "lines": 57,
+   "verses": 56,
+   "lookupMs": 694,
+   "lookupStatus": "ready",
+   "lookupAttempts": [
+    "lrclib:get:200"
+   ],
+   "translation": {
+    "status": "ready",
+    "kind": "google",
+    "provider": "Google Tradutor",
+    "sourceLanguage": "es",
+    "completeness": 1,
+    "translatedVerses": 56,
+    "gaps": 0,
+    "ms": 168,
+    "notice": "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar.",
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:ok",
+     "google_web:chars:1184"
+    ]
+   }
+  },
+  {
+   "group": "FR",
+   "artist": "Stromae",
+   "title": "Papaoutai",
+   "durationMs": 232000,
+   "status": "found",
+   "source": "LRCLIB",
+   "providerId": "lrclib",
+   "matchedBy": "title",
+   "synced": true,
+   "lines": 109,
+   "verses": 83,
+   "lookupMs": 275,
+   "lookupStatus": "ready",
+   "lookupAttempts": [
+    "lrclib:get:200"
+   ],
+   "translation": {
+    "status": "ready",
+    "kind": "google",
+    "provider": "Google Tradutor",
+    "sourceLanguage": "und",
+    "completeness": 1,
+    "translatedVerses": 83,
+    "gaps": 0,
+    "ms": 720,
+    "notice": "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar.",
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:ok",
+     "google_web:chars:1107"
+    ]
+   }
+  },
+  {
+   "group": "LIVE",
+   "artist": "Nirvana",
+   "title": "Where Did You Sleep Last Night (Live)",
+   "durationMs": 307000,
+   "status": "found",
+   "source": "LRCLIB",
+   "providerId": "lrclib",
+   "matchedBy": "title",
+   "synced": true,
+   "lines": 36,
+   "verses": 34,
+   "lookupMs": 263,
+   "lookupStatus": "ready",
+   "lookupAttempts": [
+    "lrclib:get:200"
+   ],
+   "translation": {
+    "status": "ready",
+    "kind": "google",
+    "provider": "Google Tradutor",
+    "sourceLanguage": "en",
+    "completeness": 1,
+    "translatedVerses": 34,
+    "gaps": 0,
+    "ms": 124,
+    "notice": "Cota diária gratuita do MyMemory esgotada: tradução feita pelo Google Tradutor até a cota renovar.",
+    "attempts": [
+     "mymemory:daily_quota",
+     "google_web:ok",
+     "google_web:chars:364"
+    ]
+   }
+  },
+  {
+   "group": "INSTRUMENTAL",
+   "artist": "Explosions in the Sky",
+   "title": "Your Hand in Mine",
+   "durationMs": 496000,
+   "status": "instrumental",
+   "source": "LRCLIB",
+   "providerId": "lrclib",
+   "matchedBy": "title",
+   "synced": false,
+   "lines": 0,
+   "verses": 0,
+   "lookupMs": 246,
+   "lookupStatus": "instrumental",
+   "lookupAttempts": [
+    "lrclib:get:200"
+   ],
+   "statusText": "Faixa instrumental • LRCLIB"
+  },
+  {
+   "group": "INSTRUMENTAL",
+   "artist": "Hans Zimmer",
+   "title": "Time",
+   "durationMs": 275000,
+   "status": "instrumental",
+   "source": "LRCLIB",
+   "providerId": "lrclib",
+   "matchedBy": "title",
+   "synced": false,
+   "lines": 0,
+   "verses": 0,
+   "lookupMs": 259,
+   "lookupStatus": "instrumental",
+   "lookupAttempts": [
+    "lrclib:get:200"
+   ],
+   "statusText": "Faixa instrumental • LRCLIB"
+  },
+  {
+   "group": "ABSENT",
+   "artist": "Tonal Synthetic Test Band",
+   "title": "Nonexistent Synthetic Song",
+   "durationMs": 201000,
+   "status": "not_found_or_unavailable",
+   "source": "",
+   "providerId": "",
+   "matchedBy": "",
+   "synced": false,
+   "lines": 0,
+   "verses": 0,
+   "lookupMs": 8043,
+   "lookupStatus": "not_found",
+   "lookupAttempts": [
+    "lrclib:get:404",
+    "unison:get:404",
+    "lrclib:search:200",
+    "lrclib:search:200",
+    "netease:search:200",
+    "netease:no_match:0",
+    "netease:search:200",
+    "netease:no_match:0",
+    "qqmusic:search:200",
+    "qqmusic:no_match:10",
+    "qqmusic:search:200",
+    "qqmusic:no_match:30",
+    "karalyr:get:404",
+    "budget:time_budget"
+   ],
+   "statusText": "Letra não encontrada nas fontes gratuitas. Use Buscar em outras fontes ou importe TXT/LRC/SRT."
+  }
+ ],
+ "myMemoryRun": {
+  "note": "Rodada anterior com a cota gratuita do MyMemory ainda disponível neste IP. Vale só para a tradução (as buscas daquela rodada tinham dois defeitos depois corrigidos: cookie do NetEase reenviado e tabela de apelidos fora do executável de teste). Ao esgotar a cota o MyMemory respondeu HTTP 429 com o aviso de cota no corpo, tratado depois como cota diária (troca para o Google com aviso).",
+  "tracks": [
+   {
+    "artist": "HANABIE.",
+    "title": "Life Is Short, O Brave Girl",
+    "status": "ready",
+    "kind": "translation_memory",
+    "completeness": 1,
+    "gaps": 0,
+    "ms": 4839,
+    "attempts": [
+     "mymemory:ok",
+     "mymemory:chars:628"
+    ]
+   },
+   {
+    "artist": "Otoboke Beaver",
+    "title": "Don't light my fire",
+    "status": "ready",
+    "kind": "translation_memory",
+    "completeness": 1,
+    "gaps": 0,
+    "ms": 4191,
+    "attempts": [
+     "mymemory:ok",
+     "mymemory:chars:460"
+    ]
+   },
+   {
+    "artist": "Maximum The Hormone",
+    "title": "Koino Mega Lover",
+    "status": "ready",
+    "kind": "translation_memory",
+    "completeness": 1,
+    "gaps": 0,
+    "ms": 4891,
+    "attempts": [
+     "mymemory:ok",
+     "mymemory:chars:726"
+    ]
+   },
+   {
+    "artist": "BABYMETAL",
+    "title": "Gimme Chocolate!!",
+    "status": "ready",
+    "kind": "translation_memory",
+    "completeness": 1,
+    "gaps": 0,
+    "ms": 2887,
+    "attempts": [
+     "mymemory:ok",
+     "mymemory:chars:598"
+    ]
+   },
+   {
+    "artist": "BAND-MAID",
+    "title": "Thrill",
+    "status": "ready",
+    "kind": "translation_memory",
+    "completeness": 1,
+    "gaps": 0,
+    "ms": 1891,
+    "attempts": [
+     "mymemory:ok",
+     "mymemory:chars:834"
+    ]
+   },
+   {
+    "artist": "YOASOBI",
+    "title": "アイドル",
+    "status": "ready",
+    "kind": "translation_memory",
+    "completeness": 1,
+    "gaps": 0,
+    "ms": 10805,
+    "attempts": [
+     "mymemory:time_budget",
+     "mymemory:chars:3033"
+    ]
+   },
+   {
+    "artist": "Ado",
+    "title": "Usseewa",
+    "status": "ready",
+    "kind": "translation_memory",
+    "completeness": 1,
+    "gaps": 0,
+    "ms": 4656,
+    "attempts": [
+     "mymemory:ok",
+     "mymemory:chars:528"
+    ]
+   },
+   {
+    "artist": "IU",
+    "title": "Blueming",
+    "status": "ready",
+    "kind": "translation_memory",
+    "completeness": 1,
+    "gaps": 0,
+    "ms": 3257,
+    "attempts": [
+     "mymemory:ok",
+     "mymemory:chars:639"
+    ]
+   },
+   {
+    "artist": "NewJeans",
+    "title": "Ditto",
+    "status": "ready",
+    "kind": "translation_memory",
+    "completeness": 1,
+    "gaps": 0,
+    "ms": 2180,
+    "attempts": [
+     "mymemory:ok",
+     "mymemory:chars:546"
+    ]
+   },
+   {
+    "artist": "BTS",
+    "title": "Dynamite",
+    "status": "ready",
+    "kind": "translation_memory",
+    "completeness": 1,
+    "gaps": 0,
+    "ms": 4846,
+    "attempts": [
+     "mymemory:ok",
+     "mymemory:chars:1503"
+    ]
+   },
+   {
+    "artist": "Jay Chou",
+    "title": "Sunny Day",
+    "status": "ready",
+    "kind": "translation_memory",
+    "completeness": 1,
+    "gaps": 0,
+    "ms": 1816,
+    "attempts": [
+     "mymemory:ok",
+     "mymemory:chars:238"
+    ]
+   },
+   {
+    "artist": "Teresa Teng",
+    "title": "月亮代表我的心",
+    "status": "ready",
+    "kind": "translation_memory",
+    "completeness": 1,
+    "gaps": 0,
+    "ms": 776,
+    "attempts": [
+     "mymemory:ok",
+     "mymemory:chars:83"
+    ]
+   },
+   {
+    "artist": "Nirvana",
+    "title": "Smells Like Teen Spirit",
+    "status": "ready",
+    "kind": "translation_memory",
+    "completeness": 1,
+    "gaps": 0,
+    "ms": 2111,
+    "attempts": [
+     "mymemory:ok",
+     "mymemory:chars:609"
+    ]
+   },
+   {
+    "artist": "Queen",
+    "title": "Bohemian Rhapsody",
+    "status": "ready",
+    "kind": "translation_memory",
+    "completeness": 1,
+    "gaps": 0,
+    "ms": 4895,
+    "attempts": [
+     "mymemory:ok",
+     "mymemory:chars:1796"
+    ]
+   },
+   {
+    "artist": "ROSALÍA",
+    "title": "DESPECHÁ",
+    "status": "ready",
+    "kind": "google",
+    "completeness": 1,
+    "gaps": 0,
+    "ms": 3867,
+    "attempts": [
+     "mymemory:rate_limited",
+     "google_web:ok",
+     "google_web:chars:1184"
+    ]
+   },
+   {
+    "artist": "Stromae",
+    "title": "Papaoutai",
+    "status": "ready",
+    "kind": "google",
+    "completeness": 1,
+    "gaps": 0,
+    "ms": 1294,
+    "attempts": [
+     "mymemory:source_language_unknown",
+     "google_web:ok",
+     "google_web:chars:1107"
+    ]
+   },
+   {
+    "artist": "Nirvana",
+    "title": "Where Did You Sleep Last Night (Live)",
+    "status": "ready",
+    "kind": "google",
+    "completeness": 1,
+    "gaps": 0,
+    "ms": 850,
+    "attempts": [
+     "mymemory:rate_limited",
+     "google_web:ok",
+     "google_web:chars:364"
+    ]
+   }
+  ]
+ }
+}
