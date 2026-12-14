@@ -19,6 +19,17 @@ def labels():
             if attempt==3:raise
             time.sleep(1)
 def shot(name):(OUT/(name+'.png')).write_bytes(ui.run('exec-out','screencap','-p',binary=True))
+def wait_text(text,timeout=45):
+    end=time.monotonic()+timeout
+    while time.monotonic()<end:
+        if text in labels():return True
+        time.sleep(.5)
+    return False
+def tap(x,y):
+    current=labels()
+    if 'Close app' in current and 'Wait' in current:
+        ui.click('Wait');time.sleep(1)
+    ui.run('shell','input','tap',x,y);time.sleep(.5)
 def launch(**extras):
     ui.run('shell','am','force-stop',ui.PACKAGE)
     args=['shell','am','start','-W','-f','0x10008000','-n',ui.PACKAGE+'/app.tonal.android.MainActivity']
@@ -31,11 +42,17 @@ def main():
         text=labels();check('simplified_player_header','Ir para o início' in text and 'Agora' not in text and 'Fechar página da música' not in text);check('hero_contains_controls_without_adjacent_lyrics','Reproduzir' in text and 'Atualizar letra' not in text)
         nodes=ui.nodes();control=next(n for n in nodes if n.get('text','').startswith('+ Adicionar'))
         bottom=int(re.findall(r'\d+',control['bounds'])[3]);check('hero_bottom_action_inside_viewport',bottom<1200);shot('music')
+        ui.click('Abrir artista: Artista de teste');check('artist_name_opens_artist_route',wait_text('Sua música no Tonal'))
+        launch(songPageFixture=True);ui.click('Abrir álbum: Álbum de demonstração');check('album_name_opens_album_route',wait_text('Sua música no Tonal'))
+        launch(songPageFixture=True)
         ui.run('shell','input','swipe',270,950,270,400,300);time.sleep(.8)
-        text=labels();check('swipe_snaps_to_lyrics','Atualizar letra' in text and 'Reproduzir' not in text);shot('lyrics')
+        text=labels();check('swipe_snaps_to_lyrics','Atualizar letra' in text and 'Reproduzir' not in text)
+        check('lyric_sources_collapsed_by_default',not any(t.startswith('Letra: LRCLIB') or t.startswith('Buscar envia título') for t in text))
+        ui.click('Fontes e privacidade');text=labels();check('lyric_sources_open_on_one_click',any(t.startswith('Letra: LRCLIB') for t in text) and any(t.startswith('Buscar envia título') for t in text));shot('lyrics-sources-open')
+        ui.click('Ocultar fontes');text=labels();check('lyric_sources_close_on_second_click',not any(t.startswith('Letra: LRCLIB') or t.startswith('Buscar envia título') for t in text));shot('lyrics')
         ui.click('Expandir letras em tela cheia');time.sleep(.5)
         check('fullscreen_controls_initially_hidden','Atualizar letra' not in labels())
-        ui.run('shell','input','tap',270,180);time.sleep(.5)
+        tap(270,180);time.sleep(.5)
         check('fullscreen_reveal_has_refresh','Atualizar letra' in labels() and 'Sair da tela cheia' in labels());shot('fullscreen-refresh')
         ui.run('shell','input','keyevent','4');time.sleep(.5)
         for _ in range(12):

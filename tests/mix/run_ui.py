@@ -111,7 +111,7 @@ Pane {id:harness;width:1000;height:800;padding:0;palette.button:"#263440";palett
   }
   }
  }
- QtObject{id:personal;property QtObject driveSync:QtObject{property bool available:true;property bool connected:true;property bool busy:false;property string status:"Backup em dia: hoje";property string email:"pessoa@example.com";property int syncs:0;function syncNow(){syncs++}};property bool backupBusy:false;property int backupBytes:0;signal backupChanged();signal message(string text);function cancelBackup(){}property var current:({provider:"Spotify",id:"current",uri:"spotify:track:current",title:"Current song",artist:"Current artist",durationMs:180000});property var favorites:[];property var playlists:[];property var lines:[];property bool busy:false;property string background:"Sem animação";property string photo:"";property var lyricStyle:({});property bool syncEnabled:true;property string lyricStatus:"";property int syncOffset:0;property bool historyEnabled:true;property int requestedDays:-1;property var storageInfo:({databaseBytes:2048,lastBackupBytes:1024});property QtObject stories:QtObject{property var state:({ready:false,busy:false,summary:"",modelBytes:0,cacheBytes:0,status:"Synthetic UI fixture"});function cancel(){}};property var statisticsReport:({rows:[],recommendations:[]});signal statisticsChanged();function requestStatistics(d,k){requestedDays=d;statisticsChanged()}function insights(d){return {themes:[],artists:[],albums:[],genres:[]}}signal lyricsChanged();signal changed();function refreshMetadata(){}function statistics(d,k){return {rows:[],recommendations:[]}}function lineAt(p){return -1}function fetchLyrics(){}function translate(a){}function summary(k,v){return {}}function playlistTracks(k){return []}function liked(t){return false}property var seeks:[];function seek(ms){seeks=seeks.concat([ms])}}
+ QtObject{id:personal;property QtObject driveSync:QtObject{property bool available:true;property bool connected:true;property bool busy:false;property string status:"Backup em dia: hoje";property string email:"pessoa@example.com";property int syncs:0;function syncNow(){syncs++}};property bool backupBusy:false;property int backupBytes:0;signal backupChanged();signal message(string text);function cancelBackup(){}property var current:({provider:"Spotify",id:"current",uri:"spotify:track:current",title:"Current song",artist:"Current artist",artistId:"AAAAAAAAAAAAAAAAAAAAAA",album:"Current album",albumId:"BBBBBBBBBBBBBBBBBBBBBB",durationMs:180000});property var favorites:[];property var playlists:[];property var lines:[];property bool busy:false;property string background:"Sem animação";property string photo:"";property var lyricStyle:({});property bool syncEnabled:true;property string lyricStatus:"";property int syncOffset:0;property bool historyEnabled:true;property int requestedDays:-1;property var storageInfo:({databaseBytes:2048,lastBackupBytes:1024});property QtObject stories:QtObject{property var state:({ready:false,busy:false,summary:"",modelBytes:0,cacheBytes:0,status:"Synthetic UI fixture"});function cancel(){}};property var statisticsReport:({rows:[],recommendations:[]});signal statisticsChanged();function requestStatistics(d,k){requestedDays=d;statisticsChanged()}function insights(d){return {themes:[],artists:[],albums:[],genres:[]}}signal lyricsChanged();signal changed();function refreshMetadata(){}function statistics(d,k){return {rows:[],recommendations:[]}}function lineAt(p){return -1}function fetchLyrics(){}function translate(a){}function summary(k,v){return {}}function playlistTracks(k){return []}function liked(t){return false}property var seeks:[];function seek(ms){seeks=seeks.concat([ms])}}
  TopBar{id:globalHeader;z:100;width:1000;height:72}
  SignalSpy{id:statsSpy;target:globalHeader;signalName:"statisticsRequested"}
  SignalSpy{id:backupSpy;target:globalHeader;signalName:"backupActionRequested"}
@@ -122,6 +122,8 @@ Pane {id:harness;width:1000;height:800;padding:0;palette.button:"#263440";palett
  StoryCard{id:progressCard;controller:personal;width:700;visible:false}
  MusicPanel{id:personalPanel;controller:personal;audioEngine:null;mixController:App.listeningMix;transportPlayer:App.player;position:12345;themeTokens:Theme.palette}
  SignalSpy{id:lyricsTabSpy;target:personalPanel;signalName:"lyricsRequested"}
+ SignalSpy{id:artistNavigationSpy;target:personalPanel;signalName:"artistRequested"}
+ SignalSpy{id:albumNavigationSpy;target:personalPanel;signalName:"albumRequested"}
  QtObject{id:fakeLiving;property var settings:({profile:"balanced",particlesEnabled:true,particleDensity:1,themeDecorations:true,santaEnabled:true,musicReactiveLights:true,touchInteraction:true,coverScale:1,santaScale:0.28});property var quality:({running:true,effective:"balanced",targetFps:30,maxParticles:96,degradeReason:""});function setSetting(k,v){let s=Object.assign({},settings);s[k]=v;settings=s}function resetDefaults(){}}
  GraphicsSettingsDialog{id:graphicsDialog;living:fakeLiving}
  Item{id:behindProbe;anchors.fill:parent;z:9999;enabled:false;property int clicks:0;TapHandler{onTapped:behindProbe.clicks++}MouseArea{anchors.fill:parent;onClicked:behindProbe.clicks++}}
@@ -207,6 +209,11 @@ Pane {id:harness;width:1000;height:800;padding:0;palette.button:"#263440";palett
    captureSong(findChild(personalPanel,"songPanelBody"),"song-page-lyrics-0140.png");
    pages.currentIndex=2;wait(300);compare(Math.round(pages.contentY),Math.round(2*pages.height));
    pages.currentIndex=0;wait(300);console.log("SONG_GEOMETRY",personalPanel.height,personalPanel.contentItem.height,pages.height,pages.model.get(0).height,findChild(personalPanel,"songControls").y,findChild(personalPanel,"songControls").height);captureSong(findChild(personalPanel,"songPanelBody"),"song-page-music-0140.png");personalPanel.close();
+  }
+  function test_song_artist_and_album_links_use_real_ids(){
+   personalPanel.showSong();let artist=findChild(personalPanel,"songArtistLink"),album=findChild(personalPanel,"songAlbumLink");verify(artist!==null&&album!==null);verify(artist.navigable&&album.navigable);
+   let artistsBefore=artistNavigationSpy.count,albumsBefore=albumNavigationSpy.count;mouseClick(artist);compare(artistNavigationSpy.count,artistsBefore+1);compare(artistNavigationSpy.signalArguments[artistNavigationSpy.count-1][0],"AAAAAAAAAAAAAAAAAAAAAA");
+   mouseClick(album);compare(albumNavigationSpy.count,albumsBefore+1);compare(albumNavigationSpy.signalArguments[albumNavigationSpy.count-1][0],"BBBBBBBBBBBBBBBBBBBBBB");personalPanel.close();
   }
   function test_share_freezes_identity_and_validates_link(){
    personalPanel.showSong();let share=findChild(personalPanel,"songShareDialog");verify(share!==null);
@@ -471,7 +478,7 @@ Pane {id:harness;width:1000;height:800;padding:0;palette.button:"#263440";palett
    wait(100);grabImage(page).save("collection-modes.png")
   }
   function test_song_seek_waits_for_release(){
-   personalPanel.showSong();tryCompare(personalPanel,"visible",true);let s=findChild(personalPanel,"songSeek");verify(s!==null);tryCompare(s,"visible",true);
+   personalPanel.showSong();tryCompare(personalPanel,"visible",true);let pages=findChild(personalPanel,"songPages");tryCompare(pages,"contentY",0,3000);wait(350);let s=findChild(personalPanel,"songSeek");verify(s!==null);tryCompare(s,"visible",true);
    personal.seeks=[];let y=s.height/2;mousePress(s,s.width*0.25,y);mouseMove(s,s.width*0.5,y);mouseMove(s,s.width*0.75,y);
    personalPanel.position=1000;compare(personal.seeks.length,0);verify(s.value>s.to*0.6);
    mouseRelease(s,s.width*0.75,y);compare(personal.seeks.length,1);verify(Math.abs(personal.seeks[0]-s.to*0.75)<s.to*0.06);

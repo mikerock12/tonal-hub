@@ -43,6 +43,7 @@ final class CatalogScreen {
     String page(){return route.page;}
     private void tab(String page){history.clear();route=new Route(page,"","","",page.equals("search")?route.query:"");if(page.equals("library"))route.filter="playlist";render();}
     private void open(Route next){route.y=scroll==null?0:scroll.getScrollY();history.push(route);route=next;render();}
+    void openCatalogPage(String page,String id){if((page.equals("artist")||page.equals("album"))&&id.matches("[A-Za-z0-9]{22}"))open(new Route(page,id,"","",""));}
     boolean back(){if(history.isEmpty()){if(!route.page.equals("home")){home();return true;}return false;}route=history.pop();render();return true;}
     void close(){closed=true;generation++;quotaHandler.removeCallbacksAndMessages(null);PlayCounts.get().forget(playsChanged);}
     private void render(){

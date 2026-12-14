@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.25.2 — 14/12/2026 (Quota, navegação e letras mais limpas)
+
+- **Menos consultas ao Spotify no Windows:** o Tonalify não consulta mais `/me/player` periodicamente enquanto está pausado, alinhando o comportamento ao Android. Durante a reprodução, consulta a cada 60 s no aparelho local e 30 s em Connect remoto; comandos e eventos do motor continuam reconciliando o estado. O `Retry-After` e os bloqueios reais do Spotify continuam respeitados.
+- **Artista e álbum clicáveis:** na página da música e no cabeçalho da letra, o nome do artista abre a página da banda e o nome do álbum abre suas faixas, usando os IDs já presentes nos metadados. Vale no Windows e no Android.
+- **Fontes sob demanda:** fonte da letra/tradução, crédito do Unison e informações de privacidade ficam recolhidos atrás de **Fontes e privacidade**. O status e os avisos da tradução continuam visíveis.
+- Windows e Android em 0.25.2 (versionCode 72). Detalhes e validação: [docs/QUOTA_PLAYER_LYRICS_0252.md](docs/QUOTA_PLAYER_LYRICS_0252.md).
+
 ## 0.25.1 — 09/12/2026 (Tradução no Android)
 
 - **Tradução voltou a funcionar no celular:** na 0.25.0 o Android pedia a tradução sem se identificar. O Google trata esse pedido como robô e devolve a página de verificação; nenhum verso era traduzido e o painel mostrava "Tradução indisponível". Agora todo pedido de letra e de tradução sai identificado como Tonal, no Android e no Windows.

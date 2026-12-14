@@ -1732,6 +1732,41 @@ public:
     require(!player.playQueueEntry(playbackToken,0),"a stale queue row started another selection");
     std::cout<<"PASS queue-only transport while playing and paused, coalescing, duplicates and discoveries\n";
   }
+  static void pollPolicy() {
+    QTemporaryDir storage;
+    FakeNetwork network;
+    AuthManager auth(&network);
+    SpotifyApi api(&network, &auth);
+    LibrespotProcess engine(nullptr, storage.path());
+    Player player(&api, &engine, &auth);
+    fakeAuth(auth);
+    player.m_pollTimer.stop();
+    player.m_isPlaying = false;
+    player.scheduleNextPoll();
+    require(!player.m_pollTimer.isActive(), "paused desktop kept polling me/player");
+    player.m_isPlaying = true;
+    player.m_localDeviceId = player.m_activeDeviceId = "local-device";
+    player.scheduleNextPoll();
+    require(player.m_pollTimer.isActive() && player.m_pollTimer.remainingTime() > 59000 &&
+                player.m_pollTimer.remainingTime() <= 60000,
+            "local playback did not use the native-event-friendly poll interval");
+    player.m_activeDeviceId = "remote-device";
+    player.scheduleNextPoll();
+    require(player.m_pollTimer.remainingTime() > 29000 && player.m_pollTimer.remainingTime() <= 30000,
+            "remote playback did not use the bounded poll interval");
+    player.m_isPlaying = false;
+    network.respond = [](const auto &, const auto &) {
+      return Response{200, R"({"is_playing":false,"item":{}})"};
+    };
+    player.refresh();
+    require(spin([&] { return !player.m_requestInFlight; }), "paused refresh did not finish");
+    require(!player.m_pollTimer.isActive(), "paused refresh rearmed periodic API calls");
+    player.refreshSoon(100);
+    require(player.m_pollTimer.isActive() && player.m_pollTimer.remainingTime() <= 100,
+            "explicit playback event no longer reconciles a paused player");
+    player.m_pollTimer.stop();
+    std::cout << "PASS desktop polling: zero while paused, 60 s local, 30 s remote, explicit reconciliation\n";
+  }
   static void deadlines() {
     QTemporaryDir storage;
     FakeNetwork network;
@@ -2221,6 +2256,9 @@ int main(int argc, char **argv) {
         app.arguments().contains("--ready-only"));
   else {
     try {
+      if (app.arguments().contains("--poll-only")) {
+        SpotifyRecoveryTests::pollPolicy();
+      } else {
       SpotifyRecoveryTests::volumeControl();
       if (!app.arguments().contains("--volume-only")) {
         SpotifyRecoveryTests::catalogRateLimit();
@@ -2230,6 +2268,7 @@ int main(int argc, char **argv) {
         SpotifyRecoveryTests::seekAndRequeue();
         SpotifyRecoveryTests::repeatAndMixQueue();
         SpotifyRecoveryTests::queueInsertion();
+        SpotifyRecoveryTests::pollPolicy();
         SpotifyRecoveryTests::deadlines();
         SpotifyRecoveryTests::playlistTransport();
         SpotifyRecoveryTests::listeningMix();
@@ -2243,6 +2282,7 @@ int main(int argc, char **argv) {
           SpotifyRecoveryTests::pipeline(mode);
 #endif
       }
+      }
       std::cout << "SPOTIFY_RECOVERY_PASS\n";
       report = {{"passed", true},
                 {"real_spotify_session", false},
@@ -2252,6 +2292,7 @@ int main(int argc, char **argv) {
                             "audio_key_timeout_skip_cascade_resumes_first_track",
                             "engine_initial_volume_reasserted_and_mute_restores",
                             "volume_throttle_serialization_stale_polls_and_device_guard",
+                            "desktop_zero_periodic_polling_while_paused",
                             "PCM_EOF_while_child_alive", "no_PCM_progress",
                             "Rust_panic", "intentional_pause_not_restarted",
                             "invalid_PCM_recovered_without_disabling_DSP",
