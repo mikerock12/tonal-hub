@@ -27,7 +27,9 @@ QtObject {
         property bool isPlaying: false
         property string trackName: "Synthetic song"
         property string artistsText: "Example artist"
+        property var artists: [{name:"Example artist",id:"AAAAAAAAAAAAAAAAAAAAAA"}]
         property string albumName: "Example album"
+        property string albumUri: "spotify:album:BBBBBBBBBBBBBBBBBBBBBB"
         property bool liked: false
         function togglePlay(){isPlaying=!isPlaying}
         function toggleLike(){liked=!liked}

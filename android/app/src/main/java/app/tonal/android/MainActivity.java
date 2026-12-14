@@ -230,6 +230,8 @@ public final class MainActivity extends Activity {
         finally{input.delete();}
     }
     private void home(){catalog.home();}
+    void openArtist(String id){catalog.openCatalogPage("artist",id);}
+    void openAlbum(String id){catalog.openCatalogPage("album",id);}
     void showHome(){home();}
     void songPageClosed(){catalog.refreshLocalHome();}
     boolean isForeground(){return foreground&&!destroyed;}
