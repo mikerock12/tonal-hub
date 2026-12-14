@@ -14,6 +14,7 @@ ColumnLayout {
     property color muted: "#a3b8c8"
     property color accent: "#35a7ff"
     property bool showSource: true
+    property bool sourcesExpanded: false
     readonly property string mode: controller.lyricViewMode || "original"
     readonly property var modes: [
         {id: "original", label: "Original", object: "lyricModeOriginal"},
@@ -97,10 +98,20 @@ ColumnLayout {
                 selector.controller.translateWith(currentValue)
             }
         }
+        Button {
+            id: sourcesToggle
+            objectName: "lyricSourcesToggle"
+            visible: selector.showSource
+            text: selector.sourcesExpanded ? qsTr("Ocultar fontes") : qsTr("Fontes e privacidade")
+            font.pixelSize: 11
+            flat: true
+            Accessible.name: selector.sourcesExpanded ? qsTr("Ocultar fontes e privacidade") : qsTr("Mostrar fontes e privacidade")
+            onClicked: selector.sourcesExpanded = !selector.sourcesExpanded
+        }
     }
     Label {
         objectName: "translationSourceLabel"
-        visible: selector.showSource && text.length > 0
+        visible: selector.showSource && selector.sourcesExpanded && text.length > 0
         Layout.fillWidth: true
         text: LyricView.sourceText(selector.controller.translationInfo, selector.controller.lyricSource)
         textFormat: Text.PlainText
@@ -112,7 +123,7 @@ ColumnLayout {
     Label {
         objectName: "lyricSourceCredit"
         readonly property var info: selector.controller.lyricSourceInfo || ({})
-        visible: selector.showSource && !!info.sourceUrl
+        visible: selector.showSource && selector.sourcesExpanded && !!info.sourceUrl
         Layout.fillWidth: true
         textFormat: Text.StyledText
         wrapMode: Text.Wrap

@@ -1,0 +1,29 @@
+{
+  "version": "0.25.2",
+  "androidVersionCode": 72,
+  "date": "2026-12-14",
+  "scope": "Redução do polling Windows em pausa, navegação por artista/álbum e fontes de letras recolhidas no Windows e Android.",
+  "rootCause": "O Android já zerava o polling de /me/player em pausa; o Windows mantinha uma consulta por minuto (duas por minuto em reprodução local e quatro em Connect remoto). A política agora zera em pausa, usa 60 s local e 30 s remoto, mantendo reconciliação por comandos/eventos.",
+  "windows": {
+    "focused": "SpotifyRecoveryTests --poll-only aprovado: zero polling pausado, 60 s local, 30 s remoto e reconciliação explícita. QML letras 10/10; QML player/mix 46/46. O teste de seek aguarda a animação de encaixe da página para não clicar fora do slider.",
+    "spotifyRecovery": "Suíte integral aprovada na repetição, incluindo a nova política. A primeira execução falhou antes do novo teste, na formatação exata do tempo de quota; a repetição passou sem alterar código.",
+    "static": "Temas 8/392 checagens; listas de estilo 12 fontes/12 efeitos/16 posições; Rust jam-transport 3/3.",
+    "ctest": "Rodada final 26/26, zero falhas (222,40 s), sem AVD. Primeira rodada 25/26: audio_integration falhou no underrun sintético com AVD e builds concorrentes. A repetição isolada também falhou com o host em 100% CPU. Após encerrar somente a AVD desta tarefa, audio_integration passou isoladamente; a suíte completa repetida passou.",
+    "portable": "TonalHub, IndieTonal e Tonalify abriram e terminaram com exit 0 no smoke offscreen. ZIP com 1.439 arquivos, CRC íntegro e executáveis iguais ao build. Setup Windows gerado."
+  },
+  "android": {
+    "gradle": "Release universal, release ARM64, benchmark, comparison e automation compilados. JVM: PlaybackSafetyChecks 20.084, SpotifyCatalogPolicyChecks 87, CatalogFormatChecks 21, LyricColorChecks 17 e LivingCoreJavaChecks aprovados.",
+    "apk": "verify_apk.py aprovado nos dois APKs, sem credenciais; versionCode 72/versionName 0.25.2; mesmo certificado SHA-256 464ae7cf34f4f145541569db215f8fcdef5deda1be31921d8e366eed20aa22c2 das versões anteriores; zipalign -c -P 16 aprovado.",
+    "avd": "Smoke completo aprovado na AVD dedicada Tonal_Local_20261015 com dados sintéticos: artista e álbum abrem suas rotas; fontes ficam recolhidas e abrem/fecham com um clique; tela cheia, compartilhamento e setlist preservados; nenhum FATAL EXCEPTION. Houve ANRs de System UI/Tonal Hub sob 100% CPU nas tentativas anteriores; a assertion do miniplayer foi corrigida e os toques cegos passaram a aguardar o diálogo de ANR. A fixture da fonte passou a ser definida depois de store.select. Capturas conferidas em out/android/song-0151.",
+    "notRun": "Sem aparelho físico, Spotify autenticado ao vivo ou medição acústica."
+  },
+  "portal": {
+    "verify": "npm ci --ignore-scripts: 34 pacotes locais de desenvolvimento. npm run verify: 70/70 testes, build e dry-run aprovados na worktree codex/tonal-0252. A árvore existente reportou três vulnerabilidades altas; dependências fora do escopo não foram alteradas.",
+    "notRun": "PR, merge, deploy e produção aguardam a release real do app."
+  },
+  "limits": [
+    "Sem aparelho físico ou Spotify autenticado ao vivo nesta correção.",
+    "O conector do Google Drive retornou invalid_grant; a confirmação remota dependerá do Drive Desktop/interface, com hashes e CRC locais.",
+    "Nenhum aplicativo ou ferramenta adicional instalado no PC. Apenas dependências npm locais do portal foram restauradas na worktree."
+  ]
+}

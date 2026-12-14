@@ -518,20 +518,19 @@ void Player::refresh() {
 }
 
 void Player::scheduleNextPoll() {
-  int interval = 60000;
   if (m_api->isRateLimited()) {
-    interval = 60000;
-  } else if (m_isPlaying) {
-    interval = playingHere() ? 30000 : 15000;
-    if (m_durationMs > 0) {
-      const int remaining = m_durationMs - positionMs();
-      if (remaining > 0 && remaining < interval)
-        interval = remaining + 600; // pega a troca de faixa na hora
-    }
-  } else {
-    auto *gui = qobject_cast<QGuiApplication *>(QCoreApplication::instance());
-    const bool inactive = gui && gui->applicationState() != Qt::ApplicationActive;
-    interval = inactive ? 120000 : 60000;
+    m_pollTimer.start(60000);
+    return;
+  }
+  if (!m_isPlaying) {
+    m_pollTimer.stop();
+    return;
+  }
+  int interval = playingHere() ? 60000 : 30000;
+  if (m_durationMs > 0) {
+    const int remaining = m_durationMs - positionMs();
+    if (remaining > 0 && remaining < interval)
+      interval = remaining + 600;
   }
   m_pollTimer.start(interval);
 }

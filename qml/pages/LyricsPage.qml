@@ -11,6 +11,8 @@ Item {
     id: root
 
     property var route              // a letra segue a faixa que toca, não a rota
+    signal artistRequested(string artistId)
+    signal albumRequested(string albumId)
     property color tint: Theme.elevated
     property int current: -1
     property bool follow: true      // acompanha a música; para por alguns segundos quando a pessoa rola
@@ -123,8 +125,22 @@ Item {
                 Layout.fillWidth: true; spacing: 8
                 Label { text: qsTr("TOCANDO AGORA"); font.pixelSize: 11; color: Theme.textSecondary }
                 Label { text: App.player.trackName || qsTr("Sua música"); textFormat: Text.PlainText; color:Theme.textPrimary; font.pixelSize: 28; font.bold: true; wrapMode: Text.Wrap; Layout.fillWidth: true; maximumLineCount: 2 }
-                Label { text: App.player.artistsText || ""; textFormat: Text.PlainText; font.pixelSize: 16; color: Theme.textPrimary; Layout.fillWidth: true; elide: Text.ElideRight }
-                Label { text: App.player.albumName || ""; textFormat: Text.PlainText; color: Theme.textSecondary; Layout.fillWidth: true; elide: Text.ElideRight }
+                Label {
+                    objectName:"lyricArtistLink";text:App.player.artistsText||"";textFormat:Text.PlainText;font.pixelSize:16
+                    readonly property string artistId:App.player.artists.length>0?(App.player.artists[0].id||""):""
+                    readonly property bool navigable:/^[A-Za-z0-9]{22}$/.test(artistId)
+                    color:lyricArtistMouse.containsMouse&&navigable?Theme.accent:Theme.textPrimary;font.underline:lyricArtistMouse.containsMouse&&navigable
+                    Layout.fillWidth:true;elide:Text.ElideRight
+                    MouseArea{id:lyricArtistMouse;anchors.fill:parent;enabled:parent.navigable;hoverEnabled:true;cursorShape:enabled?Qt.PointingHandCursor:Qt.ArrowCursor;onClicked:root.artistRequested(parent.artistId)}
+                }
+                Label {
+                    objectName:"lyricAlbumLink";text:App.player.albumName||"";textFormat:Text.PlainText
+                    readonly property string albumId:/^spotify:album:[A-Za-z0-9]{22}$/.test(App.player.albumUri)?App.player.albumUri.substring(14):""
+                    readonly property bool navigable:albumId.length===22
+                    color:lyricAlbumMouse.containsMouse&&navigable?Theme.accent:Theme.textSecondary;font.underline:lyricAlbumMouse.containsMouse&&navigable
+                    Layout.fillWidth:true;elide:Text.ElideRight
+                    MouseArea{id:lyricAlbumMouse;anchors.fill:parent;enabled:parent.navigable;hoverEnabled:true;cursorShape:enabled?Qt.PointingHandCursor:Qt.ArrowCursor;onClicked:root.albumRequested(parent.albumId)}
+                }
                 RowLayout {
                     Personal.ActionIcon { symbol:"prev";description:qsTr("Anterior"); onClicked:App.player.previous() }
                     Personal.ActionIcon { symbol:App.player.isPlaying?"pause":"play";description:App.player.isPlaying ? qsTr("Pausar") : qsTr("Reproduzir"); onClicked: App.player.togglePlay() }
@@ -167,11 +183,12 @@ Item {
             ComboBox{model:backdrop.modes;currentIndex:Math.max(0,model.indexOf(App.music.background));onActivated:App.music.background=currentText}
         }
         Personal.LyricModeSelector {
+            id: modeSelector
             width: parent.width
             controller: App.music
             ink: Theme.textPrimary
             muted: Theme.textSecondary
-            showSource: root.translationMatches
+            showSource: true
         }
         Label {
             width: parent.width
@@ -184,7 +201,7 @@ Item {
         }
         Label {
             width: parent.width
-            visible: root.wantsTranslation
+            visible: root.wantsTranslation && modeSelector.sourcesExpanded
             text: qsTr("Para traduzir, os versos vão sem os tempos ao MyMemory e, quando a cota gratuita do dia acaba, ao Google Tradutor. Traduções automáticas podem conter erros.")
             color: Theme.textSecondary
             font.pixelSize: 11
@@ -303,6 +320,8 @@ Item {
 
         footer: Label {
             width: ListView.view.width
+            visible: modeSelector.sourcesExpanded
+            height: visible ? contentHeight + topPadding + bottomPadding : 0
             topPadding: 32
             bottomPadding: 16
             text: qsTr("Fonte: %1 · Fontes de letra e de tradução configuráveis em Fontes da letra (menu principal).").arg(App.lyrics.providerLabel || "LRCLIB")

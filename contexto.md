@@ -1,6 +1,12 @@
 # Contexto do Tonal Hub
 
-Atualizado em **09/12/2026**. Versão de trabalho **Windows 0.25.1 e Android 0.25.1**, versionCode 71.
+Atualizado em **14/12/2026**. Versão de trabalho **Windows 0.25.2 e Android 0.25.2**, versionCode 72.
+
+0.25.2 (quota no Windows, navegação e fontes recolhidas):
+- O Windows não faz mais polling periódico de `/me/player` enquanto pausado, como o Android já fazia. Em reprodução: 60 s no aparelho local e 30 s em Connect remoto; comandos/eventos seguem reconciliando o estado. Não encurta `Retry-After` nem contorna HTTP 429.
+- Na página da música e no cabeçalho da letra, artista e álbum abrem suas páginas pelos IDs existentes, sem novas consultas só para navegar.
+- Fonte da letra/tradução, crédito do Unison e privacidade aparecem ao clicar em **Fontes e privacidade**; o status da tradução continua visível.
+- Ver docs/QUOTA_PLAYER_LYRICS_0252.md e docs/release-0252-tests.json. Sem aparelho físico ou Spotify autenticado ao vivo nesta correção.
 
 0.25.1 (tradução no Android):
 - **User-Agent em toda a cadeia:** `ChainConfig.userAgent` → `TranslationJob::setUserAgent` → cabeçalho em cada pedido. No Android, `MusicLyrics.withUserAgent` também garante o cabeçalho na execução. Sem ele o `HttpURLConnection` manda `Dalvik/…` e o Google responde 302 para `/sorry` (captcha).
