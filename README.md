@@ -10,6 +10,8 @@ A base original C++/Qt e a integração inicial Spotify são de Matheus. As
 extensões deste fork preservam os [créditos](CREDITS.md) e a [licença MIT](LICENSE).
 As entregas pessoais não são releases oficiais do projeto original ou do Spotify.
 
+**0.25.2 — Quota, navegação e letras mais limpas (Windows e Android):** o Tonalify para Windows não faz mais consultas periódicas ao Spotify enquanto está pausado; durante a reprodução, os intervalos são de 60 s no aparelho local e 30 s em Connect remoto. Na página da música, o nome do artista abre a página da banda e o nome do álbum abre o álbum. As fontes e as informações de privacidade das letras ficam recolhidas e aparecem com um clique em **Fontes e privacidade**. Detalhes: [docs/QUOTA_PLAYER_LYRICS_0252.md](docs/QUOTA_PLAYER_LYRICS_0252.md).
+
 **0.25.1 — Tradução no Android:** o celular voltou a traduzir as letras. A 0.25.0 pedia a tradução sem se identificar, e o Google recusava o pedido. Agora o app sempre se identifica, e a cadeia passa ao aviso imediatamente se o Google recusar.
 
 **0.25.0 — Letras e traduções gratuitas (Windows e Android):**

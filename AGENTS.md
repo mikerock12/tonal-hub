@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 09/12/2026, Windows 0.25.1 e Android 0.25.1, versionCode 71. Para Living Sound 3D, Repertório V2, letras e traduções, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
+Estado atual: 14/12/2026, Windows 0.25.2 e Android 0.25.2, versionCode 72. Para Living Sound 3D, Repertório V2, letras e traduções, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -1024,3 +1024,10 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
 - A cota do MyMemory é por IP; no celular (IP de operadora) pode vir esgotada na primeira música. Isso é esperado: o Google assume com aviso.
 - Teste ao vivo Android: ação `lyricLiveTranslation` do benchmark, listas em files/lyric-live só no emulador. Nunca versionar as listas de versos. Sem teste em aparelho físico nesta correção.
 - Entrega 0.25.1 (09/12/2026): PR112 merge `24bd04a86c4c57a89f5f6dcdee8813a9c97b40b2` (CI 4/4), código de produto `c4f3758`, release v0.25.1 com Windows, ZIP, APKs (versionCode 71) e `SHA256SUMS.txt` (digests remotos iguais). Portal PR141 merge `1f39492`, Worker `598151e1-0fa3-4ecb-8527-8eb4893249cc` (npm run verify 70/70; API, hashes, redirects, catálogo e `/server/download` 401 conferidos). Backup privado pelo Drive Desktop: pastas `1RdN3axGycVywOACpFmtbQXyM2m3bukgp` (15 arquivos) e `1YUXt4Ob8VdLqy14n6FsXksLe3OxrGkbp` (4 arquivos), ambas privadas. Evidências: docs/release-0251-tests.json e docs/artifacts-0251.json. Commits documentais posteriores não significam rebuild.
+
+## Quota, navegação no player e fontes recolhidas — 0.25.2 (14/12/2026)
+
+- Ler docs/QUOTA_PLAYER_LYRICS_0252.md. O Windows não faz polling periódico de `/me/player` pausado, alinhado ao Android. Reprodução local 60 s, Connect remoto 30 s; comandos/eventos continuam reconciliando. Não encurtar `Retry-After` nem apagar bloqueios reais para esconder quota.
+- Na página da música e no cabeçalho da letra, artista e álbum abrem suas páginas pelos IDs existentes de 22 caracteres, no Windows e no Android, sem consulta adicional nem mudança no motor/fila.
+- Fonte da letra/tradução, crédito/link do Unison e privacidade ficam recolhidos em **Fontes e privacidade**. Um clique mostra, outro recolhe; o status e os avisos da tradução continuam visíveis.
+- Validação: docs/release-0252-tests.json e docs/artifacts-0252.json. Sem Spotify autenticado ao vivo ou aparelho físico nesta correção. Publicação e backup devem ser registrados somente após evidência correspondente.

@@ -23,7 +23,7 @@ ApplicationWindow {
     Binding { target: musicLoader.item; property: "position"; value: App.player.positionMs; when: !!musicLoader.item }
     Binding { target: musicLoader.item; property: "playing"; value: App.player.isPlaying && App.player.playingHere; when: !!musicLoader.item }
     Binding { target: musicLoader.item; property: "themeTokens"; value: Theme.palette; when: !!musicLoader.item }
-    Connections { target: musicLoader.item; function onClosed(){App.music.requestHomeAlbums()} function onHomeRequested(){Nav.go("home")} function onLyricsRequested(){Nav.go("lyrics")} function onJamRequested(){window.openJam()} function onTextPlaylistRequested(){musicLoader.item.close();window.openTextPlaylist("")} function onTextPlaylistResume(id){musicLoader.item.close();window.openTextPlaylist(id)} function onDiscover(artist){Nav.go("search",{query:artist})} function onTogglePlayback(){App.player.togglePlay()} function onPreviousRequested(){App.player.previous()} function onNextRequested(){App.player.next()} }
+    Connections { target: musicLoader.item; function onClosed(){App.music.requestHomeAlbums()} function onHomeRequested(){Nav.go("home")} function onLyricsRequested(){Nav.go("lyrics")} function onArtistRequested(artistId){musicLoader.item.close();Nav.go("artist",{id:artistId})} function onAlbumRequested(albumId){musicLoader.item.close();Nav.go("album",{id:albumId})} function onJamRequested(){window.openJam()} function onTextPlaylistRequested(){musicLoader.item.close();window.openTextPlaylist("")} function onTextPlaylistResume(id){musicLoader.item.close();window.openTextPlaylist(id)} function onDiscover(artist){Nav.go("search",{query:artist})} function onTogglePlayback(){App.player.togglePlay()} function onPreviousRequested(){App.player.previous()} function onNextRequested(){App.player.next()} }
 
     width: 1280
     height: 820
@@ -226,6 +226,12 @@ ApplicationWindow {
                 property: "route"
                 value: Nav.current
                 when: pageLoader.status === Loader.Ready
+            }
+            Connections {
+                target: pageLoader.item
+                ignoreUnknownSignals: true
+                function onArtistRequested(artistId) { Nav.go("artist", {id: artistId}) }
+                function onAlbumRequested(albumId) { Nav.go("album", {id: albumId}) }
             }
         }
 

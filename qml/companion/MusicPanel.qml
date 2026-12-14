@@ -159,6 +159,8 @@ Dialog {
     property int highlighted: -1
     property real phase: 0
     signal discover(string artist)
+    signal artistRequested(string artistId)
+    signal albumRequested(string albumId)
     signal togglePlayback()
     signal previousRequested()
     signal nextRequested()
@@ -429,7 +431,24 @@ Dialog {
                     }
                 }
                 Label {text:panel.controller.current.title||"Escolha uma música";textFormat:Text.PlainText;font.pixelSize:28;font.bold:true;Layout.fillWidth:true;wrapMode:Text.Wrap;maximumLineCount:2;elide:Text.ElideRight}
-                Label {text:(panel.controller.current.artist||"")+" · "+(panel.controller.current.album||"");textFormat:Text.PlainText;color:panel.tone.textSecondary;Layout.fillWidth:true;elide:Text.ElideRight}
+                RowLayout {
+                    Layout.fillWidth:true;spacing:4
+                    Label {
+                        objectName:"songArtistLink";text:panel.controller.current.artist||"";textFormat:Text.PlainText
+                        readonly property bool navigable:panel.controller.current.provider==="Spotify"&&/^[A-Za-z0-9]{22}$/.test(panel.controller.current.artistId||"")
+                        color:artistLinkMouse.containsMouse&&navigable?panel.tone.accentText:panel.tone.textSecondary;font.underline:artistLinkMouse.containsMouse&&navigable
+                        Layout.fillWidth:true;elide:Text.ElideRight
+                        MouseArea{id:artistLinkMouse;anchors.fill:parent;enabled:parent.navigable;hoverEnabled:true;cursorShape:enabled?Qt.PointingHandCursor:Qt.ArrowCursor;onClicked:panel.artistRequested(panel.controller.current.artistId)}
+                    }
+                    Label {text:"·";color:panel.tone.textSecondary;visible:(panel.controller.current.artist||"").length>0&&(panel.controller.current.album||"").length>0}
+                    Label {
+                        objectName:"songAlbumLink";text:panel.controller.current.album||"";textFormat:Text.PlainText
+                        readonly property bool navigable:panel.controller.current.provider==="Spotify"&&/^[A-Za-z0-9]{22}$/.test(panel.controller.current.albumId||"")
+                        color:albumLinkMouse.containsMouse&&navigable?panel.tone.accentText:panel.tone.textSecondary;font.underline:albumLinkMouse.containsMouse&&navigable
+                        Layout.fillWidth:true;elide:Text.ElideRight
+                        MouseArea{id:albumLinkMouse;anchors.fill:parent;enabled:parent.navigable;hoverEnabled:true;cursorShape:enabled?Qt.PointingHandCursor:Qt.ArrowCursor;onClicked:panel.albumRequested(panel.controller.current.albumId)}
+                    }
+                }
                 // Todos os controles juntos, perto da barra: Shake, Aleatório, anterior,
                 // tocar, próxima, Repetir, Descoberta 2+1 e Fila. Os modos aplicam direto;
                 // a janela Fila guarda a prévia com Aplicar.
@@ -486,9 +505,9 @@ Dialog {
                     ActionIcon { objectName:"songExportSync";symbol:"save";description:"Baixar o ajuste de sincronia";onClicked:syncExport.open() }
                     ActionIcon {symbol:"plus";description:"Importar / editar letra";onClicked:editDialog.open()}
                 }
-                LyricModeSelector { Layout.fillWidth: true; controller: panel.controller; onModeChosen: panel.ensureLyrics() }
+                LyricModeSelector { id:songLyricModes;Layout.fillWidth:true;controller:panel.controller;onModeChosen:panel.ensureLyrics() }
                 Label { text: panel.controller.lyricStatus; textFormat: Text.PlainText; wrapMode: Text.WordWrap; Layout.fillWidth: true; color: "#b5c9d6" }
-                Label { text: "Buscar envia título/artista ao LRCLIB e às fontes alternativas ativadas; traduzir envia os versos, sem os tempos, ao MyMemory e, quando a cota gratuita do dia acaba, ao Google Tradutor."; wrapMode: Text.WordWrap; Layout.fillWidth: true; font.pixelSize: 11; color: "#a3b8c8" }
+                Label { visible:songLyricModes.sourcesExpanded;text:"Buscar envia título/artista ao LRCLIB e às fontes alternativas ativadas; traduzir envia os versos, sem os tempos, ao MyMemory e, quando a cota gratuita do dia acaba, ao Google Tradutor.";wrapMode:Text.WordWrap;Layout.fillWidth:true;font.pixelSize:11;color:"#a3b8c8" }
                 RowLayout {
                     ComboBox { model:stage.modes; Component.onCompleted: currentIndex=Math.max(0,model.indexOf(panel.controller.background)); onActivated: {panel.controller.background=currentText;panel.audioEngine.visualizerActive=panel.visible && tabs.currentIndex===2 && songPages.currentIndex===1 && (currentText==="Ondas"||currentText==="Espectro");stage.requestPaint()} }
                     Button { text: "Escolher foto da banda"; onClicked: photoPicker.open() }

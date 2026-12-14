@@ -6,6 +6,8 @@ Item {
     width: 850
     height: 700
     LyricsPage { id: page; anchors.fill: parent }
+    SignalSpy{id:artistNavigation;target:page;signalName:"artistRequested"}
+    SignalSpy{id:albumNavigation;target:page;signalName:"albumRequested"}
     ClimateDetail{id:climate;controller:App.music;parent:page}
     LyricSourcesDialog{id:sources;companionController:App.music;parent:page}
     TestCase {
@@ -14,6 +16,9 @@ Item {
         function test_climate_cards(){climate.open();tryCompare(climate,"visible",true);compare(climate.report.artistCount,1);compare(climate.report.themes[0].label,"rebeldia");grabImage(page).save("climate-cards.png");climate.close()}
         function test_header_icons(){
             for(const name of ["refreshLyricsButton","lyricModeSelector","lyricModeOriginal","lyricModeBilingual","lyricModeTranslation","syncLyricsButton","exportSyncButton"])verify(findChild(page,name)!==null,name)
+            const artist=findChild(page,"lyricArtistLink"),album=findChild(page,"lyricAlbumLink");verify(artist!==null&&album!==null);verify(artist.navigable&&album.navigable)
+            mouseClick(artist);compare(artistNavigation.count,1);compare(artistNavigation.signalArguments[0][0],"AAAAAAAAAAAAAAAAAAAAAA")
+            mouseClick(album);compare(albumNavigation.count,1);compare(albumNavigation.signalArguments[0][0],"BBBBBBBBBBBBBBBBBBBBBB")
             const sync=findChild(page,"syncLyricsButton");const before=App.music.syncEnabled
             compare(sync.filled,before);mouseClick(sync);compare(App.music.syncEnabled,!before);compare(sync.filled,!before)
             mouseClick(sync);compare(App.music.syncEnabled,before)
@@ -133,10 +138,16 @@ Item {
             tryCompare(translated, "text", "Olá mundo")
             verify(translated.visible)
             const source = findChild(page, "translationSourceLabel")
-            verify(source !== null)
+            const sourcesToggle = findChild(page, "lyricSourcesToggle")
+            verify(source !== null && sourcesToggle !== null)
+            verify(!source.visible)
+            mouseClick(sourcesToggle)
+            verify(source.visible)
             verify(source.text.indexOf("Google Tradutor") >= 0)
             verify(source.text.indexOf("Cota diária gratuita do MyMemory esgotada") >= 0)
             grabImage(page).save("mode-bilingual-0250.png")
+            mouseClick(sourcesToggle)
+            verify(!source.visible)
             const callsBefore = App.music.translateCalls, fetchBefore = App.music.fetchCalls, reloadBefore = App.lyrics.reloadCalls
             const playing = App.player.isPlaying, position = App.player.positionMs
             mouseClick(original)
