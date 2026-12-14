@@ -1,0 +1,52 @@
+{
+  "version": "0.25.2",
+  "androidVersionCode": 72,
+  "release": "https://github.com/mikerock12/tonal-hub/releases/tag/v0.25.2",
+  "productCommit": "827c468a922eccd90280f094c08b4068c95d1754",
+  "productMerge": "97c86127638ec0775d497a356fe76a1c3418ea82",
+  "pullRequest": 116,
+  "ci": "4/4 checks aprovados: android-components 5m25s, android-java 2m53s, native-jam-transport 1m56s, personal-library 9m14s.",
+  "assets": [
+    {
+      "name": "Tonal-Android-0.25.2-arm64-v8a.apk",
+      "sha256": "354aeb763955a0570a6da79716a8621ba627c12efa8aa18eadffa7c804e80a1a",
+      "bytes": 38270209
+    },
+    {
+      "name": "Tonal-Android-0.25.2-local.apk",
+      "sha256": "a1d830ed70badd7c8ac00b5ada7bd293d853aba6d28324ae115a69dc53df71c6",
+      "bytes": 61473064
+    },
+    {
+      "name": "Tonal-Hub-0.25.2-local.zip",
+      "sha256": "6ca3ce368d4008c06a73b49c2e6993432c1fea8e53c747b64a78444ea1cfffcd",
+      "bytes": 128754040
+    },
+    {
+      "name": "Tonal-Hub-0.25.2.0-Windows-x64-Setup.exe",
+      "sha256": "08d0ef408f2fbebb5c266ef085581486e9cdd339a55ca164d6b6456408b93bbb",
+      "bytes": 96821565
+    }
+  ],
+  "remoteDigests": "Digests sha256 da API do GitHub iguais aos locais; SHA256SUMS.txt publicado.",
+  "androidCertificateSha256": "464ae7cf34f4f145541569db215f8fcdef5deda1be31921d8e366eed20aa22c2",
+  "alignment16KiB": true,
+  "verifyApk": "verify_apk.py aprovado nos dois APKs; aapt2 confirma versionCode 72/versionName 0.25.2; mesmo certificado da 0.25.1; zipalign -c -P 16 aprovado; sem credenciais.",
+  "portableCheck": "TonalHub, IndieTonal e Tonalify com smoke offscreen exit 0; ZIP com 1.439 arquivos, CRC íntegro e executáveis iguais ao build.",
+  "portal": {
+    "pullRequest": 145,
+    "merge": "c2cd89c68669771281e45d99d7b89076fd114ba1",
+    "worker": "c7f2afd1-7827-4af8-948a-13011da9851c",
+    "verify": "npm run verify 70/70 local, build e dry-run; Actions remoto falhou antes de criar etapas por infraestrutura/cobrança. Produção: /api/releases tonal-windows e tonal-android v0.25.2 com nomes, tamanhos e SHA-256 iguais; /download 302 para os assets da v0.25.2; catálogo com a nota 0.25.2; página 200; /server/download 401."
+  },
+  "backup": {
+    "tonalFolder": "G:\\Meu Drive\\Tonal\\Tonal Hub 0.25.2 — Quota, navegação e fontes — 2026-12-14",
+    "tonalFiles": 15,
+    "tonalBytes": 374446564,
+    "portalFolder": "G:\\Meu Drive\\Softwares Smells Like Tech — Site e Apps\\2026-12-14 — Portal e Tonal Hub 0.25.2 (c2cd89c)",
+    "portalFiles": 4,
+    "portalBytes": 87191917,
+    "note": "Google Drive Desktop; tamanhos, SHA-256 e CRC conferidos localmente; bundles com clone e git fsck. O conector retornou invalid_grant e o navegador embutido ficou indisponível, então a releitura remota/ACL não foi confirmada. Sem credenciais, letras completas ou dados do telefone físico."
+  },
+  "notRebuiltByLaterDocs": "Commits documentais posteriores não significam rebuild."
+}
