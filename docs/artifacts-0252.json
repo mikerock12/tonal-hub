@@ -36,6 +36,7 @@
   "portal": {
     "pullRequest": 145,
     "merge": "c2cd89c68669771281e45d99d7b89076fd114ba1",
+    "registryMerge": "fb3edb83d7701efa21686fd4e266e93fed80eead",
     "worker": "c7f2afd1-7827-4af8-948a-13011da9851c",
     "verify": "npm run verify 70/70 local, build e dry-run; Actions remoto falhou antes de criar etapas por infraestrutura/cobrança. Produção: /api/releases tonal-windows e tonal-android v0.25.2 com nomes, tamanhos e SHA-256 iguais; /download 302 para os assets da v0.25.2; catálogo com a nota 0.25.2; página 200; /server/download 401."
   },
@@ -45,7 +46,7 @@
     "tonalBytes": 374446564,
     "portalFolder": "G:\\Meu Drive\\Softwares Smells Like Tech — Site e Apps\\2026-12-14 — Portal e Tonal Hub 0.25.2 (c2cd89c)",
     "portalFiles": 4,
-    "portalBytes": 87191917,
+    "portalBytes": 87195139,
     "note": "Google Drive Desktop; tamanhos, SHA-256 e CRC conferidos localmente; bundles com clone e git fsck. O conector retornou invalid_grant e o navegador embutido ficou indisponível, então a releitura remota/ACL não foi confirmada. Sem credenciais, letras completas ou dados do telefone físico."
   },
   "notRebuiltByLaterDocs": "Commits documentais posteriores não significam rebuild."
