@@ -19,7 +19,7 @@
   },
   "portal": {
     "verify": "npm ci --ignore-scripts: 34 pacotes locais de desenvolvimento. npm run verify: 70/70 testes, build e dry-run aprovados na worktree codex/tonal-0252. A árvore existente reportou três vulnerabilidades altas; dependências fora do escopo não foram alteradas.",
-    "notRun": "PR, merge, deploy e produção aguardam a release real do app."
+    "delivery": "PR145 merge c2cd89c; Worker c7f2afd1-7827-4af8-948a-13011da9851c. Actions remoto falhou antes de criar etapas por infraestrutura/cobrança. Produção: APIs Windows/Android v0.25.2 com nomes/tamanhos/SHA-256 iguais, downloads 302, catálogo atualizado, página 200 e privado 401."
   },
   "limits": [
     "Sem aparelho físico ou Spotify autenticado ao vivo nesta correção.",
