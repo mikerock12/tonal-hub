@@ -11,7 +11,7 @@ class LyricBackdrop extends View {
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);private final Path path=new Path();private final Matrix matrix=new Matrix();
     private final RadialGradient[] gradients=new RadialGradient[3];private float radius;
     LyricBackdrop(Context c,Supplier<String> mode,BooleanSupplier active){super(c);this.mode=mode;this.active=active;}
-    static boolean animated(String mode){return !mode.equals("Capa")&&!mode.equals("Foto")&&!mode.equals("Sem animação");}
+    static boolean animated(String mode){return !mode.equals("Reflexos de ouro")&&!mode.equals("Virada no Guaíba")&&!mode.equals("Capa")&&!mode.equals("Foto")&&!mode.equals("Sem animação");}
     protected void onSizeChanged(int w,int h,int oldw,int oldh){radius=Math.max(1,w*.65f);int[] colors={0xff185575,0xff302c5c,0xff155345};for(int i=0;i<3;i++)gradients[i]=new RadialGradient(0,0,radius,colors[i],Color.TRANSPARENT,Shader.TileMode.CLAMP);}
 
     private void background(Canvas c,float w,float h,int top,int bottom){paint.setStyle(Paint.Style.FILL);paint.setShader(new LinearGradient(0,0,0,h,top,bottom,Shader.TileMode.CLAMP));c.drawRect(0,0,w,h,paint);paint.setShader(null);}
@@ -62,7 +62,7 @@ class LyricBackdrop extends View {
     }
 
     protected void onDraw(Canvas c){float w=getWidth(),h=getHeight();if(w<=0||h<=0)return;double phase=active.getAsBoolean()?android.os.SystemClock.elapsedRealtime()/2200.:0;String m=mode.get();
-        switch(m){case "Halloween":halloween(c,w,h,phase);return;case "Bruxas":witches(c,w,h,phase);return;case "Monstros":monsters(c,w,h,phase);return;case "Vampiros":vampires(c,w,h,phase);return;case "Natal":christmas(c,w,h,phase);return;case "Neve":snow(c,w,h,phase);return;case "Lareira":fireplace(c,w,h,phase);return;}
+        switch(m){case "Reflexos de ouro":case "Virada no Guaíba":return;case "Halloween":halloween(c,w,h,phase);return;case "Bruxas":witches(c,w,h,phase);return;case "Monstros":monsters(c,w,h,phase);return;case "Vampiros":vampires(c,w,h,phase);return;case "Natal":christmas(c,w,h,phase);return;case "Neve":snow(c,w,h,phase);return;case "Lareira":fireplace(c,w,h,phase);return;}
         paint.setColor(0xff62dfcf);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2*getResources().getDisplayMetrics().density);
         switch(m){
             case "Aurora":for(int i=0;i<3;i++){matrix.setTranslate((float)(w*(.5+.35*Math.sin(phase*.4+i))),(float)(h*(.5+.3*Math.cos(phase*.3+i))));if(gradients[i]==null)continue;gradients[i].setLocalMatrix(matrix);paint.setShader(gradients[i]);c.drawRect(0,0,w,h,paint);}paint.setShader(null);break;

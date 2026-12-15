@@ -1,8 +1,8 @@
 #pragma once
 // TH-FX-001 / TH-FX-002 / TH-FX-003: Motor compartilhado Living Sound 3D.
 // - Partículas em 3 planos de profundidade com campo de vento do ponteiro/toque
-//   (pool fixo de 300, zero alocações por frame), aplicado a TODOS os 8 temas e
-//   a TODOS os 17 cenários animados das letras (Sem animação fica estático).
+//   (pool fixo de 300, zero alocações por frame), aplicado a TODOS os 9 temas e
+//   a TODOS os 18 cenários animados das letras (Sem animação fica estático).
 // - 6 perfis de qualidade (Auto, Ultra, Alta, Equilibrada, Econômica, Estática)
 //   com controlador adaptativo (frame time p95, térmica, RAM, proteção de áudio).
 // - Ring buffer SPSC lock-free pós-mix + detector de onsets/batida/bandas +
@@ -171,6 +171,8 @@ struct DirectorSnapshot {
 
 struct ThemeVisualPreset {
   ParticleStyle style = ParticleStyle::Spark;
+  bool fireworks = false;
+  bool readingArea = false;
   float gravity = 0.035f;         // positivo desce, negativo sobe
   float ambientWindX = 0.015f;
   float drag = 1.8f;
@@ -180,7 +182,7 @@ struct ThemeVisualPreset {
   std::array<uint32_t, 4> paletteArgb{0xFF63D9D0, 0xFF4AA0CF, 0xFFE6F4FF, 0xFF0D80BF};
 };
 
-// Mapeia qualquer um dos 8 temas ou 18 cenários de letras para seu preset visual 3D.
+// Mapeia qualquer um dos 9 temas ou 19 cenários de letras para seu preset visual 3D.
 ThemeVisualPreset presetForTheme(std::string_view themeId);
 ThemeVisualPreset presetForLyricMode(std::string_view modeName, std::string_view fallbackThemeId = "tonal");
 std::string_view qualityProfileId(QualityProfile profile);
@@ -276,6 +278,7 @@ private:
   std::array<PointerSample, kMaxPointers> m_pointers{};
   float m_tiltX = 0.0f, m_tiltY = 0.0f;
   float m_phase = 0.0f;
+  float m_fireworkClock = 0.0f;
 
   // Qualidade adaptativa
   QualityProfile m_effectiveProfile = QualityProfile::Balanced;

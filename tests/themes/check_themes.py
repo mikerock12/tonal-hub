@@ -11,7 +11,7 @@ ANDROID = ROOT / 'android/app/src/main/assets/themes.json'
 COLORS = ['bg', 'panel', 'card', 'cardHover', 'text', 'textSecondary', 'textMuted',
           'accent', 'accentHover', 'accentText', 'accentDeep', 'onAccent', 'divider']
 SEEK_COLORS = ['track', 'thumb', 'thumbBorder']
-SHAPES = {'circle', 'ring', 'pill', 'diamond', 'drop', 'star'}
+SHAPES = {'circle', 'ring', 'pill', 'diamond', 'drop', 'star', 'comet'}
 HEX = re.compile(r'^#[0-9a-fA-F]{6}$')
 
 
@@ -131,6 +131,7 @@ def main():
         for theme in themes:
             check(f"bg_{theme['id']}.webp" in living_names, f"living/bg_{theme['id']}.webp missing")
         check('lyrics_natal_scene.webp' in living_names, 'living/lyrics_natal_scene.webp missing')
+        check('lyrics_virada_scene.webp' in living_names, 'lyrics_virada_scene.webp missing')
         check('manifest.json' in living_names, 'living/manifest.json missing')
     # 0.23.2: estrela do seek alterna ouro/prata com sprites de mesmo formato.
     for star in ('star', 'star_glow'):

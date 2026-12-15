@@ -250,6 +250,11 @@ QVariantList Player::transitionEffects() const {
       {"brake", QT_TR_NOOP("Freio de vinil"), QT_TR_NOOP("A música atual desacelera como um toca-discos desligado e a próxima cai em seguida.")},
       {"reverb", QT_TR_NOOP("Banho de reverb"), QT_TR_NOOP("A música atual se dissolve num salão de reverb por baixo da próxima.")},
       {"roll", QT_TR_NOOP("Loop acelerado"), QT_TR_NOOP("Trechos cada vez menores da música atual se repetem até a próxima explodir.")},
+      {"orbit", QT_TR_NOOP("Órbita estéreo"), QT_TR_NOOP("O fim da faixa passeia entre os fones enquanto a próxima entra com o estéreo original.")},
+      {"reverse", QT_TR_NOOP("Fita ao contrário"), QT_TR_NOOP("O fim da faixa volta de trás pra frente por baixo da próxima.")},
+      {"radio", QT_TR_NOOP("Rádio de bolso"), QT_TR_NOOP("A música vai ganhando o som estreito e levemente saturado de um rádio antigo.")},
+      {"pulse", QT_TR_NOOP("Pulso crescente"), QT_TR_NOOP("O volume pulsa cada vez mais rápido, sem repetir nenhum trecho.")},
+      {"flanger", QT_TR_NOOP("Jato de guitarra"), QT_TR_NOOP("Uma cópia com atraso variável cria um flanger que varre o final da faixa.")},
   };
   QVariantList result;
   for (const auto &entry : entries)

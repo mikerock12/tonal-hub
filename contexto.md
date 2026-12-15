@@ -1,6 +1,12 @@
 # Contexto do Tonal Hub
 
-Atualizado em **14/12/2026**. Versão de trabalho **Windows 0.25.2 e Android 0.25.2**, versionCode 72.
+Atualizado em **15/12/2026**. Versão de trabalho **Windows 0.26.0 e Android 0.26.0**, versionCode 73.
+
+0.26.0 · [Virada no Guaíba](docs/TONALIFY_VIRADA.md)
+
+- Nono tema, ícone, arte de fundo, fogos, contagem local e preset de cores independente para as letras. A interface Java e a biblioteca JNI de cenas devem ser reconstruídas juntas.
+- Cinco transições novas no núcleo comum, com IDs de 0 a 5 preservados. O usuário pode escolher qualquer um dos 11 efeitos ou deixar no Aleatório.
+- Virada no Guaíba e Reflexos de ouro são fundos das letras. A contagem usa a hora local e a geometria compartilhada de Virada.hpp. O som acompanha apenas reprodução local ativa na página da música.
 
 0.25.2 (quota no Windows, navegação e fontes recolhidas):
 - O Windows não faz mais polling periódico de `/me/player` enquanto pausado, como o Android já fazia. Em reprodução: 60 s no aparelho local e 30 s em Connect remoto; comandos/eventos seguem reconciliando o estado. Não encurta `Retry-After` nem contorna HTTP 429.

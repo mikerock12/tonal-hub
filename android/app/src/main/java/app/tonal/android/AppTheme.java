@@ -75,6 +75,7 @@ final class AppTheme {
         try{return value.isEmpty()?fallback:Color.parseColor(value);}catch(IllegalArgumentException e){return fallback;}
     }
     static void load(JSONObject t){
+        Ui.VIRADA="virada".equals(t.optString("id"));
         Ui.HALLOWEEN="halloween".equals(t.optString("id"));
         Ui.CHRISTMAS="natal".equals(t.optString("id"));if(!Ui.CHRISTMAS)ChristmasAssets.release();
         Ui.BG=color(t,"bg",Ui.BG);Ui.PANEL=color(t,"panel",Ui.PANEL);Ui.CARD=color(t,"card",Ui.CARD);Ui.TEXT=color(t,"text",Ui.TEXT);

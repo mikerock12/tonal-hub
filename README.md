@@ -10,6 +10,10 @@ A base original C++/Qt e a integração inicial Spotify são de Matheus. As
 extensões deste fork preservam os [créditos](CREDITS.md) e a [licença MIT](LICENSE).
 As entregas pessoais não são releases oficiais do projeto original ou do Spotify.
 
+**0.26.0 · [Virada no Guaíba](docs/TONALIFY_VIRADA.md)**
+
+O novo tema traz fogos sobre a orla de Porto Alegre, relógio no play, marcador de cometa e contagem regressiva na passagem do ano. À meia-noite local, o último número vira o ano novo, com HAPPY NEW YEAR e fogos sonoros sobre a música. As letras ganham os fundos Virada no Guaíba e Reflexos de ouro e uma paleta opcional. Com Órbita estéreo, Fita ao contrário, Rádio de bolso, Pulso crescente e Jato de guitarra, o Tonalify oferece 11 transições e o modo Aleatório em qualquer tema.
+
 **0.25.2 — Quota, navegação e letras mais limpas (Windows e Android):** o Tonalify para Windows não faz mais consultas periódicas ao Spotify enquanto está pausado; durante a reprodução, os intervalos são de 60 s no aparelho local e 30 s em Connect remoto. Na página da música, o nome do artista abre a página da banda e o nome do álbum abre o álbum. As fontes e as informações de privacidade das letras ficam recolhidas e aparecem com um clique em **Fontes e privacidade**. Detalhes: [docs/QUOTA_PLAYER_LYRICS_0252.md](docs/QUOTA_PLAYER_LYRICS_0252.md).
 
 **0.25.1 — Tradução no Android:** o celular voltou a traduzir as letras. A 0.25.0 pedia a tradução sem se identificar, e o Google recusava o pedido. Agora o app sempre se identifica, e a cadeia passa ao aviso imediatamente se o Google recusar.
@@ -291,8 +295,8 @@ com versão e origem de cada imagem.
 | **Estatísticas** | Tempo realmente ouvido, escutas qualificadas e músicas distintas por artista, faixa, álbum, estilo e dia; barras clicáveis e resumos nas listas |
 | **Clima do repertório** | Temas experimentais de letras, estilos, cobertura e sugestões editoriais; classificador local pequeno, sem diagnóstico emocional |
 | **Letras e tradução** | Busca automática enquanto a página está aberta, tradução pt-BR com detecção de idioma, original/tradução juntos, TXT/LRC, sincronia opcional e alinhamento manual |
-| **Temas** | Oito temas no PC e no Android, com barra de progresso e marcador próprios; Conta → Temas |
-| **Personalização** | 18 cenários; fontes, cores e tamanhos independentes, contorno, brilho, neon, piscante, negrito, itálico, sublinhado e tela cheia |
+| **Temas** | Nove temas no PC e no Android com barra de progresso e marcador próprios em Conta → Temas |
+| **Personalização** | 19 opções de fundo, incluindo Sem animação, com fontes, cores e tamanhos independentes, contorno, brilho, neon, piscante, negrito, itálico, sublinhado e tela cheia |
 | **Áudio** | Streaming Spotify 96/160/320 kbps, EQ 10 bandas e presets, graves, compressor, limiter, normalização, HRTF e arquivos IAMF compatíveis; perfis de saída/buffer no Android |
 | **Continuidade** | Buffer/cache temporário, recuperação limitada de conexão/saída, preservação de posição e respeito à pausa; não equivale a downloads offline garantidos |
 | **Dados e backup** | SQLite pessoal por aparelho/player; exportar/restaurar favoritos, playlists, preferências e histórico; backup privado de fontes/instaláveis/documentos |

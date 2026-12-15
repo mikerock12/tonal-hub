@@ -153,6 +153,6 @@ final class LivingConfig {
             reduceMotion, particlesEnabled, particleDensity, touchInteraction, parallaxEnabled,
             gyroEnabled, musicReactiveLights, lightIntensity, lightPattern, santaEnabled,
             santaScale, santaReactive, glowAndShadows, trackTransitions, batterySaverRespect,
-            visualOffsetMs);
+            visualOffsetMs, themeDecorations);
     }
 }

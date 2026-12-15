@@ -30,6 +30,12 @@ Item {
         scale: mouse.pressed ? 0.95 : (mouse.containsMouse ? 1.04 : 1)
         Behavior on scale { NumberAnimation { duration: 90 } }
 
+        Image {
+            anchors.fill: parent
+            visible: Theme.themeId === "virada"
+            source: visible ? "qrc:/themes/resources/theme-icons/virada_clock.png" : ""
+            mipmap: true
+        }
         Personal.EmberRing { objectName: "emberRing"; anchors.fill: parent; visible: Theme.themeId === "halloween"; animationAllowed: root.visible; z: 0 }
         Personal.ChristmasRing { objectName: "christmasRing"; anchors.fill: parent; visible: Theme.themeId === "natal"; animationAllowed: root.visible; z: 0 }
 
@@ -43,7 +49,7 @@ Item {
             anchors.horizontalCenterOffset: root.playing ? 0 : root.diameter * 0.02
             size: root.diameter * 0.42
             fillPath: root.playing ? Icons.pauseF : Icons.playF
-            color: Theme.themeId === "halloween" ? "#ff9b4a" : root.iconColor
+            color: Theme.themeId === "halloween" ? "#ff9b4a" : Theme.themeId === "virada" ? "#ffdb91" : root.iconColor
             visible: Theme.themeId !== "halloween" && Theme.themeId !== "natal"
         }
         Personal.TransportGlyph {

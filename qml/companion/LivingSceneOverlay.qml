@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Window
 
 // TH-FX-001 / TH-FX-002 / TH-FX-003: Camada visual 3D cinematográfica e
-// partículas interativas para TODOS os 8 temas e 17 cenários animados das letras.
+// partículas interativas para TODOS os 9 temas e 19 cenários animados das letras.
 // Estritamente visual: não captura cliques, busca, rolagem ou gestos de controles.
 Item {
     id: overlay
@@ -22,6 +22,9 @@ Item {
         || (controller && controller.settings && (controller.settings.decorativePaused || controller.settings.reduceMotion || controller.settings.particlesEnabled === false || controller.effectiveProfile === "static"))
 
     function backdropPath() {
+        if (lyricMode === "Reflexos de ouro") return "qrc:/companion/resources/living/bg_virada.webp"
+        if (lyricMode === "Virada no Guaíba")
+            return "qrc:/companion/resources/living/lyrics_virada_scene.webp"
         if (lyricMode === "Natal" || lyricMode === "Neve")
             return "qrc:/companion/resources/living/lyrics_natal_scene.webp"
         if (lyricMode === "Halloween" || lyricMode === "Bruxas" || lyricMode === "Monstros" || lyricMode === "Vampiros")
