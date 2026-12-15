@@ -104,6 +104,28 @@
       "constraints": "no text, no logos, no faces, central contrast vignette applied"
     },
     {
+      "file": "bg_virada.webp",
+      "kind": "backdrop",
+      "width": 1024,
+      "height": 1024,
+      "bytes": 306422,
+      "sha256": "732b700093416a82f13918504643b1262dfd5402c9700d25e93af1807bead29c",
+      "origin": "original-ai-render-tonal-virada",
+      "license": "MIT (original asset created for Tonal Hub)",
+      "constraints": "no text, no logos, no faces, dark central reading area"
+    },
+    {
+      "file": "lyrics_virada_scene.webp",
+      "kind": "backdrop",
+      "width": 1024,
+      "height": 1024,
+      "bytes": 53336,
+      "sha256": "8c7ed0a5dcf90cf26d2f35320e4d39aa2f85aab2aebce174068f5b0a002844e1",
+      "origin": "original-ai-render-tonal-virada",
+      "license": "MIT (original asset created for Tonal Hub)",
+      "constraints": "no text, no logos, no faces, dark central reading area"
+    },
+    {
       "file": "particle_snow_far.webp",
       "kind": "sprite",
       "width": 48,

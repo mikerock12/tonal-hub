@@ -105,9 +105,21 @@ Dialog {
                     ColorRail{targetKey:section.prefix+"OutlineColor";label:"Contorno / brilho / sombra"}
                 }
             }
-            RowLayout {
+            ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 8
+                Button {
+                    text: "Cores da Virada"
+                    onClicked: {
+                        dialog.controller.setLyricStyle("lyricColor","#FFDC91")
+                        dialog.controller.setLyricStyle("translationColor","#BCEBFF")
+                        for (let p of ["lyric","translation"]) {
+                            dialog.controller.setLyricStyle(p+"OutlineColor","#050B1B")
+                            dialog.controller.setLyricStyle(p+"Effect","Sombra")
+                            dialog.controller.setLyricStyle(p+"Bold",p==="lyric")
+                        }
+                    }
+                }
                 Button {
                     text: "Restaurar preset Natal legível"
                     onClicked: if (typeof dialog.controller.resetChristmasLyricPreset === "function") dialog.controller.resetChristmasLyricPreset()

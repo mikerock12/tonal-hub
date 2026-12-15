@@ -27,6 +27,7 @@ final class LivingNative {
         ST_DIRECTOR = 16, ST_SANTA_POSE = 17, ST_SANTA_X = 18, ST_SANTA_Y = 19,
         ST_SANTA_TILT = 20, ST_SANTA_BOUNCE = 21;
 
+    static native boolean viradaFrame(float[] frame, int ms, int year, int w, int h, boolean particles);
     static native String normalizeGenreString(String raw, String source, String scope);
     static native String extractMusicBrainzGenres(String[] genreNames, int[] genreCounts,
                                                   String[] tagNames, int[] tagCounts);
@@ -41,7 +42,7 @@ final class LivingNative {
                                  boolean gyroEnabled, boolean musicReactiveLights, float lightIntensity,
                                  int lightPattern, boolean santaEnabled, float santaScale, boolean santaReactive,
                                  boolean glowAndShadows, boolean trackTransitions, boolean batterySaverRespect,
-                                 int visualOffsetMs);
+                                 int visualOffsetMs, boolean themeDecorations);
     static native void pointer(long handle, int action, int pointerId, float nx, float ny, float dtSec);
     static native void setTilt(long handle, float tx, float ty);
     static native void reportFrame(long handle, float frameMs, boolean dropped, long nowMs);

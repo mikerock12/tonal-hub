@@ -41,6 +41,11 @@ enum class TransitionEffect : int {
   VinylBrake,   // Freio do toca-discos: A desacelera até parar
   ReverbWash,   // Banho de reverb: A se dissolve no ambiente
   BeatRoll,     // Loop acelerado: A repete trechos cada vez menores
+  Orbit,  // Órbita estéreo
+  Reverse,  // Fita ao contrário
+  Radio,  // Rádio de bolso
+  Pulse,  // Pulso crescente
+  Flanger,  // Jato de guitarra
   Count
 };
 

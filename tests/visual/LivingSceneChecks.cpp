@@ -1,8 +1,9 @@
 // TH-FX-001 / TH-FX-002 / TH-FX-003: Verificações portáveis (C++20 puro, sem Qt)
-// do motor Living Sound 3D: determinismo, campo de vento por ponteiro, todos os 8
-// temas e 18 cenários de letras, 6 perfis + degradação adaptativa + histerese,
+// do motor Living Sound 3D: determinismo, campo de vento por ponteiro, todos os 9
+// temas e 20 cenários de letras, 6 perfis + degradação adaptativa + histerese,
 // detector de batida/onset sintético e diretor visual.
 #include "visual/LivingSceneEngine.hpp"
+#include "visual/Virada.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -63,9 +64,9 @@ int main() {
     require(same, "same seed yields identical particle simulation");
   }
 
-  // 2. Todos os 8 temas e 18 cenários de letras (Sem animação -> 0 partículas)
+  // 2. Todos os 9 temas e 20 cenários de letras (Sem animação -> 0 partículas)
   {
-    const char *themes[] = {"tonal", "aurora", "solar", "neon", "oceano", "grafite", "halloween", "natal"};
+    const char *themes[] = {"tonal", "aurora", "solar", "neon", "oceano", "grafite", "halloween", "natal", "virada"};
     for (const char *t : themes) {
       LivingSceneEngine eng(42u);
       LivingSettings s;
@@ -78,7 +79,7 @@ int main() {
     }
     const char *modes[] = {"Aurora", "Ondas", "Espectro", "Capa", "Foto", "Sem animação", "Estrelas", "Chuva",
                            "Orbitas", "Pulso", "Grade", "Halloween", "Bruxas", "Monstros", "Vampiros",
-                           "Natal", "Neve", "Lareira"};
+                           "Natal", "Neve", "Lareira","Virada no Guaíba","Reflexos de ouro"};
     for (const char *m : modes) {
       LivingSceneEngine eng(42u);
       LivingSettings s;
@@ -233,7 +234,7 @@ int main() {
   //    A 0.19.x integrava a gravidade contra um arrasto alto (~0,02 tela/s) e o
   //    cenário parecia estático; este limite reprova aquela física.
   {
-    for (const char *t : {"tonal", "aurora", "solar", "neon", "oceano", "grafite", "halloween", "natal"}) {
+    for (const char *t : {"tonal", "aurora", "solar", "neon", "oceano", "grafite", "halloween", "natal", "virada"}) {
       LivingSceneEngine eng(321u);
       LivingSettings s;
       s.profile = QualityProfile::Balanced;
@@ -357,10 +358,56 @@ int main() {
     require(int(SantaPose::Beer) == 10 && int(SantaPose::Tickle) == 13, "JNI pose numbers stay stable");
   }
 
+  {
+    LivingSceneEngine stage(42);
+    LivingSettings settings;
+    settings.profile = QualityProfile::Balanced;
+    stage.setSettings(settings);
+    stage.setLyricMode("Virada no Guaíba", "natal");
+    require(stage.preset().fireworks && stage.preset().readingArea, "lyrics independent from theme");
+    stage.onPlaybackState(1, true, false, false, 0);
+    bool safe = true, left = false, right = false;
+    for (int t = 0; t < 160; ++t) {
+      stage.step(.033f, t * 33);
+      for (size_t i = 0; i < stage.activeParticleCount(); ++i) {
+        const auto &p = stage.particles()[i];
+        safe &= p.alpha >= 0 && p.alpha <= 1 && (p.alpha < .001f || std::abs(p.x - .5f) > .23f);
+        left |= p.alpha > .4f && p.x < .3f;
+        right |= p.alpha > .4f && p.x > .7f;
+      }
+    }
+    require(safe && left && right, "two fireworks preserve clear central lyric column");
+    settings.reduceMotion = true;
+    stage.setSettings(settings);
+    stage.step(.033f, 5500);
+    require(stage.activeParticleCount() == 0, "reduce motion stops Virada");
+    stage.setTheme("virada");
+    require(stage.preset().fireworks && !stage.preset().readingArea, "player uses wide fireworks");
+    stage.setTheme("natal");
+    require(!stage.preset().fireworks, "leaving Virada clears bursts");
+  }
+  {
+    using namespace tonal::virada;
+    float f[capacity];
+    for (int w : {360, 800}) {
+      const int h = 1160-w;
+      for (int ms=-10000;ms<15000;ms+=17) {
+        int n=frame(f,ms,2027,float(w),float(h),true);
+        require(n>0 && n<=capacity && f[3]<=sparks, "bounded midnight geometry");
+        require(ms<0 ? f[3]==0 : f[0]==4 && f[3]>0, "fireworks at midnight");
+        for (int j=4;j<4+int(f[0])*points*2;j+=2)
+          require(f[j]>0 && f[j]<w && f[j+1]>0 && f[j+1]<h, "visible digits");
+      }
+    }
+    require(!frame(f,-10001,2027,360,800,true) && !frame(f,15000,2027,360,800,true),"window");
+    require(frame(f,1300,2027,360,800,false)>0 && f[3]==0,"no particles");
+    const auto quiet=presetForLyricMode("Reflexos de ouro","natal");
+    require(!quiet.fireworks && quiet.readingArea,"gold lyric mode");
+  }
   if (failures) {
     std::printf("%d living scene check(s) failed\n", failures);
     return 1;
   }
-  std::printf("PASS living scene checks: determinism, 8 themes + 18 lyric modes, pointer wind, 6 profiles + adaptive audio protection, 120 BPM beat detector vs silence, VisualDirector\n");
+  std::printf("PASS living scene checks: determinism, 9 themes + 20 lyric modes, pointer wind, 6 profiles + adaptive audio protection, 120 BPM beat detector vs silence, VisualDirector\n");
   return 0;
 }

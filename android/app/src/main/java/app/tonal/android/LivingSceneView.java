@@ -409,7 +409,10 @@ final class LivingSceneView extends View {
 
     private void updatePalette() {
         String key = !lyricMode.isEmpty() ? lyricMode : themeId;
-        if ("natal".equals(key) || "Natal".equals(key) || "Neve".equals(key))
+        if ("Reflexos de ouro".equals(key)) palette = new int[]{0xffffde82,0xffffedb8,0xffffb652,0xfffffae0};
+        else if ("virada".equals(key) || "Virada no Guaíba".equals(key))
+            palette = new int[]{0xFFFFD37A, 0xFFFFF5D6, 0xFF70DBFF, 0xFFC2ACFF};
+        else if ("natal".equals(key) || "Natal".equals(key) || "Neve".equals(key))
             palette = new int[]{0xFFFFFFFF, 0xFFFFF4E2, 0xFFFFD47C, 0xFFC7E6FF};
         else if ("aurora".equals(key) || "Aurora".equals(key))
             palette = new int[]{0xFF63E6BE, 0xFF8BE9FF, 0xFF2FD6A3, 0xFFE6FFF8};
@@ -430,6 +433,8 @@ final class LivingSceneView extends View {
     }
 
     private String assetName() {
+        if ("Reflexos de ouro".equals(lyricMode)) return "living/bg_virada.webp";
+        if ("Virada no Guaíba".equals(lyricMode)) return "living/lyrics_virada_scene.webp";
         if ("Natal".equals(lyricMode) || "Neve".equals(lyricMode)) return "living/lyrics_natal_scene.webp";
         if ("Halloween".equals(lyricMode) || "Bruxas".equals(lyricMode) || "Monstros".equals(lyricMode) || "Vampiros".equals(lyricMode))
             return "living/bg_halloween.webp";

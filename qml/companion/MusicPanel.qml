@@ -7,6 +7,14 @@ import "LyricView.js" as LyricView
 
 Dialog {
     id: panel
+    Virada {
+        parent: panel.contentItem
+        anchors.fill: parent
+        z: 100
+        armed: panel.visible && tabs.currentIndex===2 && panel.tone.id==="virada"
+               && typeof livingScene!=="undefined" && !!livingScene && livingScene.decorationsAnimated
+        musicVolume: panel.playing && panel.transportPlayer ? panel.transportPlayer.volume : 0
+    }
     required property var controller
     required property var audioEngine
     property var mixController:null
@@ -405,7 +413,7 @@ Dialog {
                     Image {id:songArt;objectName:"songArt";anchors.centerIn:parent;width:parent.width*parent.coverScale;height:parent.height*parent.coverScale;source:panel.controller.current.image||"";fillMode:Image.PreserveAspectFit;asynchronous:true;sourceSize.width:800;sourceSize.height:800}
                     CoverEffects {
                         anchors.centerIn:parent;width:songArt.paintedWidth;height:songArt.paintedHeight
-                        visible:panel.tone.id==="halloween"&&songArt.status===Image.Ready
+                        visible:(panel.tone.id==="halloween"||panel.tone.id==="virada")&&songArt.status===Image.Ready
                         themeId:panel.tone.id;animationAllowed:panel.visible&&songPages.currentIndex===0
                     }
                     ChristmasGarland {
@@ -460,9 +468,9 @@ Dialog {
                     ActionIcon{accentInk:panel.tone.accent;objectName:"songRandom";visible:panel.quickModes;enabled:!panel.mixController||!panel.mixController.busy;symbol:"random";description:"Aleatório: tocar a fila em ordem aleatória / voltar à ordem";filled:!!panel.mixController&&panel.mixController.randomEnabled;onClicked:panel.applySongMode(1)}
                     ActionIcon { accentInk:panel.tone.accent;symbol:"prev";description:"Anterior"; enabled:!!panel.controller.current.title; onClicked:panel.previousRequested() }
                     ActionIcon { id:songPlay;objectName:"songPlayButton";implicitWidth:64;implicitHeight:64
-                        background:Item{Rectangle{anchors.fill:parent;radius:32;color:panel.tone.accent;visible:panel.tone.id!=="halloween"&&panel.tone.id!=="natal"} EmberRing{anchors.fill:parent;visible:panel.tone.id==="halloween";animationAllowed:panel.visible&&songPages.currentIndex===0} ChristmasRing{anchors.fill:parent;visible:panel.tone.id==="natal";animationAllowed:panel.visible&&songPages.currentIndex===0;ownClock:!garlandFront.visible;phase:garlandFront.visible?garlandFront.phase:0}}
+                        background:Item{Rectangle{anchors.fill:parent;radius:32;color:panel.tone.accent;visible:panel.tone.id!=="halloween"&&panel.tone.id!=="natal"&&panel.tone.id!=="virada"} Image{anchors.fill:parent;visible:panel.tone.id==="virada";source:visible?"qrc:/themes/resources/theme-icons/virada_clock.png":"";mipmap:true} EmberRing{anchors.fill:parent;visible:panel.tone.id==="halloween";animationAllowed:panel.visible&&songPages.currentIndex===0} ChristmasRing{anchors.fill:parent;visible:panel.tone.id==="natal";animationAllowed:panel.visible&&songPages.currentIndex===0;ownClock:!garlandFront.visible;phase:garlandFront.visible?garlandFront.phase:0}}
                         scale:(panel.tone.id==="halloween"||panel.tone.id==="natal")&&down?.92:1;Behavior on scale{NumberAnimation{duration:100}}
-                        contentItem:TransportGlyph{objectName:"transportGlyph";playing:panel.playing;ink:panel.tone.id==="halloween"?panel.tone.accent:panel.tone.id==="natal"?"#ffe39c":"#f5f5f5";animationAllowed:songPlay.visible}
+                        contentItem:TransportGlyph{objectName:"transportGlyph";playing:panel.playing;ink:panel.tone.id==="halloween"?panel.tone.accent:panel.tone.id==="natal"?"#ffe39c":panel.tone.id==="virada"?"#ffdb91":"#f5f5f5";animationAllowed:songPlay.visible}
                         ink:panel.tone.id==="halloween"?panel.tone.accent:"#f5f5f5";accentInk:panel.tone.accent;symbol:panel.playing?"pause":"play";description:panel.playing?"Pausar":"Reproduzir"; enabled:!!panel.controller.current.title; onClicked:panel.togglePlayback() }
                     ActionIcon { accentInk:panel.tone.accent;symbol:"next";description:"Próxima"; enabled:!!panel.controller.current.title; onClicked:panel.nextRequested() }
                     ActionIcon{accentInk:panel.tone.accent;objectName:"songRepeat";visible:!!panel.transportPlayer&&typeof panel.transportPlayer.cycleRepeat==="function";symbol:panel.transportPlayer&&panel.transportPlayer.repeatMode==="track"?"repeat1":"repeat";filled:!!panel.transportPlayer&&panel.transportPlayer.repeatMode!=="off";description:!panel.transportPlayer||panel.transportPlayer.repeatMode==="off"?"Repetir a fila":panel.transportPlayer.repeatMode==="context"?"Repetindo a fila: repetir só esta música":"Repetindo esta música: desligar repetição";onClicked:panel.transportPlayer.cycleRepeat()}
@@ -473,7 +481,7 @@ Dialog {
                 }
                 RowLayout {
                     Label { text:panel.formatClock(songSeek.pressed?songSeek.value:panel.position); color:panel.tone.textSecondary; font.pixelSize:12; font.features:({"tnum":1}) }
-                    Slider { id:songSeek; objectName:"songSeek"; Layout.fillWidth:true; Layout.preferredHeight:look.thumbShape==="star"?68:-1; from:0; to:Math.max(1,panel.controller.current.durationMs || 0); enabled:(panel.controller.current.durationMs || 0)>0
+                    Slider { id:songSeek; objectName:"songSeek"; Layout.fillWidth:true; Layout.preferredHeight:look.thumbShape==="star"?68:look.thumbShape==="comet"?36:-1; from:0; to:Math.max(1,panel.controller.current.durationMs || 0); enabled:(panel.controller.current.durationMs || 0)>0
                         property real dragTarget:-1
                         readonly property var look:panel.tone.seek
                         readonly property bool active:hovered||pressed
@@ -487,7 +495,8 @@ Dialog {
                         }
                         handle:Item{x:songSeek.leftPadding+songSeek.visualPosition*songSeek.availableWidth-width/2;y:songSeek.topPadding+songSeek.availableHeight/2-height/2;readonly property int size:songSeek.look.thumbSize+(songSeek.pressed?2:0);width:songSeek.look.thumbShape==="pill"?Math.round(size*1.6):size;height:songSeek.look.thumbShape==="pill"?Math.round(size*0.8):size;visible:songSeek.look.thumbShape!=="drop"&&songSeek.look.thumbShape!=="star"&&songSeek.enabled&&(songSeek.look.thumbAlways||songSeek.active)
                             Rectangle{visible:songSeek.look.glow;anchors.centerIn:parent;width:parent.width+10;height:parent.height+10;radius:height/2;color:songSeek.look.thumbBorder;opacity:songSeek.pressed?0.45:0.28}
-                            Rectangle{visible:songSeek.look.thumbShape!=="drop";anchors.centerIn:parent;width:songSeek.look.thumbShape==="diamond"?Math.round(parent.width*0.75):parent.width;height:songSeek.look.thumbShape==="diamond"?Math.round(parent.height*0.75):parent.height;rotation:songSeek.look.thumbShape==="diamond"?45:0;radius:songSeek.look.thumbShape==="diamond"?2:height/2;color:songSeek.look.thumb;border.width:songSeek.look.thumbShape==="ring"?3:(songSeek.look.thumbBorder!==songSeek.look.thumb?2:0);border.color:songSeek.look.thumbBorder}
+                            Image{anchors.fill:parent; visible:songSeek.look.thumbShape==="comet"; source:visible?"qrc:/themes/resources/theme-icons/virada_comet.png":"";mipmap:true}
+                            Rectangle{visible:songSeek.look.thumbShape!=="drop"&&songSeek.look.thumbShape!=="comet";anchors.centerIn:parent;width:songSeek.look.thumbShape==="diamond"?Math.round(parent.width*0.75):parent.width;height:songSeek.look.thumbShape==="diamond"?Math.round(parent.height*0.75):parent.height;rotation:songSeek.look.thumbShape==="diamond"?45:0;radius:songSeek.look.thumbShape==="diamond"?2:height/2;color:songSeek.look.thumb;border.width:songSeek.look.thumbShape==="ring"?3:(songSeek.look.thumbBorder!==songSeek.look.thumb?2:0);border.color:songSeek.look.thumbBorder}
 
                         }
                     }
