@@ -146,6 +146,27 @@ final class SeasonalDrawables {
         public int getIntrinsicWidth(){return size;}public int getIntrinsicHeight(){return size;}public void setAlpha(int a){paint.setAlpha(a);}public void setColorFilter(ColorFilter f){paint.setColorFilter(f);}public int getOpacity(){return PixelFormat.TRANSLUCENT;}
     }
 
+    // A moldura acompanha o retângulo da capa em fitCenter e não precisa de relógio.
+    static final class ViradaFrame extends Drawable {
+        private final Drawable frame;
+        private final int minSide;
+        ViradaFrame(Context context) {
+            frame = context.getDrawable(R.drawable.virada_frame);
+            minSide = Math.round(120 * context.getResources().getDisplayMetrics().density);
+        }
+        @Override public void draw(Canvas c) {
+            Rect b = getBounds();
+            int side = Math.min(b.width(), b.height());
+            if (side < minSide) return;
+            int x = b.centerX() - side/2, y = b.centerY() - side/2;
+            frame.setBounds(x, y, x + side, y + side);
+            frame.draw(c);
+        }
+        @Override public void setAlpha(int value){frame.setAlpha(value);}
+        @Override public void setColorFilter(ColorFilter filter){frame.setColorFilter(filter);}
+        @Override public int getOpacity(){return PixelFormat.TRANSLUCENT;}
+    }
+
     static final class Cover extends Drawable implements Runnable {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);private final Path path=new Path();private final Rect area=new Rect();private final float density;private Shader spiderGradient;float phase;private boolean scheduled;private ChristmasAssets art;
         Cover(Context context){density=context.getResources().getDisplayMetrics().density;}

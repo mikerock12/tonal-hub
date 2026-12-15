@@ -10,6 +10,7 @@
 #include "sync/DriveSync.h"
 #include "visual/LivingSceneController.h"
 #include "visual/LivingSceneItem.h"
+#include "visual/ViradaItem.h"
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -122,6 +123,7 @@ int main(int argc, char **argv) {
   QObject::connect(&theme, &ThemeCatalog::changed, &app, themeIcon);
   DesktopUpdate desktopUpdate;
   LivingSceneController livingScene;
+  qmlRegisterType<ViradaItem>("TonalLiving", 1, 0, "ViradaCanvas");
   qmlRegisterType<LivingSceneItem>("TonalLiving", 1, 0, "LivingSceneCanvas");
   if (audio) {
     audio->setVisualTap([](void *ctx, const float *pcm, size_t count) noexcept {

@@ -109,7 +109,15 @@ std::string_view santaPoseId(SantaPose pose) {
 
 ThemeVisualPreset presetForTheme(std::string_view themeId) {
   ThemeVisualPreset p;
-  if (themeId == "natal") {
+  if (themeId == "virada") {
+    p.style = ParticleStyle::Ember;
+    p.fireworks = true;
+    p.gravity = -0.040f;
+    p.ambientWindX = 0.012f;
+    p.drag = 1.9f;
+    p.baseScale = 0.67f;
+    p.paletteArgb = {0xFFFFD37A, 0xFFFFF5D6, 0xFF70DBFF, 0xFFC2ACFF};
+  } else if (themeId == "natal") {
     p.style = ParticleStyle::Snow;
     p.gravity = 0.062f;
     p.ambientWindX = 0.014f;
@@ -178,6 +186,18 @@ ThemeVisualPreset presetForLyricMode(std::string_view modeName, std::string_view
     p.style = ParticleStyle::None;
     return p;
   }
+  if (modeName == "Reflexos de ouro") {
+    ThemeVisualPreset p = presetForTheme("virada");
+    p.fireworks = false;
+    p.readingArea = true;
+    p.paletteArgb = {0xFFFFDE82, 0xFFFFEDB8, 0xFFFFB652, 0xFFFFFAE0};
+    return p;
+  }
+  if (modeName == "Virada no Guaíba") {
+    ThemeVisualPreset p = presetForTheme("virada");
+    p.readingArea = true;
+    return p;
+  }
   if (modeName == "Natal" || modeName == "Neve")
     return presetForTheme("natal");
   if (modeName == "Lareira") {
@@ -219,6 +239,7 @@ ThemeVisualPreset presetForLyricMode(std::string_view modeName, std::string_view
       modeName == "Capa" || modeName == "Foto") {
     ThemeVisualPreset p = presetForTheme(fallbackThemeId);
     p.style = ParticleStyle::Bokeh;
+    p.fireworks = false;
     p.gravity = -0.015f;
     return p;
   }
@@ -1074,6 +1095,10 @@ void LivingSceneEngine::step(float dtSec, int64_t nowMonoMs) {
   // Em pausa o cenário continua vivo, mas mais calmo.
   const float calm = m_playing ? 1.0f : 0.55f;
 
+  const bool bursts = m_preset.fireworks && m_settings.themeDecorations;
+  if (bursts && m_playing && !m_buffering)
+    m_fireworkClock = std::fmod(m_fireworkClock + clampedDt, 4.0f);
+
   // Subpassos limitados para estabilidade de integração.
   const int substeps = clampedDt > 0.025f ? 2 : 1;
   const float dt = clampedDt / float(substeps);
@@ -1084,6 +1109,7 @@ void LivingSceneEngine::step(float dtSec, int64_t nowMonoMs) {
   for (int s = 0; s < substeps; ++s) {
     for (size_t i = 0; i < m_activeCount; ++i) {
       Particle &p = m_particles[i];
+      if (bursts && (i / 3) % 3 != 2) continue;
       const float depth = (0.45f + 0.85f * p.z) * p.drift;
       const float sway = 0.035f * std::sin(m_phase * 0.9f + p.twinkle * 3.0f + p.y * 5.0f);
       const float targetVx = (m_preset.ambientWindX * kWindScale + sway + m_tiltX * 0.14f) * depth * calm;
@@ -1144,12 +1170,37 @@ void LivingSceneEngine::step(float dtSec, int64_t nowMonoMs) {
   // Aparência deste quadro: nasce/morre suavemente, cintila e acende com a música.
   for (size_t i = 0; i < m_activeCount; ++i) {
     Particle &p = m_particles[i];
+    // Duas explosões alternadas. Mesma reserva, relógio e orçamento do perfil.
+    // Cada grupo usa os três planos. A letra preserva livre a coluna central.
+    if (bursts && (i / 3) % 3 != 2) {
+      const bool right = (i / 3) % 3 == 1;
+      const float u = std::fmod(m_fireworkClock + (right ? 2.0f : 0.0f), 4.0f) / 3.0f;
+      const float age = clamp01(u);
+      const float angle = float(i) * 2.39996323f;
+      const float radius = (1.0f - std::exp(-4.1f * age)) * (0.70f + p.z * 0.30f);
+      const float dx = m_preset.readingArea ? 0.11f : 0.18f;
+      const float dy = m_preset.readingArea ? 0.064f : 0.105f;
+      p.x = (right ? 0.855f : 0.145f) + dx * radius * std::cos(angle);
+      p.y = (right ? 0.18f : 0.12f) + dy * (radius * std::sin(angle) + 1.25f * age * age);
+      p.variant = uint8_t((right ? 2u : 0u) + (i & 1u));
+      const float flash = m_settings.musicReactiveLights ? onset * 0.18f * m_settings.lightIntensity : 0.0f;
+      const float envelope = clamp01(age * 12.0f) * (1.0f - age * age);
+      p.alpha = clamp01(envelope * (m_preset.readingArea ? 0.55f : 0.79f) * (1.0f + flash));
+      p.scale = (0.26f + 0.42f * p.z) * (1.0f + flash);
+      continue;
+    }
     const float fadeIn = clamp01(p.life / 0.8f);
     const float fadeOut = clamp01((p.maxLife - p.life) / 1.2f);
     const float twinkle = 0.78f + 0.22f * std::sin(m_phase * (1.6f + 0.9f * p.drift) + p.twinkle);
     const float glow = 1.0f + 0.45f * energy + 0.6f * onset;
     p.alpha = std::clamp(p.baseAlpha * fadeIn * fadeOut * twinkle * glow, 0.0f, 1.0f);
     p.scale = p.baseScale * (1.0f + 0.30f * bassLevel + 0.25f * onset);
+    if (m_preset.fireworks || m_preset.readingArea) {
+      if (m_preset.readingArea)
+        p.alpha *= 0.35f * clamp01((std::abs(p.x - 0.5f) - 0.31f) * 8.0f);
+      else
+        p.alpha *= (p.y > 0.53f ? 0.18f : 0.55f);
+    }
   }
 }
 

@@ -71,6 +71,7 @@ struct Options {
   bool exact = true;         // o motor marca o começo de B (boundary)
   double estimateError = 0;  // erro da estimativa de A restante, em s
   bool sendBoundary = true;
+  float intensity = 1.0f;
 };
 
 // Simula a saída em tempo real: cada passo toca 512 quadros. O motor entrega
@@ -80,6 +81,7 @@ Run simulate(TransitionEffect effect, const std::vector<float> &a, const std::ve
              double armBeforeEndSeconds, Options o = {}) {
   Run run;
   TransitionMixer mixer(rate);
+  mixer.setEffectIntensity(o.intensity);
   const size_t aFrames = a.size() / 2, bFrames = b.size() / 2;
   const size_t prefix = aFrames - size_t(armBeforeEndSeconds * rate);
   run.out.assign(a.begin(), a.begin() + ptrdiff_t(prefix * 2));
@@ -159,7 +161,7 @@ int main() {
     ids.insert(id);
     require(transitionEffectFromId(id) == TransitionEffect(i), "id roundtrip");
   }
-  require(ids.size() == 6, "six distinct effects");
+  require(ids.size() == 11, "eleven distinct effects");
   require(transitionEffectFromId("nope") == TransitionEffect::Count, "unknown id");
   require(clampTransitionSeconds(1) == 3 && clampTransitionSeconds(42) == 10 && clampTransitionSeconds(7) == 7,
           "seconds clamp 3..10");
@@ -171,7 +173,13 @@ int main() {
     picked.insert(int(next));
     previous = next;
   }
-  require(picked.size() == 6, "random reaches every effect");
+  require(picked.size() == kTransitionEffectCount, "random reaches every effect");
+
+  const char *stableIds[] = {"fade", "echo", "filter", "brake", "reverb", "roll",
+                             "orbit", "reverse", "radio", "pulse", "flanger"};
+  static_assert(std::size(stableIds) == kTransitionEffectCount);
+  for (int i = 0; i < kTransitionEffectCount; ++i)
+    require(transitionEffectId(TransitionEffect(i)) == stableIds[i], "effect indices remain stable for JNI");
 
   // Quando armar: região (maior das duas durações) + pré-rolagem de B + folga.
   require(!planTransition(6, 6, 200000, 30000, 30000).arm, "too early");
@@ -193,6 +201,39 @@ int main() {
   const auto silence = std::vector<float>(b.size(), 0.f);
   const auto mute = std::vector<float>(a.size(), 0.f);
   const size_t aEnd = a.size() / 2;
+  {
+    // Com intensidade zero o conjunto novo devolve o fade. Com o efeito
+    // ligado, cada saída precisa ter uma assinatura diferente das demais.
+    auto chirp = a;
+    for (size_t frame = 0; frame < aEnd; ++frame) {
+      const double s = double(frame) / rate;
+      chirp[2*frame] = float(.27 * std::sin(2 * std::numbers::pi * (100*s + 14*s*s)));
+      chirp[2*frame + 1] = float(.25 * std::sin(2 * std::numbers::pi * (300*s + 21*s*s)));
+    }
+    const auto dry = simulate(TransitionEffect::Fade, chirp, b, 12.0);
+    std::vector<std::vector<float>> fingerprints;
+    for (int i = int(TransitionEffect::Orbit); i < kTransitionEffectCount; ++i) {
+      Options off;
+      off.intensity = 0.f;
+      const auto plain = simulate(TransitionEffect(i), chirp, b, 12.0, off);
+      const auto wet = simulate(TransitionEffect(i), chirp, b, 12.0);
+      require(plain.out == dry.out, "zero intensity matches equal-power fade");
+      std::vector<float> fp;
+      double delta = 0;
+      for (size_t k = (aEnd - 5*rate)*2; k < (aEnd - 2*rate)*2; k += 101) {
+        fp.push_back(wet.out[k]);
+        delta += std::abs(wet.out[k] - dry.out[k]);
+      }
+      require(delta / fp.size() > .012, "new effect is not a renamed fade");
+      for (const auto &other : fingerprints) {
+        double difference = 0;
+        for (size_t j = 0; j < fp.size(); ++j)
+          difference += std::abs(fp[j] - other[j]);
+        require(difference / fp.size() > .012, "new effects have distinct PCM fingerprints");
+      }
+      fingerprints.push_back(fp);
+    }
+  }
   struct Shape {
     double outro, intro;
   };
@@ -728,6 +769,6 @@ int main() {
     std::printf("%d transition check(s) failed\n", failures);
     return 1;
   }
-  std::printf("PASS transition mixer: 6 effects x 3 shapes with A 440 Hz + B 660 Hz in the same mix, B late 0-7 s after the planned start (gate/abort), exact boundary vs wrong estimate, preroll, full buffer, two transitions, limiter, endCapture, reset, trace, 48/96 kHz, exact digital-silence trimming without crossfade\n");
+  std::printf("PASS transition mixer: 11 effects x 3 shapes with A 440 Hz + B 660 Hz in the same mix, B late 0-7 s after the planned start (gate/abort), exact boundary vs wrong estimate, preroll, full buffer, two transitions, limiter, endCapture, reset, trace, 48/96 kHz, exact digital-silence trimming without crossfade\n");
   return 0;
 }

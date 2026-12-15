@@ -308,6 +308,44 @@
         "thumbAlways": true,
         "glow": true
       }
+    },
+    {
+      "id": "virada",
+      "name": "Virada no Guaíba",
+      "description": "Fogos sobre a orla, reflexos de champanhe e um cometa na barra de progresso.",
+      "bg": "#050b1b",
+      "panel": "#0a142c",
+      "card": "#112341",
+      "cardHover": "#1b335c",
+      "text": "#fff8e9",
+      "textSecondary": "#c2d8ef",
+      "textMuted": "#9ab0cb",
+      "accent": "#ffd37a",
+      "accentHover": "#ffe5ad",
+      "accentText": "#ffdb91",
+      "accentDeep": "#263764",
+      "onAccent": "#081328",
+      "divider": "#2e4666",
+      "iconImage": "theme-icons/virada.png",
+      "seek": {
+        "height": 5,
+        "activeHeight": 7,
+        "track": "#314566",
+        "fill": [
+          "#59cffa",
+          "#ffd37a"
+        ],
+        "activeFill": [
+          "#9cecff",
+          "#fff1bb"
+        ],
+        "thumb": "#fff5cf",
+        "thumbBorder": "#ffc45b",
+        "thumbSize": 22,
+        "thumbShape": "comet",
+        "thumbAlways": true,
+        "glow": true
+      }
     }
   ]
 }

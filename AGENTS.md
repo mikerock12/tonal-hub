@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 14/12/2026, Windows 0.25.2 e Android 0.25.2, versionCode 72. Para Living Sound 3D, Repertório V2, letras e traduções, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
+Estado atual: 15/12/2026, Windows 0.26.0 e Android 0.26.0, versionCode 73. Para Living Sound 3D, Repertório V2, letras e traduções, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -1032,3 +1032,9 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
 - Fonte da letra/tradução, crédito/link do Unison e privacidade ficam recolhidos em **Fontes e privacidade**. Um clique mostra, outro recolhe; o status e os avisos da tradução continuam visíveis.
 - Validação: docs/release-0252-tests.json e docs/artifacts-0252.json. Sem Spotify autenticado ao vivo ou aparelho físico nesta correção. Publicação e backup devem ser registrados somente após evidência correspondente.
 - Entrega 0.25.2 (14/12/2026): PR116 merge `97c86127638ec0775d497a356fe76a1c3418ea82` (CI 4/4), código de produto `827c468`, release v0.25.2 com Windows, ZIP, APKs (versionCode 72) e `SHA256SUMS.txt` (digests remotos iguais). Portal PR145 merge `c2cd89c68669771281e45d99d7b89076fd114ba1`, registro PR146 merge `fb3edb83d7701efa21686fd4e266e93fed80eead`, Worker `c7f2afd1-7827-4af8-948a-13011da9851c` (npm run verify 70/70; Actions remoto sem etapas por cobrança; APIs, hashes, redirects, catálogo e `/server/download` 401 conferidos). Backup pelo Drive Desktop: `G:\Meu Drive\Tonal\Tonal Hub 0.25.2 — Quota, navegação e fontes — 2026-12-14` (15 arquivos/374.446.564 bytes) e `G:\Meu Drive\Softwares Smells Like Tech — Site e Apps\2026-12-14 — Portal e Tonal Hub 0.25.2 (c2cd89c)` (4 arquivos/87.195.139 bytes), com SHA-256/CRC/clone/fsck; conector `invalid_grant` e navegador indisponível, sem releitura remota/ACL. Commits documentais posteriores não significam rebuild.
+
+## Virada no Guaíba — 0.26.0
+
+- Ler docs/TONALIFY_VIRADA.md. Nove temas, 20 fundos de letra e 11 efeitos de transição. Preservar IDs antigos, JNI e catálogos em paridade.
+- Relógio local entre −10 s e +15 s. Geometria compartilhada em src/visual/Virada.hpp. Android usa o relógio decorativo existente durante a festa. Fogos em voz separada e apenas com música local em reprodução e janela ativa. Nada no callback PCM.
+- Som original gerado por packaging/generate-virada-sound.py e empacotado da mesma origem nas duas plataformas. Não alterar o relógio do sistema para testar.

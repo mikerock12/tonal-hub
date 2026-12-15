@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.0 — 15/12/2026
+
+- Virada no Guaíba com ícone, capa, relógio, cometa, contagem animada e fogos com som na passagem do ano.
+- Dois cenários de letras e cores opcionais. Cinco novas transições disponíveis em qualquer tema.
+- [Guia da Virada](docs/TONALIFY_VIRADA.md).
+
+
 ## 0.25.2 — 14/12/2026 (Quota, navegação e letras mais limpas)
 
 - **Menos consultas ao Spotify no Windows:** o Tonalify não consulta mais `/me/player` periodicamente enquanto está pausado, alinhando o comportamento ao Android. Durante a reprodução, consulta a cada 60 s no aparelho local e 30 s em Connect remoto; comandos e eventos do motor continuam reconciliando o estado. O `Retry-After` e os bloqueios reais do Spotify continuam respeitados.
