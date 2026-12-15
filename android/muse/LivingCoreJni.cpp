@@ -3,6 +3,7 @@
 #include <jni.h>
 #include "companion/GenreNormalizer.hpp"
 #include "visual/LivingSceneEngine.hpp"
+#include "visual/Virada.hpp"
 #include <algorithm>
 #include <string>
 #include <vector>
@@ -22,6 +23,16 @@ std::string jstr(JNIEnv *env, jstring s) {
   return out;
 }
 } // namespace
+
+extern "C" JNIEXPORT jboolean JNICALL Java_app_tonal_android_LivingNative_viradaFrame(
+    JNIEnv *env, jclass, jfloatArray dest, jint ms, jint year, jint w, jint h, jboolean particles) {
+  float f[tonal::virada::capacity];
+  if (!dest || env->GetArrayLength(dest)<tonal::virada::capacity) return JNI_FALSE;
+  const int n=tonal::virada::frame(f,ms,year,float(w),float(h),particles);
+  if (!n) return JNI_FALSE;
+  env->SetFloatArrayRegion(dest,0,n,f);
+  return JNI_TRUE;
+}
 
 // --- TH-DATA-001: Normalização canônica de gêneros ---
 extern "C" JNIEXPORT jstring JNICALL Java_app_tonal_android_LivingNative_normalizeGenreString(
@@ -69,7 +80,7 @@ extern "C" JNIEXPORT void JNICALL Java_app_tonal_android_LivingNative_configure(
     jboolean decorativePaused, jboolean reduceMotion, jboolean particlesEnabled, jfloat particleDensity,
     jboolean touchInteraction, jboolean parallaxEnabled, jboolean gyroEnabled, jboolean musicReactiveLights,
     jfloat lightIntensity, jint lightPattern, jboolean santaEnabled, jfloat santaScale, jboolean santaReactive,
-    jboolean glowAndShadows, jboolean trackTransitions, jboolean batterySaverRespect, jint visualOffsetMs) {
+    jboolean glowAndShadows, jboolean trackTransitions, jboolean batterySaverRespect, jint visualOffsetMs, jboolean themeDecorations) {
   if (!handle) return;
   LivingSettings s;
   s.profile = QualityProfile(std::clamp<int>(profile, 0, 5));
@@ -93,6 +104,7 @@ extern "C" JNIEXPORT void JNICALL Java_app_tonal_android_LivingNative_configure(
   s.trackTransitions = trackTransitions == JNI_TRUE;
   s.batterySaverRespect = batterySaverRespect == JNI_TRUE;
   s.visualOffsetMs = visualOffsetMs;
+  s.themeDecorations = themeDecorations == JNI_TRUE;
   engine(handle)->setSettings(s);
 }
 extern "C" JNIEXPORT void JNICALL Java_app_tonal_android_LivingNative_pointer(

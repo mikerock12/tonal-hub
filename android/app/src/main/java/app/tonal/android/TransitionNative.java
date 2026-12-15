@@ -4,15 +4,20 @@ package app.tonal.android;
 final class TransitionNative {
     static final boolean READY;
     static {boolean loaded=false;try{System.loadLibrary("tonal_muse");loaded=true;}catch(UnsatisfiedLinkError ignored){}READY=loaded;}
-    static final String[] IDS={"fade","echo","filter","brake","reverb","roll"};
-    static final String[] NAMES={"Fade cruzado","Eco de despedida","Troca de graves","Freio de vinil","Banho de reverb","Loop acelerado"};
+    static final String[] IDS={"fade","echo","filter","brake","reverb","roll","orbit", "reverse", "radio", "pulse", "flanger"};
+    static final String[] NAMES={"Fade cruzado","Eco de despedida","Troca de graves","Freio de vinil","Banho de reverb","Loop acelerado","Órbita estéreo", "Fita ao contrário", "Rádio de bolso", "Pulso crescente", "Jato de guitarra"};
     static final String[] DESCRIPTIONS={
         "A música atual baixa enquanto a próxima sobe, sem buraco de volume.",
         "A música atual se repete em ecos de um lado para o outro enquanto a próxima entra.",
         "O filtro fecha a música atual; a próxima entra sem graves até assumir a pista.",
         "A música atual desacelera como um toca-discos desligado e a próxima cai em seguida.",
         "A música atual se dissolve num salão de reverb por baixo da próxima.",
-        "Trechos cada vez menores da música atual se repetem até a próxima explodir."};
+        "Trechos cada vez menores da música atual se repetem até a próxima explodir.",
+        "O fim da faixa passeia entre os fones enquanto a próxima entra com o estéreo original.",
+        "O fim da faixa volta de trás pra frente por baixo da próxima.",
+        "A música vai ganhando o som estreito e levemente saturado de um rádio antigo.",
+        "O volume pulsa cada vez mais rápido, sem repetir nenhum trecho.",
+        "Uma cópia com atraso variável cria um flanger que varre o final da faixa."};
     static int index(String id){for(int i=0;i<IDS.length;i++)if(IDS[i].equals(id))return i;return -1;}
     static native long create(int rate);
     static native void destroy(long handle);

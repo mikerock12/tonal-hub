@@ -8,10 +8,10 @@ Canvas {
     property bool active: visible
     property var metrics: ({})
     property real phase: 0
-    readonly property var modes: ["Aurora","Ondas","Espectro","Capa","Foto","Estrelas","Chuva","Orbitas","Pulso","Grade","Halloween","Bruxas","Monstros","Vampiros","Natal","Neve","Lareira","Sem animação"]
+    readonly property var modes: ["Aurora","Ondas","Espectro","Capa","Foto","Estrelas","Chuva","Orbitas","Pulso","Grade","Halloween","Bruxas","Monstros","Vampiros","Natal","Neve","Lareira","Virada no Guaíba","Reflexos de ouro","Sem animação"]
     onModeChanged: requestPaint()
     onPlayingChanged: requestPaint()
-    Timer { interval:50; repeat:true; running:stage.active && stage.visible && (!stage.Window.window || stage.Window.window.active) && stage.playing && ["Capa","Foto","Sem animação"].indexOf(stage.mode)<0; onTriggered:{stage.phase+=.045;stage.requestPaint()} }
+    Timer { interval:50; repeat:true; running:stage.active && stage.visible && (!stage.Window.window || stage.Window.window.active) && stage.playing && ["Capa","Foto","Sem animação","Virada no Guaíba","Reflexos de ouro"].indexOf(stage.mode)<0; onTriggered:{stage.phase+=.045;stage.requestPaint()} }
 
     function background(c,w,h,top,bottom) { const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,top);g.addColorStop(1,bottom);c.fillStyle=g;c.fillRect(0,0,w,h) }
     function moon(c,x,y,r,color) { c.fillStyle=color;c.globalAlpha=.09;c.beginPath();c.arc(x,y,r*1.65,0,Math.PI*2);c.fill();c.globalAlpha=.2;c.beginPath();c.arc(x,y,r*1.3,0,Math.PI*2);c.fill();c.globalAlpha=.85;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();c.globalAlpha=.16;c.fillStyle="#332637";c.beginPath();c.arc(x-r*.25,y-r*.12,r*.19,0,Math.PI*2);c.arc(x+r*.3,y+r*.22,r*.13,0,Math.PI*2);c.fill();c.globalAlpha=1 }
@@ -74,6 +74,7 @@ Canvas {
 
     onPaint: {
         const c=getContext("2d");c.reset();const w=width,h=height,p=phase
+        if(mode==="Reflexos de ouro"||mode==="Virada no Guaíba")return // O LivingSceneOverlay já desenha o cenário completo.
         if(mode==="Halloween"){halloween(c,w,h,p);return}if(mode==="Bruxas"){witches(c,w,h,p);return}if(mode==="Monstros"){monsters(c,w,h,p);return}if(mode==="Vampiros"){vampires(c,w,h,p);return}
         if(mode==="Natal"){christmas(c,w,h,p);return}if(mode==="Neve"){snow(c,w,h,p);return}if(mode==="Lareira"){fireplace(c,w,h,p);return}
         c.strokeStyle="#62dfcf";c.fillStyle="#62dfcf";c.lineWidth=2

@@ -32,6 +32,8 @@ BACKDROPS = {
     "bg_halloween": "bg_halloween_",
     "bg_natal": "bg_natal_",
     "lyrics_natal_scene": "lyrics_natal_scene_",
+    "bg_virada": "bg_virada_",
+    "lyrics_virada_scene": "lyrics_virada_scene_",
 }
 
 
@@ -177,7 +179,7 @@ def main() -> None:
     # 1. Backdrops (convert from raw-dir if provided, otherwise keep existing WebP and record in manifest)
     for name, prefix in BACKDROPS.items():
         dst = OUT / f"{name}.webp"
-        origin = "original-ai-3d-render-tonal-0.19.0"
+        origin = "original-ai-render-tonal-virada" if "virada" in name else "original-ai-3d-render-tonal-0.19.0"
         if args.raw_dir and args.raw_dir.is_dir():
             candidates = sorted(
                 [p for p in args.raw_dir.iterdir() if p.is_file() and p.name.startswith(prefix) and p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp")],
@@ -201,7 +203,7 @@ def main() -> None:
             "sha256": sha256_file(dst),
             "origin": origin,
             "license": "MIT (original asset created for Tonal Hub)",
-            "constraints": "no text, no logos, no faces, central contrast vignette applied",
+            "constraints": "no text, no logos, no faces, dark central reading area" if "virada" in name else "no text, no logos, no faces, central contrast vignette applied",
         })
 
     # 2. Deterministic procedural sprites (pre-blurred depth planes + optical glass rim)

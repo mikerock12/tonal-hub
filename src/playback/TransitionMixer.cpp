@@ -19,7 +19,8 @@ double smooth(double from, double to, double x) {
   return t * t * (3 - 2 * t);
 }
 constexpr std::array<std::string_view, kTransitionEffectCount> kIds{
-    "fade", "echo", "filter", "brake", "reverb", "roll"};
+    "fade", "echo", "filter", "brake", "reverb", "roll",
+    "orbit", "reverse", "radio", "pulse", "flanger"};
 constexpr std::array<std::string_view, 3> kCurves{"equal-power", "linear", "adaptive"};
 constexpr std::array<std::string_view, 5> kPhases{"idle", "armed", "mixing", "completed", "aborted"};
 constexpr std::array<std::string_view, 7> kReasons{
@@ -622,6 +623,59 @@ void TransitionMixer::mixFrame(float bL, float bR, bool haveB, float &outL, floa
       m_rollPhase = (m_rollPhase + 1) % m_rollLength;
     }
     gB = 0.25 * smooth(0.05, 0.6, pB) + 0.75 * smooth(0.8, 0.86, pA);
+    break;
+  }
+  case TransitionEffect::Orbit:
+  case TransitionEffect::Reverse:
+  case TransitionEffect::Radio:
+  case TransitionEffect::Pulse:
+  case TransitionEffect::Flanger: {
+    // Todos usam apenas a cauda já capturada de A. B avança uma vez, em
+    // estéreo, mesmo se os tempos forem diferentes. A intensidade é comum.
+    tailAt(aPosition, aL, aR);
+    const double wet = smooth(0.0, 0.22, pA);
+    const double gain = m_curve == TransitionCurve::Linear ? 1.0 - pA : std::cos(kPi * 0.5 * pA);
+    gB = m_curve == TransitionCurve::Linear ? pB : std::sin(kPi * 0.5 * pB);
+    if (m_effect == TransitionEffect::Orbit) {
+      // Pan de potência constante, sem anular um canal nem inverter fase.
+      const double pan = 0.90 * wet * std::sin(4 * kPi * pA);
+      aL *= float(std::sqrt(1.0 - pan));
+      aR *= float(std::sqrt(1.0 + pan));
+    } else if (m_effect == TransitionEffect::Reverse) {
+      float left, right;
+      tailAt(double(m_mixStart + m_overlap - 1 - std::max<int64_t>(0, t - aStart)), left, right);
+      // Cruza suavemente para a leitura inversa sem tocar B de trás para frente.
+      const double k = smooth(0.06, 0.19, pA);
+      aL += float((left - aL) * k);
+      aR += float((right - aR) * k);
+    } else if (m_effect == TransitionEffect::Radio) {
+      // Os biquads são zerados ao armar. Aquecê-los também no trecho seco.
+      if (updateFilters) {
+        m_highB.highpass(m_rate, 390.0, 0.73);
+        m_lowA.lowpass(m_rate, 2850.0, 0.73);
+      }
+      const float mid = (aL + aR) * 0.5f;
+      const float band = m_lowA.run(0, m_highB.run(0, mid));
+      const float radio = 0.70f * std::tanh(2.45f * band);
+      aL += float((radio - aL) * wet);
+      aR += float((radio - aR) * wet);
+    } else if (m_effect == TransitionEffect::Pulse) {
+      // Fase integrada de um tremolo de 1,5 a 9 Hz. Sem cortes bruscos.
+      const double phase = 2 * kPi * double(m_outro) / m_rate * pA * (1.5 + 3.75 * pA);
+      const float gate = float(1 - wet * 0.41 * (1 - std::cos(phase)));
+      aL *= gate;
+      aR *= gate;
+    } else {
+      // Flanger feed-forward. A leitura fracionária já é interpolada por tailAt.
+      const double delay = m_rate * (0.00035 + 0.0034 * (1 - std::cos(4 * kPi * pA)));
+      float left, right;
+      tailAt(std::max(double(m_mixStart), aPosition - delay), left, right);
+      const double k = wet * 0.44;
+      aL += float((left - aL) * k);
+      aR += float((right - aR) * k);
+    }
+    aL *= float(gain);
+    aR *= float(gain);
     break;
   }
   case TransitionEffect::Count:

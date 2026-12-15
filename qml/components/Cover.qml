@@ -77,7 +77,7 @@ Item {
     Personal.CoverEffects {
         objectName: "coverEffects"
         anchors.fill: parent
-        visible: !root.round && root.decorated && (Theme.themeId === "halloween" || Theme.themeId === "natal")
+        visible: !root.round && root.decorated && (Theme.themeId === "halloween" || Theme.themeId === "natal" || Theme.themeId === "virada")
         themeId: Theme.themeId
         animationAllowed: root.visible
     }

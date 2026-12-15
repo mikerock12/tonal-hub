@@ -15,7 +15,7 @@ import org.json.*;
 import java.util.Locale;
 
 final class LyricAppearance {
-    static final String[] MODES={"Aurora","Ondas","Espectro","Capa","Foto","Estrelas","Chuva","Orbitas","Pulso","Grade","Halloween","Bruxas","Monstros","Vampiros","Natal","Neve","Lareira","Sem animação"};
+    static final String[] MODES={"Aurora","Ondas","Espectro","Capa","Foto","Estrelas","Chuva","Orbitas","Pulso","Grade","Halloween","Bruxas","Monstros","Vampiros","Natal","Neve","Lareira","Virada no Guaíba","Reflexos de ouro","Sem animação"};
     // Stored names (preferences/backup) — order is the menu order. System families only: nothing is bundled or downloaded.
     static final String[] FONTS={"Sans","Serif","Mono","Rounded","Fina","Média","Negra","Condensada","Casual","Cursiva","Versalete","Máquina"};
     static final String[] FONT_LABELS={"Sans","Serif","Mono","Arredondada","Fina","Média","Negra","Condensada","Casual","Cursiva","Versalete","Máquina de escrever"};
@@ -152,6 +152,16 @@ final class LyricAppearance {
             changed.run();
         });
         body.addView(christmasPreset);
+        body.addView(ui.action("Cores da Virada (dourado e azul-claro)",()->{
+            store.setLyricStyle("lyricColor","#FFDC91");
+            store.setLyricStyle("translationColor","#BCEBFF");
+            for(String prefix:new String[]{"lyric","translation"}){
+                store.setLyricStyle(prefix+"OutlineColor","#050B1B");
+                store.setLyricStyle(prefix+"Effect","Sombra");
+                store.setLyricStyle(prefix+"Bold",prefix.equals("lyric"));
+            }
+            changed.run();
+        }));
         ScrollView scroll=new ScrollView(a);scroll.addView(body);
         // Menu previews re-read the stored style when opened, so they follow the colors just chosen.
         new AlertDialog.Builder(a).setTitle("Fontes e cores das letras").setView(scroll).setPositiveButton("Concluir",null).show();

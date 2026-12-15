@@ -15,7 +15,7 @@ final class Ui {
     static final int TOGGLE_ON=0xff35a7ff;
     // Progress bar and thumb of the active theme.
     static int SEEK_TRACK=0xff404040,SEEK_START=0xff009bd6,SEEK_END=0xff009bd6,THUMB=0xfff5f5f5,THUMB_BORDER=0xfff5f5f5,SEEK_HEIGHT=4,THUMB_SIZE=14;
-    static boolean HALLOWEEN,CHRISTMAS;
+    static boolean HALLOWEEN,CHRISTMAS,VIRADA;
     static String THUMB_SHAPE="circle";static boolean THUMB_GLOW;
     final Context context;
     Ui(Context context){this.context=context;}
@@ -34,7 +34,7 @@ final class Ui {
     void clickable(View v,Runnable click){v.setOnClickListener(w->click.run());v.setFocusable(true);v.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x335fffff),v.getBackground(),background(0xffffffff,8)));}
     TextView pill(String text,boolean active,Runnable click){TextView v=text(text,13,active?BG:TEXT);v.setGravity(Gravity.CENTER);pad(v,16,11);rounded(v,active?TEXT:CARD,24);clickable(v,click);return v;}
     TextView action(String text,Runnable click){TextView v=text(text,14,TEXT);v.setGravity(Gravity.CENTER);pad(v,16,13);rounded(v,CARD,8);clickable(v,click);return v;}
-    boolean seasonal(){return HALLOWEEN||CHRISTMAS;}
+    boolean seasonal(){return HALLOWEEN||CHRISTMAS||VIRADA;}
     ImageButton icon(String name,String description,Runnable click){ImageButton b=new ImageButton(context);boolean transport=seasonal()&&(name.equals("play")||name.equals("pause"));b.setImageDrawable(transport?new SeasonalDrawables.TransportGlyph(name.equals("pause"),CHRISTMAS?0xffffe39c:BLUE):new Symbol(name,TEXT));b.setScaleType(ImageView.ScaleType.CENTER_INSIDE);b.setContentDescription(description);b.setTooltipText(description);b.setBackground(background(0x00000000,24));b.setPadding(dp(12),dp(12),dp(12),dp(12));b.setMinimumWidth(dp(48));b.setMinimumHeight(dp(48));clickable(b,()->{if(transport){b.animate().cancel();b.setScaleX(.88f);b.setScaleY(.88f);b.animate().scaleX(1f).scaleY(1f).setDuration(220).start();}click.run();});return b;}
     void setTransport(ImageButton button,boolean playing){if(seasonal()){if(button.getDrawable() instanceof SeasonalDrawables.TransportGlyph)((SeasonalDrawables.TransportGlyph)button.getDrawable()).setPlaying(playing);else button.setImageDrawable(new SeasonalDrawables.TransportGlyph(playing,CHRISTMAS?0xffffe39c:BLUE));}else button.setImageDrawable(new Symbol(playing?"pause":"play",TEXT));}
     /** Themed track, gradient fill and thumb shape; the touch target stays 40 dp tall. */
@@ -56,6 +56,7 @@ final class Ui {
         if(star){((SeasonalDrawables.Trail)fillDrawable).star=(SeasonalDrawables.Star)bar.getThumb();bar.setClipToOutline(false);}
     }
     Drawable thumb(){
+        if(THUMB_SHAPE.equals("comet"))return context.getDrawable(R.drawable.virada_comet);
         if(THUMB_SHAPE.equals("drop"))return new BloodDrop(dp(THUMB_SIZE),THUMB,THUMB_BORDER);
         if(THUMB_SHAPE.equals("star"))return new SeasonalDrawables.Star(dp(THUMB_SIZE),context);
         int size=dp(THUMB_SIZE);boolean pill=THUMB_SHAPE.equals("pill");
@@ -70,7 +71,7 @@ final class Ui {
         LayerDrawable glow=new LayerDrawable(new Drawable[]{halo,core});int outer=size+dp(10);glow.setLayerSize(0,outer,outer);glow.setLayerSize(1,size,size);glow.setLayerGravity(1,Gravity.CENTER);return glow;
     }
     /** Animated seasonal ring for the primary player controls, confined to the visible view. */
-    void halloweenTransport(ImageButton button){if(HALLOWEEN)button.setBackground(new HalloweenTransport(button));else if(CHRISTMAS)button.setBackground(new SeasonalDrawables.ChristmasRing(button));}
+    void halloweenTransport(ImageButton button){if(VIRADA)button.setBackgroundResource(R.drawable.virada_clock);else if(HALLOWEEN)button.setBackground(new HalloweenTransport(button));else if(CHRISTMAS)button.setBackground(new SeasonalDrawables.ChristmasRing(button));}
     static final class HalloweenTransport extends Drawable implements Runnable {
         final View host;final Paint paint=new Paint(3);final Path path=new Path();final Rect visible=new Rect();
         float phase;boolean scheduled;

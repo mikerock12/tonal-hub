@@ -130,6 +130,11 @@ jobs:
         run: |
           javac -d out/ci-playback android/app/src/main/java/app/tonal/android/LivingNative.java android/app/src/main/java/app/tonal/android/GenreFilter.java android/app/src/main/java/app/tonal/android/PlaybackTimeline.java tests/android/LivingCoreJavaChecks.java
           java -cp out/ci-playback app.tonal.android.LivingCoreJavaChecks
+      - name: Test Virada clock, visuals and transitions through JNI
+        run: |
+          g++ -std=c++20 -O2 -shared -fPIC -Isrc -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" android/muse/{LivingCoreJni,TransitionJni}.cpp src/{visual/LivingSceneEngine,playback/TransitionMixer,companion/GenreNormalizer}.cpp -o out/ci-playback/libtonal_muse.so
+          javac -cp out/ci-playback -d out/ci-playback android/app/src/main/java/app/tonal/android/{TransitionNative,ViradaClock}.java tests/android/ViradaChecks.java
+          java -Djava.library.path=out/ci-playback -cp out/ci-playback app.tonal.android.ViradaChecks
       - name: Test playback memory rules and restore intent
         run: |
           javac -d out/ci-playback android/app/src/main/java/app/tonal/android/PlaybackMemoryNative.java android/app/src/main/java/app/tonal/android/PlaybackIntent.java android/app/src/main/java/app/tonal/android/RepeatMode.java tests/android/PlaybackMemoryChecks.java

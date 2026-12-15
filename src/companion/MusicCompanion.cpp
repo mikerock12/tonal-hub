@@ -420,7 +420,7 @@ void MusicCompanion::requestLibraryQueue(const QString &playlist,int position,bo
 
 void MusicCompanion::setHistoryEnabled(bool on){checkpoint();m_data["history"]=on;m_clock.restart();save();}
 void MusicCompanion::clearHistory(){m_data["historyEpoch"]=QUuid::createUuid().toString();m_data["historyClearedAt"]=double(QDateTime::currentMSecsSinceEpoch());m_pendingMs=0;m_sessionMs=0;m_counted=false;m_data["events"]=QJsonArray();save();}
-void MusicCompanion::setBackground(const QString &s){if(QStringList{"Aurora","Ondas","Espectro","Capa","Foto","Sem animação","Estrelas","Chuva","Orbitas","Pulso","Grade","Halloween","Bruxas","Monstros","Vampiros","Natal","Neve","Lareira"}.contains(s)){m_data["background"]=s;save();}}
+void MusicCompanion::setBackground(const QString &s){if(QStringList{"Aurora","Ondas","Espectro","Capa","Foto","Sem animação","Estrelas","Chuva","Orbitas","Pulso","Grade","Halloween","Bruxas","Monstros","Vampiros","Natal","Neve","Lareira","Virada no Guaíba","Reflexos de ouro"}.contains(s)){m_data["background"]=s;save();}}
 QVariantMap MusicCompanion::lyricProviders() const{
   auto cfg=tonal::lyrics::ProviderConfig::load();
   auto saved=m_data.value("lyricProviders").toObject();

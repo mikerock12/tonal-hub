@@ -26,6 +26,15 @@ Canvas {
         mipmap: true
     }
 
+    Image {
+        anchors.fill: parent
+        visible: effects.themeId === "virada" && effects.width >= 120 && effects.height >= 120
+        source: visible ? "qrc:/themes/resources/theme-icons/virada_frame.png" : ""
+        asynchronous: true
+        smooth: true
+        mipmap: true
+    }
+
     function web(c, x, y, radius, start, end, spokes, rings) {
         c.save(); c.translate(x, y)
         for (let pass = 0; pass < 2; pass++) {

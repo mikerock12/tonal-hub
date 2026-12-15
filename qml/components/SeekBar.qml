@@ -76,6 +76,13 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         x: Math.max(-width / 2, Math.min(track.width - width / 2, track.width * root.shownValue - width / 2))
 
+        Image {
+            anchors.fill: parent
+            visible: root.style.thumbShape === "comet"
+            source: visible ? "qrc:/themes/resources/theme-icons/virada_comet.png" : ""
+            mipmap: true
+            z: 1
+        }
         // Halo do tema Neon: um retângulo translúcido, sem efeito de shader.
         Rectangle {
             visible: root.style.glow
@@ -87,7 +94,7 @@ Item {
             opacity: root.dragging ? 0.45 : 0.28
         }
         Rectangle {
-            visible: root.style.thumbShape !== "drop"
+            visible: root.style.thumbShape !== "drop" && root.style.thumbShape !== "comet"
             anchors.centerIn: parent
             width: root.style.thumbShape === "diamond" ? Math.round(parent.width * 0.75) : parent.width
             height: root.style.thumbShape === "diamond" ? Math.round(parent.height * 0.75) : parent.height

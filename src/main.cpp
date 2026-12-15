@@ -26,6 +26,7 @@
 #include "NetworkFactory.h"
 #include "visual/LivingSceneController.h"
 #include "visual/LivingSceneItem.h"
+#include "visual/ViradaItem.h"
 #include "Player.h"
 #ifdef TONAL_ADVANCED_AUDIO
 #include "audio/AudioEngine.hpp"
@@ -85,6 +86,7 @@ int main(int argc, char *argv[])
 
         DesktopUpdate desktopUpdate;
         LivingSceneController livingScene;
+        qmlRegisterType<ViradaItem>("TonalLiving", 1, 0, "ViradaCanvas");
         qmlRegisterType<LivingSceneItem>("TonalLiving", 1, 0, "LivingSceneCanvas");
 #ifdef TONAL_ADVANCED_AUDIO
         if (auto *ae = backend.audio()) {
