@@ -6,40 +6,67 @@ Item {
     objectName: "viradaBadge"
     required property bool armed
     required property int musicVolume
+    property bool christmas: false
+    property bool preview: false
     property var canvas: null
+    signal finished()
     readonly property bool watching: armed && !!Window.window && Window.window.active
     visible: watching && inSeason
     property bool inSeason: false
     enabled: false
+
     function elapsed(now) {
         const sec = now.getHours()*3600 + now.getMinutes()*60 + now.getSeconds()
-        if (now.getMonth()===11 && now.getDate()===31 && sec>=86390)
+        const day = now.getDate(), month = now.getMonth()
+        if (month===11 && day===(christmas ? 24 : 31) && sec>=86390)
             return (sec-86400)*1000 + now.getMilliseconds()
-        if (now.getMonth()===0 && now.getDate()===1 && sec<15)
+        if ((christmas ? month===11 && day===25 : month===0 && day===1) && sec<15)
             return sec*1000 + now.getMilliseconds()
         return -10001
     }
-    function refresh() {
+    function clear() {
         pulse.stop()
-        const now = new Date()
-        const ms = elapsed(now)
-        inSeason = watching && ms >= -10000
-        if (inSeason) {
-            if (!canvas)
-                canvas = Qt.createQmlObject('import QtQuick; import TonalLiving 1.0; ViradaCanvas { anchors.fill: parent }', stage)
-            canvas.present(ms, now.getFullYear(), livingScene.settings.particlesEnabled !== false, musicVolume)
-        } else if (canvas) {
+        inSeason = false
+        if (canvas) {
             canvas.clear()
             canvas.destroy()
             canvas = null
         }
-        if (watching) {
-            pulse.interval = inSeason ? 66 : Math.min(60000, 60000-now.getSeconds()*1000-now.getMilliseconds(),
-                now.getSeconds()<50 ? 50000-now.getSeconds()*1000-now.getMilliseconds() : 60000)
-            pulse.start()
+    }
+    function refresh() {
+        if (!watching) {
+            clear()
+            if (preview && armed) finished()
+            return
         }
+        const now = new Date()
+        let ms = elapsed(now)
+        if (preview || ms>=-10000) {
+            inSeason = true
+            if (!canvas)
+                canvas = Qt.createQmlObject('import QtQuick; import TonalLiving 1.0; ViradaCanvas { anchors.fill: parent }', stage)
+            if (preview) ms = canvas.previewMs()
+            if (ms>=15000) {
+                clear()
+                finished()
+                return
+            }
+            const particles = typeof livingScene==="undefined" || livingScene.settings.particlesEnabled!==false
+            canvas.present(ms, now.getFullYear()+(preview ? 1 : 0), particles, musicVolume, christmas)
+            pulse.interval = 67
+        } else {
+            clear()
+            const withinMinute = now.getSeconds()*1000 + now.getMilliseconds()
+            pulse.interval = (withinMinute<50000 ? 50000 : 60000)-withinMinute
+        }
+        pulse.restart()
     }
     Timer { id: pulse; onTriggered: stage.refresh() }
-    onWatchingChanged: refresh()
+    // O Popup ainda pode estar ligando sua janela durante a notificação.
+    onWatchingChanged: {
+        if (!watching) clear()
+        Qt.callLater(stage.refresh)
+    }
+    onChristmasChanged: if (watching) Qt.callLater(stage.refresh)
     onMusicVolumeChanged: if (inSeason) refresh()
 }

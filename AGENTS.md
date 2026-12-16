@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 15/12/2026, Windows 0.26.0 e Android 0.26.0, versionCode 73. Para Living Sound 3D, Repertório V2, letras e traduções, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
+Estado atual: 15/12/2026, Windows 0.26.1 e Android 0.26.1, versionCode 74. Para Living Sound 3D, Repertório V2, letras e traduções, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -1038,3 +1038,9 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
 - Ler docs/TONALIFY_VIRADA.md. Nove temas, 20 fundos de letra e 11 efeitos de transição. Preservar IDs antigos, JNI e catálogos em paridade.
 - Relógio local entre −10 s e +15 s. Geometria compartilhada em src/visual/Virada.hpp. Android usa o relógio decorativo existente durante a festa. Fogos em voz separada e apenas com música local em reprodução e janela ativa. Nada no callback PCM.
 - Som original gerado por packaging/generate-virada-sound.py e empacotado da mesma origem nas duas plataformas. Não alterar o relógio do sistema para testar.
+
+## Testes da virada e do Natal — 0.26.1
+
+- Ler docs/TONALIFY_VIRADA.md. Configurações gráficas → Festas executa uma prévia explícita com qualquer tema. Não alterar relógio, preferências, estado do player ou fila. Encerrar deve liberar o áudio imediatamente. Sem reprodução local, a prévia fica silenciosa.
+- Natal real na página da música entre 24/12 às 23h59min50s e 25/12 às 00h00min15s. Virada mantém a janela anterior. Em ambos, respeitar as configurações de movimento.
+- A arte de voo é uma pose nova ilustrada a partir do Papai Noel existente. Manter flight.webp idêntico no Android e no Windows. O voo e o lançamento dos presentes usam ChristmasFlight.hpp, JNI e o relógio decorativo. Cada WAV é PCM mono 24 kHz, 16 bits, 15 s. Sem trabalho novo no callback PCM.

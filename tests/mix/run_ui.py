@@ -1,6 +1,19 @@
 import os,shutil,subprocess
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2];OUT=ROOT/'out/mix-ui';OUT.mkdir(parents=True,exist_ok=True)
+# Renderer double for UI wiring only. The geometry and JNI are tested separately.
+fest=OUT/'TonalLiving'
+fest.mkdir(exist_ok=True)
+(fest/'qmldir').write_text('module TonalLiving\nViradaCanvas 1.0 ViradaCanvas.qml\n')
+(fest/'ViradaCanvas.qml').write_text("""import QtQuick
+Item {
+  property int currentMs: -10000
+  property bool christmas: false
+  property int volume: 0
+  function previewMs(){return currentMs}
+  function present(ms,year,particles,level,natal){christmas=natal;volume=level}
+  function clear(){volume=0}
+}""")
 module=OUT/'MixHarness';module.mkdir(exist_ok=True)
 (module/'qmldir').write_text('module MixHarness\nsingleton App 1.0 App.qml\nsingleton Theme 1.0 Theme.qml\nsingleton Icons 1.0 Icons.qml\nsingleton Nav 1.0 Nav.qml\nsingleton Playlists 1.0 Playlists.qml\n')
 for n in ['Theme','Icons']:shutil.copyfile(ROOT/f'qml/{n}.qml',module/f'{n}.qml')
@@ -309,6 +322,33 @@ Pane {id:harness;width:1000;height:800;padding:0;palette.button:"#263440";palett
    verify(editor.player.editQueue(editor.loadedToken,[]))
    compare(summary.text,"1 mús. · 0 álb. · 0 art. · 0min 0s")
    card.destroy()
+  }
+  function test_graphics_celebrations(){
+   graphicsDialog.open();tryCompare(graphicsDialog,"opened",true)
+   const prev=App.theme.themeId
+   for (const natal of [false,true]) {
+    const b=findChild(graphicsDialog.contentItem,natal ? "testChristmas":"testNewYear")
+    verify(b!==null);compare(b.text,natal ? "teste do Natal":"teste da virada")
+    graphicsDialog.musicVolume=48
+    mouseClick(b)
+    const popup=graphicsDialog.testPopup
+    tryCompare(popup,"opened",true)
+    const stage=findChild(popup.contentItem,"viradaBadge")
+    verify(stage!==null);tryVerify(()=>!!stage.canvas)
+    compare(stage.canvas.christmas,natal)
+    compare(stage.canvas.volume,48)
+    graphicsDialog.musicVolume=0;tryCompare(stage.canvas,"volume",0)
+    if(natal){
+     compare(stage.elapsed(new Date(2026,11,24,23,59,50)),-10000)
+     compare(stage.elapsed(new Date(2026,11,25,0,0,0)),0)
+     compare(stage.elapsed(new Date(2026,11,25,0,0,15)),-10001)
+     compare(stage.elapsed(new Date(2027,0,1,0,0,0)),-10001)
+     stage.canvas.currentMs=15000
+    } else mouseClick(findChild(popup.contentItem,"endCelebration"))
+    tryCompare(popup,"visible",false);tryCompare(stage,"canvas",null)
+    compare(App.theme.themeId,prev)
+   }
+   graphicsDialog.close();tryCompare(graphicsDialog,"visible",false)
   }
   function test_graphics_settings_aligned_and_rounded(){
    graphicsDialog.open();tryCompare(graphicsDialog,"opened",true);wait(150);

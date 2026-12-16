@@ -84,6 +84,7 @@ ApplicationWindow {
     Loader { id: musicLoader; onLoaded: {if(window.songRequested)item.showSong();else item.open()} }
     Binding { target: musicLoader.item; property:"themeTokens"; value:indieTheme.current; when:!!musicLoader.item }
     Binding { target: musicLoader.item; property:"position"; value:restoredPending ? restoredPositionMs : (audio ? audio.positionMs : 0); when:!!musicLoader.item }
+    Binding { target: musicLoader.item; property:"localEffectVolume"; value:Math.round(indieVolume.value); when:!!musicLoader.item }
     Binding { target: musicLoader.item; property:"playing"; value:audio ? audio.localPlaying : false; when:!!musicLoader.item }
     Connections { target: musicLoader.item; function onDiscover(artist){search.text=artist;catalog.search(artist,selectedProvider)} function onTogglePlayback(){window.togglePlayback()} function onPreviousRequested(){playAt(queueIndex-1)} function onNextRequested(){playAt(queueIndex+1)} }
     Connections { target: music; function onChanged(){window.musicRevision++} function onQueueRequested(tracks,index){contextTitle="";contextType="playlist";playQueue=tracks;playAt(index)} function onMessage(text){window.notice=text} function onSeekRequested(ms){if(window.restoredPending){window.restoredPositionMs=Math.max(0,ms);window.savePlaybackMemory()}} }
@@ -312,7 +313,7 @@ ApplicationWindow {
                     }
                     Personal.ActionIcon {symbol:"next";description:"Próxima";accentInk:indieTheme.current.accent;enabled: queueIndex >= 0 && queueIndex + 1 < playQueue.length; onClicked: playAt(queueIndex + 1) }
                     Button { text: "Parar"; enabled: audio.localActive || restoredPending; onClicked: stopPlayback() }
-                    Slider { from: 0; to: 100; value: 60; Layout.preferredWidth: 110; onMoved: audio.setLocalVolume(Math.round(value)) }
+                    Slider { id: indieVolume; from: 0; to: 100; value: 60; Layout.preferredWidth: 110; onMoved: audio.setLocalVolume(Math.round(value)) }
                 }
                 Label { text: restoredPending ? ("Pronto para continuar" + (contextTitle ? " • " + contextTitle : "") + " • " + formatTime(restoredPositionMs) + (playQueue.length > 1 ? " • Fila " + (queueIndex + 1) + "/" + playQueue.length : "")) : audio.diagnostics; color: "#9eaebc"; font.pixelSize: 11; elide: Text.ElideRight; Layout.fillWidth: true }
                 Slider { id: indieSeek; Layout.fillWidth: true; from: 0; to: Math.max(1, restoredPending ? (playerItem.durationMs || 1) : audio.durationMs); value: restoredPending ? restoredPositionMs : audio.positionMs; enabled: restoredPending ? ((playerItem.durationMs || 0) > 0) : (audio.localActive && audio.durationMs > 0); onMoved: { if (restoredPending) { restoredPositionMs = Math.round(value); savePlaybackMemory() } else { audio.seekLocal(Math.round(value)); savePlaybackMemory() } }
@@ -384,6 +385,6 @@ ApplicationWindow {
             }
         }
     }
-    Personal.GraphicsSettingsDialog { id: indieGraphics; parent: Overlay.overlay }
+    Personal.GraphicsSettingsDialog { id: indieGraphics; musicVolume: audio && audio.localPlaying ? Math.round(indieVolume.value) : 0; parent: Overlay.overlay }
     Personal.LyricSourcesDialog { id: indieLyricSources; parent: Overlay.overlay; companionController: music }
 }
