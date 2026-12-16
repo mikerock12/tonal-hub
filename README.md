@@ -10,6 +10,10 @@ A base original C++/Qt e a integração inicial Spotify são de Matheus. As
 extensões deste fork preservam os [créditos](CREDITS.md) e a [licença MIT](LICENSE).
 As entregas pessoais não são releases oficiais do projeto original ou do Spotify.
 
+**0.26.1 · Prévias de Natal e Ano-Novo no Windows e no Android**
+
+Em **Configurações gráficas → Festas**, use **teste da virada** ou **teste do Natal**. A prévia dura 25 segundos e funciona em qualquer tema. Para ouvir os efeitos, deixe uma música tocando no aparelho. O Natal ganha contagem, trenó com renas, presentes e uma saudação falada. [Como testar e quando acontece](docs/TONALIFY_VIRADA.md).
+
 **0.26.0 · [Virada no Guaíba](docs/TONALIFY_VIRADA.md)**
 
 O novo tema traz fogos sobre a orla de Porto Alegre, relógio no play, marcador de cometa e contagem regressiva na passagem do ano. À meia-noite local, o último número vira o ano novo, com HAPPY NEW YEAR e fogos sonoros sobre a música. As letras ganham os fundos Virada no Guaíba e Reflexos de ouro e uma paleta opcional. Com Órbita estéreo, Fita ao contrário, Rádio de bolso, Pulso crescente e Jato de guitarra, o Tonalify oferece 11 transições e o modo Aleatório em qualquer tema.

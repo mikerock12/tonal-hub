@@ -45,6 +45,11 @@ final class GraphicsSettingsDialog {
             refreshEnabled.run();
         });
 
+        body.addView(section(ui, "Festas"));
+        body.addView(ui.action("teste da virada", () -> ViradaView.test(a,false)));
+        ui.space(body,6);
+        body.addView(ui.action("teste do Natal", () -> ViradaView.test(a,true)));
+        body.addView(ui.text("Prévia de 25 segundos em qualquer tema. Para ouvir os efeitos, toque uma música neste aparelho.",12,Ui.MUTED));
         dependent.addView(section(ui, "Qualidade"));
         // Duas linhas, para as cinco opções ficarem sempre visíveis em telas estreitas.
         LinearLayout chipRows = ui.column();

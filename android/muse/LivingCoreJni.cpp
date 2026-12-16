@@ -4,6 +4,7 @@
 #include "companion/GenreNormalizer.hpp"
 #include "visual/LivingSceneEngine.hpp"
 #include "visual/Virada.hpp"
+#include "visual/ChristmasFlight.hpp"
 #include <algorithm>
 #include <string>
 #include <vector>
@@ -23,6 +24,15 @@ std::string jstr(JNIEnv *env, jstring s) {
   return out;
 }
 } // namespace
+
+extern "C" JNIEXPORT jint JNICALL Java_app_tonal_android_LivingNative_christmasFrame(
+    JNIEnv *env, jclass, jfloatArray dest, jint ms, jint w, jint h) {
+  float data[tonal::christmas::capacity];
+  if (!dest || env->GetArrayLength(dest)<tonal::christmas::capacity) return 0;
+  int n=tonal::christmas::frame(data,ms,float(w),float(h));
+  if (n) env->SetFloatArrayRegion(dest,0,n,data);
+  return n;
+}
 
 extern "C" JNIEXPORT jboolean JNICALL Java_app_tonal_android_LivingNative_viradaFrame(
     JNIEnv *env, jclass, jfloatArray dest, jint ms, jint year, jint w, jint h, jboolean particles) {

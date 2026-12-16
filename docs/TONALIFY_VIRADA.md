@@ -1,6 +1,22 @@
 # Virada no Guaíba · Tonalify
 
-Tonal Hub 0.26.0 (Android versionCode 73), para Android e Windows. O tema é opcional. Os cinco novos efeitos ficam disponíveis o ano inteiro, em qualquer tema.
+Tonal Hub 0.26.1 para Android (versionCode 74) e Windows.
+
+## Testar agora
+
+Em **Configurações gráficas → Festas**, escolha **teste da virada** ou **teste do Natal**. Cada teste mostra dez segundos de contagem e quinze de comemoração. Pode usar qualquer tema. Ative as animações e as decorações e escolha um perfil diferente de Parada. No Android, confira também as animações do sistema e a economia de bateria.
+
+Para ouvir os fogos ou a voz com sinos, reproduza uma música no aparelho. O teste nunca dá play, altera a fila ou ajusta o volume da faixa. Se a música estiver pausada, a prévia é visual. **Encerrar teste**, Esc no Windows ou Voltar no Android interrompem a apresentação. Perder o foco encerra a prévia. Não é necessário mudar a data. O cronômetro usa QElapsedTimer no Windows e elapsedRealtime no Android.
+
+## Natal
+
+Para o evento automático, use o tema **Natal** e deixe a página da música aberta em primeiro plano. A contagem começa em 24 de dezembro às 23h59min50s. À meia-noite de 25 de dezembro aparecem **Feliz Natal**, neve e um trenó com duas renas. O Papai Noel faz três passagens e lança presentes. Uma voz sintética em inglês diz “Marry Christmas”, acompanhada de sinos leves. O arquivo natal.wav tem pico de −15,5 dBFS antes do ajuste de volume. A percepção varia com a gravação e o aparelho.
+
+A arte do voo foi gerada com referência ao Papai Noel dançante do app. O WebP transparente contém o trenó, uma rena e uma caixa. A dança original não muda. ChristmasFlight.hpp calcula trajetórias, sentidos, impulsos, gravidade e rotações. O Android e o Windows desenham os mesmos objetos, usando o mesmo atlas e WAV local. A fala foi sintetizada com Microsoft Zira, com ajuste de timbre e sinos sintetizados. A reprodução não exige TTS, rede ou microfone.
+
+## Ano-Novo
+
+ O tema é opcional. Os cinco novos efeitos ficam disponíveis o ano inteiro, em qualquer tema.
 
 ## Como experimentar
 

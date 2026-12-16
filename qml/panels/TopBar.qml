@@ -343,7 +343,7 @@ Item {
     }
 
     ThemeDialog { id: themeDialog }
-    Personal.GraphicsSettingsDialog { id: graphicsDialog; objectName: "graphicsDialog"; parent: Overlay.overlay }
+    Personal.GraphicsSettingsDialog { id: graphicsDialog; musicVolume: App.player.isPlaying && App.player.playingHere ? App.player.volume : 0; objectName: "graphicsDialog"; parent: Overlay.overlay }
     Personal.LyricSourcesDialog { id: lyricSourcesDialog; objectName: "lyricSourcesDialog"; parent: Overlay.overlay; companionController: App.music }
 
     ModalDialog {

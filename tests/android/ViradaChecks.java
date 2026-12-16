@@ -16,6 +16,11 @@ public class ViradaChecks {
                 check(ViradaClock.elapsed(midnight.plusSeconds(i))==expected,"calendar "+i);
             }
         }
+        LocalDateTime natal=LocalDateTime.of(2026,12,25,0,0);
+        check(ViradaClock.elapsed(natal.minusSeconds(10),true)==-10000,"Christmas countdown");
+        check(ViradaClock.elapsed(natal.minusNanos(1),true)==-1,"Christmas last frame");
+        check(ViradaClock.elapsed(natal,true)==0 && ViradaClock.elapsed(natal)==-10001,"Christmas only");
+        check(ViradaClock.elapsed(natal.plusSeconds(15),true)==-10001,"Christmas ends");
         check(TransitionNative.READY && LivingNative.READY,"native library required");
         check(TransitionNative.IDS.length==11 && TransitionNative.NAMES.length==11
             && TransitionNative.DESCRIPTIONS.length==11,"complete transition catalog");
@@ -32,6 +37,8 @@ public class ViradaChecks {
         float[] f=new float[1260];
         check(LivingNative.viradaFrame(f,1200,2027,360,740,true) && f[0]==4 && f[3]>0,"year");
         check(!LivingNative.viradaFrame(new float[30],1,2027,740,360,true),"short buffer");
+        check(LivingNative.christmasFrame(f,3000,360,760)>18,"airborne gifts");
+        check(LivingNative.christmasFrame(f,15000,360,760)==0,"flight ends");
         long mix=TransitionNative.create(44100);
         try {
             for(int i=0;i<11;i++){

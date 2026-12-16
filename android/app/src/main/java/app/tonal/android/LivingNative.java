@@ -27,6 +27,7 @@ final class LivingNative {
         ST_DIRECTOR = 16, ST_SANTA_POSE = 17, ST_SANTA_X = 18, ST_SANTA_Y = 19,
         ST_SANTA_TILT = 20, ST_SANTA_BOUNCE = 21;
 
+    static native int christmasFrame(float[] items, int ms, int w, int h);
     static native boolean viradaFrame(float[] frame, int ms, int year, int w, int h, boolean particles);
     static native String normalizeGenreString(String raw, String source, String scope);
     static native String extractMusicBrainzGenres(String[] genreNames, int[] genreCounts,

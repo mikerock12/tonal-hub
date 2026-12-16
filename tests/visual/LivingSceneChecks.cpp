@@ -4,6 +4,7 @@
 // detector de batida/onset sintético e diretor visual.
 #include "visual/LivingSceneEngine.hpp"
 #include "visual/Virada.hpp"
+#include "visual/ChristmasFlight.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -403,6 +404,26 @@ int main() {
     require(frame(f,1300,2027,360,800,false)>0 && f[3]==0,"no particles");
     const auto quiet=presetForLyricMode("Reflexos de ouro","natal");
     require(!quiet.fireworks && quiet.readingArea,"gold lyric mode");
+  }
+  {
+    using namespace tonal::christmas;
+    float items[capacity];
+    require(!frame(items,-1,400,800) && !frame(items,15000,800,400),"flight clock");
+    for (int w : {360,800}) {
+      bool left=false,right=false,forward=false,back=false;
+      for (int ms=0;ms<15000;ms+=67) {
+        int n=frame(items,ms,float(w),float(1160-w));
+        require(n>=3*stride && n<=capacity && items[5]==0 && items[11]==1 && items[17]==1,"sleigh and reindeer");
+        forward |= items[2]>0;
+        back |= items[2]<0;
+        for (int i=3*stride;i<n;i+=stride) {
+          require(items[i+5]==2 && items[i+4]>=0 && items[i+4]<=1,"gift");
+          left |= items[i]<w*.25f;
+          right |= items[i]>w*.75f;
+        }
+      }
+      require(forward && back && left && right,"gifts cross the screen");
+    }
   }
   if (failures) {
     std::printf("%d living scene check(s) failed\n", failures);
