@@ -22,6 +22,7 @@ class LivingSceneController : public QObject {
   Q_PROPERTY(bool decorationsAnimated READ decorationsAnimated NOTIFY qualityChanged)
   Q_PROPERTY(QString effectiveProfile READ effectiveProfile NOTIFY qualityChanged)
   Q_PROPERTY(QString degradeReason READ degradeReason NOTIFY qualityChanged)
+  Q_PROPERTY(bool previewActive MEMBER m_previewActive NOTIFY previewChanged)
   Q_PROPERTY(bool playing READ playing NOTIFY stateChanged)
 
 public:
@@ -68,6 +69,7 @@ public:
   void setSampleRate(int rate) { m_sampleRate = rate > 0 ? rate : 44100; }
 
 signals:
+  void previewChanged();
   void settingsChanged();
   void stateChanged();
   void qualityChanged();
@@ -87,6 +89,7 @@ private:
   qint64 m_lastTrackTransitionMs = 0;
   qint64 m_pokeUntilMs = 0;
   QString m_pokePose;
+  bool m_previewActive = false;
   bool m_playing = false;
   bool m_buffering = false;
   bool m_stopped = true;

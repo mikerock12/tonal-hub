@@ -11,10 +11,13 @@ Dialog {
         parent: panel.contentItem
         anchors.fill: parent
         z: 100
-        armed: panel.visible && tabs.currentIndex===2 && panel.tone.id==="virada"
+        armed: panel.visible && tabs.currentIndex===2 && (panel.tone.id==="virada" || panel.tone.id==="natal")
                && typeof livingScene!=="undefined" && !!livingScene && livingScene.decorationsAnimated
-        musicVolume: panel.playing && panel.transportPlayer ? panel.transportPlayer.volume : 0
+               && !livingScene.previewActive
+        christmas: panel.tone.id==="natal"
+        musicVolume: panel.playing ? (panel.transportPlayer ? panel.transportPlayer.volume : panel.localEffectVolume) : 0
     }
+    property int localEffectVolume: 0
     required property var controller
     required property var audioEngine
     property var mixController:null

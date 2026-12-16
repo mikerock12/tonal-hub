@@ -1,6 +1,11 @@
 # Contexto do Tonal Hub
 
-Atualizado em **15/12/2026**. Versão de trabalho **Windows 0.26.0 e Android 0.26.0**, versionCode 73.
+Atualizado em **15/12/2026**. Versão de trabalho **Windows 0.26.1 e Android 0.26.1**, versionCode 74.
+
+0.26.1 · Festas em Configurações gráficas
+
+- Prévias de 25 s com tempo monotônico, independentes do tema e sem alterar a data. O evento automático segue o relógio local na página da música, à meia-noite de 25/12 ou de 01/01, conforme o tema.
+- O motor compartilhado de Natal em src/visual/ChristmasFlight.hpp coordena o voo e os presentes. O atlas é uma nova ilustração baseada no Papai Noel da capa. A voz sintética e os sinos vêm de natal.wav. Os sons acompanham apenas reprodução local ativa. Ver docs/TONALIFY_VIRADA.md.
 
 0.26.0 · [Virada no Guaíba](docs/TONALIFY_VIRADA.md)
 
