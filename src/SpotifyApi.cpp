@@ -310,6 +310,7 @@ void SpotifyApi::setRequestPolicyFile(const QString &path) {
   QFile file(path);
   if (!file.open(QIODevice::ReadOnly) || file.size() > 65536) return;
   const auto state = QJsonDocument::fromJson(file.readAll()).object();
+  file.close(); // O Windows precisa liberar o destino antes da troca atômica na migração.
   const int version = state["version"].toInt();
   if (version != 1 && version != 2) return;
   const QString savedClientHash = state["clientHash"].toString();
@@ -328,7 +329,7 @@ void SpotifyApi::setRequestPolicyFile(const QString &path) {
   const auto now = QDateTime::currentMSecsSinceEpoch();
   const auto steady = steadyNowMs();
   const QString bootNow = currentBootId();
-  bool resavedAfterReboot = false;
+  bool rewrite = version == 1;
   for (const auto &value : state["limits"].toArray()) {
     const auto item = value.toObject();
     const auto family = item["family"].toString();
@@ -344,24 +345,29 @@ void SpotifyApi::setRequestPolicyFile(const QString &path) {
     if (received <= 0 || deadlineVal < received || retry < -1 || reference < 0 ||
         baseElapsed < 0 || baseWall < received) continue;
     const auto duration = retry < 0 ? policy::unknownProbeMs : policy::millis(retry);
-    const bool rebooted = !savedBoot.isEmpty() && !bootNow.isEmpty() && savedBoot != bootNow;
+    // A v1 não gravava o boot. Uptime de outra inicialização não mede
+    // a idade do 429, mesmo quando já ultrapassou o uptime antigo.
+    const bool sameBoot = !savedBoot.isEmpty() && savedBoot == bootNow && steady >= reference;
     qint64 elapsed = 0;
     QString nextBoot = savedBoot;
     qint64 nextBaseWall = baseWall, nextBaseElapsed = baseElapsed, nextRef = reference;
-    if (rebooted) {
+    if (!sameBoot) {
       elapsed = qMax(baseElapsed, now - received);
       nextBoot = bootNow;
       nextBaseWall = qMax(received, now);
       nextBaseElapsed = elapsed;
       nextRef = steady;
-      resavedAfterReboot = true;
+      rewrite = true;
     } else {
       const qint64 deltaWall = qMax<qint64>(0, now - baseWall);
-      const qint64 clampedDelta = steady >= reference ? qMin(deltaWall, steady - reference) : deltaWall;
-      elapsed = baseElapsed + clampedDelta;
+      const qint64 delta = qMin(deltaWall, steady - reference);
+      elapsed = baseElapsed + qMin(delta, std::numeric_limits<qint64>::max() - baseElapsed);
     }
     const auto remaining = duration == std::numeric_limits<qint64>::max() ? duration : qMax<qint64>(0, duration - elapsed);
-    if (remaining == 0 && retry >= 0) continue;
+    if (remaining == 0 && retry >= 0) {
+      rewrite = true;
+      continue;
+    }
     Limit limit{policy::reason(item["reason"].toString()), family, nextBoot, retry,
                 received, deadlineVal, nextRef, nextBaseWall, nextBaseElapsed};
     const auto key = limit.reason == "ENDPOINT_LIMIT" ? family : QStringLiteral("*");
@@ -370,7 +376,7 @@ void SpotifyApi::setRequestPolicyFile(const QString &path) {
                                  ? QDeadlineTimer(QDeadlineTimer::Forever) : QDeadlineTimer(remaining, Qt::PreciseTimer));
   }
   expireCooldowns();
-  if (resavedAfterReboot)
+  if (rewrite)
     saveRequestPolicy();
 }
 
@@ -646,10 +652,12 @@ QString SpotifyApi::cooldownKey(const Pending &p) const {
 }
 
 void SpotifyApi::expireCooldowns() {
+  const auto previousSize = m_cooldowns.size();
   for (auto it = m_cooldowns.begin(); it != m_cooldowns.end();)
     if (it.value().hasExpired() && m_limits.value(it.key()).retryAfter >= 0) {
       m_limits.remove(it.key()); it = m_cooldowns.erase(it);
     } else ++it;
+  if (m_cooldowns.size() != previousSize) saveRequestPolicy();
   const bool active = !m_cooldowns.isEmpty();
   if (active != m_rateLimited) { m_rateLimited = active; emit rateLimitedChanged(); }
 }

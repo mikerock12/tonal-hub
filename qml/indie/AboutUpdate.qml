@@ -24,7 +24,7 @@ Dialog {
             wrapMode: Text.WordWrap
             text: typeof graphicsSafety === "undefined" ? "" :
                   "Desenho da tela: " + (graphicsSafety.activeApi || "Direct3D") +
-                  (graphicsSafety.fallback ? " (o DirectX falhou neste PC)" : "")
+                  (graphicsSafety.fallback ? " (modo de compatibilidade gráfica)" : "")
         }
         Button {
             visible: typeof graphicsSafety !== "undefined" && graphicsSafety.fallback

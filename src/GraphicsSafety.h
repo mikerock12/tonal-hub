@@ -1,20 +1,7 @@
 #pragma once
-// Escolha segura e visível do renderizador do Qt Quick no Windows (0.17.2).
-//
-// Em 20/11/2026 o Direct3D deste PC passou a derrubar todos os apps ao criar
-// o swapchain: o código do dxgi.dll estava alterado na memória (222 bytes) e
-// até uma sonda mínima sem Qt caía. Depois de reiniciar o Windows, 0 bytes
-// alterados e tudo voltou. O módulo do Warsaw continuou injetado nos dois casos,
-// então não é a causa: o app não decide nada por módulos de terceiros. Não há
-// exceção para capturar: o processo some. Por isso cada programa grava um
-// marcador antes de abrir a janela e o limpa 3 s depois do primeiro quadro.
-// Se a abertura anterior morreu antes disso, a próxima usa OpenGL; se OpenGL
-// também falhar, usa renderização por software.
-//
-// A troca nunca é silenciosa: o app mostra um aviso explicando que o DirectX
-// falhou, o renderizador em uso aparece em Sobre, cada decisão é registrada em
-// %LOCALAPPDATA%/Tonal/graphics/<programa>.log e "Tentar DirectX de novo" volta
-// ao padrão. Depois de reiniciar o Windows o DirectX é tentado de novo sozinho. QSG_RHI_BACKEND ou QT_QUICK_BACKEND definidos externamente prevalecem.
+// A escolha do backend precisa preceder QGuiApplication. Só a instância
+// principal arma o marcador, imediatamente antes de carregar a janela.
+// Uma interrupção é indício para testar outro backend, não diagnóstico do driver.
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
@@ -24,7 +11,7 @@
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QString>
-#include <QTimer>
+#include <QSaveFile>
 #include <memory>
 #ifdef _WIN32
 #include <windows.h>
@@ -70,21 +57,24 @@ public:
       pending = parts.value(1) == QLatin1String("1");
       dismissed = parts.value(2) == QLatin1String("1");
       reason = parts.value(3) == QLatin1String("-") ? QString() : parts.value(3);
-      // Reiniciar o Windows costuma resolver: depois de um boot novo, tenta o
-      // Direct3D outra vez (se cair de novo, o OpenGL volta sozinho).
-      if (!pending && backend != QLatin1String("auto") && qAbs(parts.value(4).toLongLong() - bootId()) > 2) {
-        log(QStringLiteral("Windows reiniciado desde a troca para %1; tentando Direct3D de novo.").arg(apiName(backend)));
+      // O marcador antigo também era alterado por processos que só
+      // ativavam a janela. Reavaliar uma vez ao migrar ou reiniciar.
+      const bool legacy = parts.value(5) != QLatin1String("v2");
+      if (legacy || qAbs(parts.value(4).toLongLong() - bootId()) > 2) {
+        if (pending || backend != QLatin1String("auto"))
+          m_decision = QStringLiteral("Marcador antigo ou novo boot. Testando o renderizador padrão.");
         backend = QStringLiteral("auto");
+        pending = dismissed = false;
         reason.clear();
       }
     }
-    if (pending) {  // a abertura anterior caiu antes de desenhar a janela
-      const QString failed = backend;
+    if (pending && backend != QLatin1String("software")) {
+      const QString previous = backend;
       backend = backend == QLatin1String("auto") ? QStringLiteral("opengl") : QStringLiteral("software");
-      reason = failed == QLatin1String("auto") ? QStringLiteral("directx-crash") : QStringLiteral("opengl-crash");
+      reason = QStringLiteral("startup-interrupted");
       dismissed = false;
-      log(QStringLiteral("A abertura anterior com %1 terminou antes do primeiro quadro; usando %2.")
-              .arg(apiName(failed), apiName(backend)));
+      m_decision = QStringLiteral("Abertura com %1 não confirmada. Usando %2.")
+                       .arg(apiName(previous), apiName(backend));
     }
     if (backend == QLatin1String("auto"))
       reason.clear();
@@ -95,8 +85,19 @@ public:
       qputenv("QSG_RHI_BACKEND", "opengl");
     else if (backend == QLatin1String("software"))
       qputenv("QT_QUICK_BACKEND", "software");
-    write(true);
   }
+
+  // Não chamar em instâncias secundárias, testes ou sessões isoladas.
+  void beginWindow() {
+    if (m_path.isEmpty() || m_armed) return;
+    if (!m_decision.isEmpty()) log(m_decision);
+    m_armed = true;
+    write(true);
+    connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, this,
+            &GraphicsSafety::confirm);
+  }
+
+  ~GraphicsSafety() override { confirm(); }
 
   QString backend() const { return m_backend; }
   QString reason() const { return m_reason; }
@@ -108,21 +109,13 @@ public:
   QString title() const {
     if (!fallback())
       return {};
-    return m_backend == QLatin1String("software") ? tr("DirectX e OpenGL falharam neste PC")
-                                                  : tr("O DirectX falhou neste PC");
+    return tr("Modo de compatibilidade gráfica");
   }
   QString message() const {
-    const QString gpu = m_adapter.isEmpty() ? tr("a placa de vídeo") : m_adapter;
-    if (m_reason == QLatin1String("directx-crash"))
-      return tr("Na última abertura o Direct3D (dxgi.dll) do Windows fechou o app antes de mostrar a janela, "
-                "então o Tonal passou a desenhar a tela com OpenGL. O problema está no DirectX do Windows ou no "
-                "driver de vídeo de %1, não na música nem nos seus dados. Reiniciar o PC costuma resolver: depois "
-                "disso o Tonal tenta o DirectX sozinho. Se continuar, atualize o driver no site do fabricante.").arg(gpu);
-    if (m_reason == QLatin1String("opengl-crash"))
-      return tr("O Direct3D e depois o OpenGL fecharam o app antes de mostrar a janela. O Tonal está usando "
-                "renderização por software, que funciona mas usa mais processador. Reinicie o PC; se continuar, "
-                "atualize o driver de vídeo de %1.").arg(gpu);
-    return {};
+    if (!fallback()) return {};
+    return tr("A abertura anterior não foi confirmada. O Tonal está usando %1 por precaução. "
+              "Você pode tentar o DirectX na próxima abertura.")
+        .arg(m_backend == QLatin1String("software") ? tr("renderização por software") : tr("OpenGL"));
   }
 
   // Depois de carregar o QML: confirma o renderizador quando a janela já desenhou.
@@ -134,17 +127,8 @@ public:
           QObject::disconnect(*connection);
           if (auto *renderer = window->rendererInterface())
             m_activeApi = apiLabel(renderer->graphicsApi());
-          // Fechar normalmente depois do primeiro quadro não é queda (uma queda
-          // real não passa por aboutToQuit): evita falso positivo na próxima abertura.
-          QObject::connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, this, [this] {
-            if (!m_path.isEmpty())
-              write(false);
-          });
+          confirm();
           emit activeApiChanged();
-          QTimer::singleShot(3000, this, [this] {
-            if (!m_path.isEmpty())
-              write(false);
-          });
         });
         return;
       }
@@ -153,18 +137,15 @@ public:
 
   Q_INVOKABLE void dismissNotice() {
     m_dismissed = true;
-    if (!m_path.isEmpty())
-      write(false);
+    if (m_armed) write(false);
     emit noticeChanged();
   }
   // Volta ao Direct3D na próxima abertura (se cair de novo, o OpenGL volta sozinho).
   Q_INVOKABLE void retryDirectX() {
-    if (m_path.isEmpty())
-      return;
+    if (!m_armed) return;
     log(QStringLiteral("Usuário pediu para tentar o DirectX de novo na próxima abertura."));
-    QFile file(m_path);
-    if (file.open(QIODevice::WriteOnly | QIODevice::Truncate))
-      file.write("auto 0 0");
+    m_retry = true;
+    write(false);
   }
 
 signals:
@@ -205,15 +186,20 @@ private:
     return 0;
 #endif
   }
+  void confirm() {
+    if (!m_armed || m_confirmed) return;
+    m_confirmed = true;
+    write(false);
+  }
   void write(bool pending) const {
-    QFile file(m_path);
-    if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-      file.write(QStringLiteral("%1 %2 %3 %4 %5")
+    QSaveFile file(m_path);
+    if (file.open(QIODevice::WriteOnly)) {
+      const auto record = m_retry ? QByteArray("auto 0 0 - 0 v2") : QStringLiteral("%1 %2 %3 %4 %5 v2")
                      .arg(m_backend, pending ? QStringLiteral("1") : QStringLiteral("0"),
                           m_dismissed ? QStringLiteral("1") : QStringLiteral("0"),
                           m_reason.isEmpty() ? QStringLiteral("-") : m_reason, QString::number(bootId()))
-                     .toLatin1());
-      file.flush();
+                     .toLatin1();
+      if (file.write(record) == record.size()) file.commit();
     }
   }
   void log(const QString &line) const {
@@ -230,7 +216,8 @@ private:
 
   QString m_program, m_path, m_logPath, m_adapter, m_activeApi;
   QString m_backend = QStringLiteral("auto"), m_reason;
-  bool m_dismissed = false;
+  QString m_decision;
+  bool m_dismissed = false, m_armed = false, m_confirmed = false, m_retry = false;
 };
 
 } // namespace tonal

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Tonal VERSION 0.26.1 LANGUAGES C CXX)
+project(Tonal VERSION 0.26.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -285,6 +285,13 @@ if(BUILD_TESTING)
         target_compile_options(TonalTransitionChecks PRIVATE /utf-8 /W4)
     endif()
     add_test(NAME transition_mixer COMMAND TonalTransitionChecks)
+    add_executable(TonalGraphicsSafetyTests tests/themes/graphics_safety.cpp src/GraphicsSafety.h)
+    target_include_directories(TonalGraphicsSafetyTests PRIVATE src)
+    target_link_libraries(TonalGraphicsSafetyTests PRIVATE Qt6::Qml Qt6::Quick)
+    if(MSVC)
+        target_compile_options(TonalGraphicsSafetyTests PRIVATE /utf-8)
+    endif()
+    add_test(NAME graphics_safety COMMAND TonalGraphicsSafetyTests)
     qt_add_executable(TonalSeasonalResources tests/themes/seasonal_resources.cpp)
     # Resource-only check: scanning the repository also walks local tool/build caches.
     set_target_properties(TonalSeasonalResources PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
