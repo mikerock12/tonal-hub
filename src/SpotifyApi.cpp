@@ -310,6 +310,7 @@ void SpotifyApi::setRequestPolicyFile(const QString &path) {
   QFile file(path);
   if (!file.open(QIODevice::ReadOnly) || file.size() > 65536) return;
   const auto state = QJsonDocument::fromJson(file.readAll()).object();
+  file.close(); // O Windows precisa liberar o destino antes da troca atômica na migração.
   const int version = state["version"].toInt();
   if (version != 1 && version != 2) return;
   const QString savedClientHash = state["clientHash"].toString();
