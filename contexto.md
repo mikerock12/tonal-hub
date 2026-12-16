@@ -1,6 +1,8 @@
 # Contexto do Tonal Hub
 
-Atualizado em **15/12/2026**. Versão de trabalho **Windows 0.26.1 e Android 0.26.1**, versionCode 74.
+Atualizado em **16/12/2026**. Versão de trabalho **Windows 0.26.2 e Android 0.26.2**, versionCode 75.
+
+O Windows deixa de reaplicar esperas antigas do Spotify e de atribuir falha gráfica à segunda abertura que só ativa a janela. O Android acompanha a versão sem mudanças funcionais. [Diagnóstico e testes](docs/WINDOWS_STARTUP_0262.md).
 
 0.26.1 · Festas em Configurações gráficas
 

@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 15/12/2026, Windows 0.26.1 e Android 0.26.1, versionCode 74. Para Living Sound 3D, Repertório V2, letras e traduções, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
+Estado atual: 16/12/2026, Windows 0.26.2 e Android 0.26.2, versionCode 75. Para Living Sound 3D, Repertório V2, letras e traduções, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -1044,3 +1044,8 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
 - Ler docs/TONALIFY_VIRADA.md. Configurações gráficas → Festas executa uma prévia explícita com qualquer tema. Não alterar relógio, preferências, estado do player ou fila. Encerrar deve liberar o áudio imediatamente. Sem reprodução local, a prévia fica silenciosa.
 - Natal real na página da música entre 24/12 às 23h59min50s e 25/12 às 00h00min15s. Virada mantém a janela anterior. Em ambos, respeitar as configurações de movimento.
 - A arte de voo é uma pose nova ilustrada a partir do Papai Noel existente. Manter flight.webp idêntico no Android e no Windows. O voo e o lançamento dos presentes usam ChristmasFlight.hpp, JNI e o relógio decorativo. Cada WAV é PCM mono 24 kHz, 16 bits, 15 s. Sem trabalho novo no callback PCM.
+
+## Abertura no Windows — 0.26.2
+
+- Ler docs/WINDOWS_STARTUP_0262.md. Nunca comparar uptime de inicializações diferentes. Migrar política v1 sem recriar limites vencidos. Respeitar Retry-After e tentativa manual para 429 sem prazo.
+- GraphicsSafety escolhe o backend antes do Qt e arma a tentativa apenas na instância principal antes de carregar a janela. Preservar nova tentativa manual e confirmação no primeiro quadro ou saída normal. Testar graphics_safety e spotify_recovery.

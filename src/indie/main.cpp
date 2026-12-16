@@ -170,6 +170,7 @@ int main(int argc, char **argv) {
   QObject::connect(
       &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
       [] { QCoreApplication::exit(2); }, Qt::QueuedConnection);
+  if (!smoke) graphics.beginWindow();
   engine.load(
       QUrl(hubMode ? "qrc:/indie/HubMain.qml" : "qrc:/indie/IndieMain.qml"));
   tonal::WindowFrame::install(qobject_cast<QWindow *>(engine.rootObjects().value(0)));
