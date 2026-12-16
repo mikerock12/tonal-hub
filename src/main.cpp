@@ -143,6 +143,7 @@ int main(int argc, char *argv[])
         engine.setNetworkAccessManagerFactory(&networkFactory);
         QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed,
                          &app, [] { QCoreApplication::exit(-1); }, Qt::QueuedConnection);
+        if (!isolated) graphics.beginWindow();
         engine.loadFromModule("Tonal", "Main");
         tonal::WindowFrame::install(qobject_cast<QWindow *>(engine.rootObjects().value(0)));
         graphics.watch(engine);

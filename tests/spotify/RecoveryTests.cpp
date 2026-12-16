@@ -1120,6 +1120,50 @@ public:
     require(spotify_request::retryAfter("Wed, 21 Oct 2015 07:28:10 GMT","Wed, 21 Oct 2015 07:28:00 GMT",0)==10,"HTTP date parser ignored service clock");
     require(spotify_request::retryAfter("999999999999999999999999999999",{},0)==std::numeric_limits<qint64>::max(),"Retry-After overflow reduced wait");
     require(spotify_request::retryAfter("-1",{},0)==-1&&spotify_request::retryAfter({}, {},0)==-1,"invalid Retry-After invented a deadline");
+    // A legacy /search limit could reappear weeks later when the new
+    // uptime overtook the original sample. No live requests for migration.
+    {
+      const auto path = quotaFiles.filePath("legacy.json");
+      const auto now = QDateTime::currentMSecsSinceEpoch();
+      const int sentBefore = network.sent.size();
+      auto legacy = [&](int version, qint64 age, qint64 retry, QString boot = {}) {
+        const qint64 received = now - age;
+        QJsonObject limit{{"family","GET /v1/search"},{"reason","QUOTA_EXCEEDED"},
+                          {"received",received},{"deadline",received + qMax<qint64>(retry,0)*1000},
+                          {"retryAfter",retry},{"monotonic",api.steadyNowMs()},{"bootId",boot}};
+        QFile file(path);
+        require(file.open(QIODevice::WriteOnly | QIODevice::Truncate),"legacy fixture");
+        file.write(QJsonDocument(QJsonObject{{"version",version},{"limits",QJsonArray{limit}}}).toJson());
+      };
+      for (int version : {1,2}) {
+        legacy(version,17LL*86400000,54474);
+        SpotifyApi expired(&network,&auth);
+        expired.setRequestPolicyFile(path);
+        require(expired.importBlock().isEmpty() && expired.rateLimitMessage().isEmpty(),"expired 429 revived");
+        QFile file(path);
+        require(file.open(QIODevice::ReadOnly),"migration unreadable");
+        const auto state=QJsonDocument::fromJson(file.readAll()).object();
+        require(state["version"]==2 && state["limits"].toArray().isEmpty(),"expired 429 left on disk");
+      }
+      legacy(1,3600000,54474);
+      for (int i=0;i<2;++i) {
+        SpotifyApi active(&network,&auth);
+        active.setRequestPolicyFile(path);
+        auto left=active.importBlock()["retry_after"].toLongLong();
+        require(left>=50864 && left<=50874,"migration changed active wait");
+      }
+      legacy(1,17LL*86400000,-1);
+      SpotifyApi manual(&network,&auth);
+      manual.setRequestPolicyFile(path);
+      require(manual.importBlock()["retry_after"].toLongLong()==-1,"unknown 429 lost on migration");
+      if (!api.currentBootId().isEmpty()) {
+        legacy(2,17LL*86400000,54474,api.currentBootId());
+        SpotifyApi jumped(&network,&auth);
+        jumped.setRequestPolicyFile(path);
+        require(jumped.importBlock()["retry_after"].toLongLong()>54464,"same-boot clock jump bypassed 429");
+      }
+      require(network.sent.size()==sentBefore,"migration sent requests");
+    }
     QFile durations(":/spotify-test/retry-durations.tsv");require(durations.open(QIODevice::ReadOnly),"duration fixtures missing");
     while(!durations.atEnd()){
       const auto parts=durations.readLine().trimmed().split('\t');
