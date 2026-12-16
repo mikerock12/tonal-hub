@@ -62,7 +62,11 @@ Item {
         pulse.restart()
     }
     Timer { id: pulse; onTriggered: stage.refresh() }
-    onWatchingChanged: refresh()
-    onChristmasChanged: if (watching) refresh()
+    // O Popup ainda pode estar ligando sua janela durante a notificação.
+    onWatchingChanged: {
+        if (!watching) clear()
+        Qt.callLater(stage.refresh)
+    }
+    onChristmasChanged: if (watching) Qt.callLater(stage.refresh)
     onMusicVolumeChanged: if (inSeason) refresh()
 }
