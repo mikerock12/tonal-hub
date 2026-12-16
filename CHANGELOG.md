@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.1 — 15/12/2026
+
+- Configurações gráficas ganha os testes da virada e do Natal em qualquer tema, com som durante a reprodução local e encerramento antecipado.
+- Contagem natalina, Feliz Natal, voz com sinos, renas, trenó e presentes animados no Windows e no Android.
+
+
 ## 0.26.0 — 15/12/2026
 
 - Virada no Guaíba com ícone, capa, relógio, cometa, contagem animada e fogos com som na passagem do ano.

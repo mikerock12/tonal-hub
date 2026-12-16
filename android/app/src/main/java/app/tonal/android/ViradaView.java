@@ -1,7 +1,14 @@
 package app.tonal.android;
 
 import android.animation.ValueAnimator;
+import android.app.Activity;
+import android.app.Dialog;
 import android.content.Context;
+import android.os.SystemClock;
+import android.view.Gravity;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+import android.widget.Toast;
 import android.content.res.AssetFileDescriptor;
 import android.graphics.*;
 import android.media.AudioAttributes;
@@ -25,9 +32,45 @@ final class ViradaView extends View {
     private MediaPlayer sound;
     private boolean prepared, started, failed;
 
-    ViradaView(Context context, BooleanSupplier active, BooleanSupplier playing) {
+    private final boolean christmas;
+    private final Runnable finishPreview;
+    private long startedAt=-1;
+    private Bitmap atlas;
+    private boolean loading;
+    private static final Rect[] CELLS = {new Rect(368,0,1192,510),new Rect(112,511,788,1016),new Rect(1000,580,1384,980)};
+    private final RectF destination=new RectF();
+    private final Typeface titleFace=Typeface.create("serif",Typeface.BOLD);
+
+    static void test(Activity a, boolean christmas) {
+        if (!LivingNative.READY || !LivingConfig.current.decorationsAnimated() ||
+                !ValueAnimator.areAnimatorsEnabled() || !ChristmasLights.allowed(a)) {
+            Toast.makeText(a,"Confira as animações, as decorações, o perfil gráfico e a economia de bateria.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        Ui ui=new Ui(a);
+        Dialog dialog=new Dialog(a,android.R.style.Theme_Material_NoActionBar);
+        FrameLayout stage=new FrameLayout(a);
+        stage.setBackgroundColor(christmas ? 0xff560820 : 0xff071329);
+        ViradaView effect=new ViradaView(a,dialog::isShowing,
+            () -> a instanceof IndieActivity ? IndiePlaybackService.playing : NativeBridge.playing,
+            christmas,dialog::dismiss);
+        stage.addView(effect,new FrameLayout.LayoutParams(-1,-1));
+        TextView close=ui.action("Encerrar teste",dialog::dismiss);
+        FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);
+        params.setMargins(ui.dp(12),ui.dp(40),ui.dp(12),0);
+        stage.addView(close,params);
+        dialog.setContentView(stage);
+        dialog.show();
+        dialog.getWindow().setLayout(-1,-1);
+    }
+
+    ViradaView(Context context, BooleanSupplier active, BooleanSupplier playing,
+               boolean christmas, Runnable finishPreview) {
         super(context);
+        this.christmas=christmas;
+        this.finishPreview=finishPreview;
         this.active = active;
+        ink.setFilterBitmap(true);
         this.playing = playing;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         ink.setStrokeCap(Paint.Cap.ROUND);
@@ -43,7 +86,11 @@ final class ViradaView extends View {
 
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
-        if (focus) refresh(); else stop();
+        if (focus) refresh();
+        else {
+            stop();
+            if (finishPreview!=null && startedAt>=0) finishPreview.run();
+        }
     }
 
     @Override protected void onWindowVisibilityChanged(int visibility) {
@@ -60,6 +107,7 @@ final class ViradaView extends View {
         removeCallbacks(tick);
         ChristmasLights.leave(tick);
         releaseSound();
+        atlas=null;
         if (elapsed>=-10000) {
             elapsed=-10001;
             invalidate();
@@ -73,18 +121,24 @@ final class ViradaView extends View {
             return;
         }
         LocalDateTime now = LocalDateTime.now();
-        int ms = ViradaClock.elapsed(now);
-        if (ms < -10000 || !active.getAsBoolean() || !isShown() || !Ui.VIRADA ||
+        boolean preview=finishPreview!=null;
+        if (preview && startedAt<0) startedAt=SystemClock.elapsedRealtime();
+        int ms=preview ? (int)(SystemClock.elapsedRealtime()-startedAt)-10000
+                       : ViradaClock.elapsed(now,christmas);
+        if (ms < -10000 || ms>=15000 || !active.getAsBoolean() || !isShown() ||
+                (!preview && !(christmas ? Ui.CHRISTMAS : Ui.VIRADA)) ||
                 !LivingNative.READY || !LivingConfig.current.decorationsAnimated() ||
                 !ValueAnimator.areAnimatorsEnabled() || !ChristmasLights.allowed(getContext())) {
             stop();
+            if (preview) { finishPreview.run(); return; }
             int withinMinute = now.getSecond()*1000+now.getNano()/1_000_000;
             postDelayed(tick,ms>=-10000 ? 500 : (withinMinute<50000 ? 50000 : 60000)-withinMinute);
             return;
         }
         if (ms<elapsed || ms-elapsed>1000) releaseSound();
         elapsed=ms;
-        year=now.getYear();
+        year=now.getYear()+(preview ? 1 : 0);
+        if (christmas && atlas==null && !loading) loadFlight();
         if (ms>=-1500 && playing.getAsBoolean()) cue(); else releaseSound();
         invalidate();
         ChristmasLights.join(tick);
@@ -110,7 +164,7 @@ final class ViradaView extends View {
                     if (p==sound) { failed=true; releaseSound(); }
                     return true;
                 });
-                try (AssetFileDescriptor file=getResources().openRawResourceFd(R.raw.virada)) {
+                try (AssetFileDescriptor file=getResources().openRawResourceFd(christmas ? R.raw.natal : R.raw.virada)) {
                     sound.setDataSource(file.getFileDescriptor(),file.getStartOffset(),file.getLength());
                 }
                 sound.prepareAsync();
@@ -126,6 +180,66 @@ final class ViradaView extends View {
         }
     }
 
+    private void loadFlight() {
+        loading=true;
+        android.content.res.AssetManager assets=getContext().getApplicationContext().getAssets();
+        java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+            try (java.io.InputStream in=assets.open("seasonal/flight.webp")) {
+                return BitmapFactory.decodeStream(in);
+            } catch (IOException ignored) { return null; }
+        }).thenAccept(image -> post(() -> {
+            if (image!=null) loading=false;
+            if (elapsed>=-10000 && isAttachedToWindow()) atlas=image;
+        }));
+    }
+
+    private void drawFlight(Canvas c,int w,int h) {
+        int n=LivingNative.christmasFrame(frame,elapsed,w,h);
+        if (n==0) return;
+        float opacity=ease((15000-elapsed)/950f);
+        c.drawARGB((int)(190*opacity),38,5,22);
+        ink.setStyle(Paint.Style.FILL);
+        if (LivingConfig.current.particlesEnabled) {
+            ink.setColor(0xfffff0ca);
+            for (int i=0;i<64;i++) {
+                float x=w*(i%8+.5f+.32f*(float)Math.sin(i*2.39996+elapsed*.001))/8;
+                float y=h*((i*.618f+elapsed*(.000042f+.000012f*(i%4)))%1);
+                ink.setAlpha((int)((80+30*(i%5))*opacity));
+                c.drawCircle(x,y,1+i%3,ink);
+            }
+        }
+        if (atlas!=null) {
+            ink.setColor(0xffecc064);
+            ink.setAlpha((int)(255*opacity));
+            ink.setStrokeWidth(Math.max(1,Math.abs(frame[2])*.008f));
+            for (int i=0;i<12;i+=6) c.drawLine(frame[i],frame[i+1],frame[i+6],frame[i+7],ink);
+            for (int i=0;i<n;i+=6) {
+                Rect src=CELLS[(int)frame[i+5]];
+                float width=Math.abs(frame[i+2]), height=width*src.height()/src.width();
+                destination.set(-width/2,-height/2,width/2,height/2);
+                c.save();
+                c.translate(frame[i],frame[i+1]);
+                c.rotate(frame[i+3]);
+                if (frame[i+2]<0) c.scale(-1,1);
+                ink.setAlpha((int)(255*opacity*frame[i+4]));
+                c.drawBitmap(atlas,src,destination,ink);
+                c.restore();
+            }
+        }
+        float size=Math.min(w*.132f,h*.19f);
+        ink.setTextSize(size);
+        ink.setTypeface(titleFace);
+        ink.setColor(0xff460511);
+        ink.setAlpha((int)(255*opacity*ease(elapsed/450f)));
+        ink.setStyle(Paint.Style.STROKE);
+        ink.setStrokeWidth(size*.085f);
+        c.drawText("Feliz Natal",w*.5f,h*.71f,ink);
+        ink.setStyle(Paint.Style.FILL);
+        ink.setColor(0xfffff0b5);
+        ink.setAlpha((int)(255*opacity*ease(elapsed/450f)));
+        c.drawText("Feliz Natal",w*.5f,h*.71f,ink);
+    }
+
     private static float ease(float v) {
         v=Math.max(0,Math.min(1,v));
         return v*v*(3-2*v);
@@ -133,10 +247,12 @@ final class ViradaView extends View {
 
     @Override protected void onDraw(Canvas c) {
         int w=getWidth(),h=getHeight();
+        if (christmas && elapsed>=0) { drawFlight(c,w,h); return; }
         if (elapsed < -10000 || !LivingNative.viradaFrame(frame,elapsed,year,w,h,
                 LivingConfig.current.particlesEnabled)) return;
         float opacity=ease((elapsed+10000)/200f)*ease((15000-elapsed)/950f);
-        c.drawARGB((int)(196*opacity),3,10,30);
+        if (christmas) c.drawARGB((int)(190*opacity),38,5,22);
+        else c.drawARGB((int)(196*opacity),3,10,30);
         int end=4+(int)frame[0]*98;
         ink.setStyle(Paint.Style.STROKE);
         ink.setStrokeWidth(Math.max(1.5f,Math.min(w,h)*.004f));

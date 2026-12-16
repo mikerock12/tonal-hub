@@ -7,6 +7,54 @@ import QtQuick.Layouts
 Dialog {
     id: dlg
     property var living: typeof livingScene !== "undefined" ? livingScene : null
+    property int musicVolume: 0
+    readonly property bool canCelebrate: on && cfg.profile!=="static" && cfg.themeDecorations!==false
+                                          && (!living || living.decorationsAnimated!==false)
+    readonly property alias testPopup: testPopup
+    onClosed: testPopup.close()
+    onCanCelebrateChanged: if (!canCelebrate && testPopup.visible) testPopup.close()
+
+    Popup {
+        id: testPopup
+        parent: Overlay.overlay
+        property bool natal: false
+        width: parent ? parent.width : 0
+        height: parent ? parent.height : 0
+        padding: 0
+        z: 1100
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape
+        onAboutToShow: if (typeof livingScene!=="undefined") livingScene.previewActive=true
+        onClosed: if (typeof livingScene!=="undefined") livingScene.previewActive=false
+        background: Rectangle {
+            color: "#071329"
+            Image {
+                anchors.fill: parent
+                source: testPopup.visible ? "qrc:/companion/resources/living/bg_"+(testPopup.natal ? "natal" : "virada")+".webp" : ""
+                fillMode: Image.PreserveAspectCrop
+                clip: true
+            }
+        }
+        contentItem: Item {
+            Virada {
+                anchors.fill: parent
+                preview: true
+                armed: testPopup.visible
+                musicVolume: dlg.musicVolume
+                christmas: testPopup.natal
+                onFinished: testPopup.close()
+            }
+            PillButton {
+                objectName: "endCelebration"
+                text: "Encerrar teste"
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 16
+                onClicked: testPopup.close()
+            }
+        }
+    }
     modal: true
     title: "Configurações gráficas"
     width: Math.min(520, parent ? parent.width - 32 : 520)
@@ -189,6 +237,35 @@ Dialog {
                 contentItem: Label { leftPadding: 54; text: master.text; color: dlg.ink; font.pixelSize: 15; font.bold: true; verticalAlignment: Text.AlignVCenter }
             }
             Label { objectName: "graphicsStatus"; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: "#8dd3e8"; font.pixelSize: 12; text: dlg.statusText }
+
+            SectionTitle { text: "Festas" }
+            GridLayout {
+                Layout.fillWidth: true
+                columns: width<315 ? 1 : 2
+                columnSpacing: 10
+                PillButton {
+                    objectName: "testNewYear"
+                    Layout.fillWidth: true
+                    text: "teste da virada"
+                    enabled: dlg.canCelebrate
+                    onClicked: { testPopup.natal=false; testPopup.open() }
+                }
+                PillButton {
+                    objectName: "testChristmas"
+                    Layout.fillWidth: true
+                    text: "teste do Natal"
+                    enabled: dlg.canCelebrate
+                    onClicked: { testPopup.natal=true; testPopup.open() }
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: dlg.muted
+                font.pixelSize: 12
+                text: dlg.canCelebrate ? "Prévia de 25 segundos em qualquer tema. Para ouvir os efeitos, toque uma música neste aparelho."
+                                       : "Ative as animações e as decorações e escolha uma qualidade diferente de Parada."
+            }
 
             SectionTitle { text: "Qualidade" }
             // Cinco pílulas de mesma largura quando cabem; em janelas estreitas, três por linha.
