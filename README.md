@@ -10,6 +10,10 @@ A base original C++/Qt e a integração inicial Spotify são de Matheus. As
 extensões deste fork preservam os [créditos](CREDITS.md) e a [licença MIT](LICENSE).
 As entregas pessoais não são releases oficiais do projeto original ou do Spotify.
 
+**0.26.2 · Abertura do Windows e cota do Spotify**
+
+O Windows deixa de reaplicar esperas antigas do Spotify e de atribuir falha gráfica à segunda abertura que só ativa a janela. O Android acompanha a versão sem mudanças funcionais. [Diagnóstico e testes](docs/WINDOWS_STARTUP_0262.md).
+
 **0.26.1 · Prévias de Natal e Ano-Novo no Windows e no Android**
 
 Em **Configurações gráficas → Festas**, use **teste da virada** ou **teste do Natal**. A prévia dura 25 segundos e funciona em qualquer tema. Para ouvir os efeitos, deixe uma música tocando no aparelho. O Natal ganha contagem, trenó com renas, presentes e uma saudação falada. [Como testar e quando acontece](docs/TONALIFY_VIRADA.md).

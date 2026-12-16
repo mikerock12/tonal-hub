@@ -2,8 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Aviso quando o Tonal trocou o Direct3D por OpenGL ou software depois de uma
-// queda do DirectX do Windows. Nunca troca em silêncio (pedido do usuário).
+// Mostrar a troca preventiva de renderizador sem atribuir causa ao driver.
 Rectangle {
     id: notice
     objectName: "graphicsNotice"

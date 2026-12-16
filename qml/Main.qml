@@ -324,7 +324,7 @@ ApplicationWindow {
             wrapMode: Text.WordWrap
             text: typeof graphicsSafety === "undefined" ? "" :
                   qsTr("Desenho da tela: %1%2").arg(graphicsSafety.activeApi || qsTr("Direct3D"))
-                  .arg(graphicsSafety.fallback ? qsTr(" (o DirectX falhou neste PC)") : "")
+                  .arg(graphicsSafety.fallback ? qsTr(" (modo de compatibilidade gráfica)") : "")
         }
         Button {
             visible: typeof graphicsSafety !== "undefined" && graphicsSafety.fallback
@@ -583,7 +583,7 @@ ApplicationWindow {
         bootstrap()
         if(Qt.application.arguments.indexOf("--audio-settings") >= 0) audioPanel.open()
     }
-    // Aviso quando o DirectX do Windows falhou e o app trocou de renderizador.
+    // Aviso de troca preventiva de renderizador.
     Loader { parent: Overlay.overlay; anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; z: 1001
              active: typeof graphicsSafety !== "undefined" && graphicsSafety.noticePending
              source: "qrc:/companion/qml/companion/GraphicsNotice.qml" }
