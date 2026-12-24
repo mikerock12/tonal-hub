@@ -1,0 +1,25 @@
+{
+  "version": "0.26.3",
+  "androidVersionCode": 76,
+  "date": "2026-12-24",
+  "scope": "Música escolhida e fila dos convidados da Jam, no motor compartilhado por Windows e Android.",
+  "guide": "docs/JAM_GUEST_SELECTION_0263.md",
+  "engine": {
+    "new": "cargo test -p librespot-connect --lib: 26 de 26 aprovados. Comandos JSON no motor real, sem rede.",
+    "previous": "19 testes de Jam executados no motor da 0.26.2: 18 falharam e 1 passou."
+  },
+  "windows": {
+    "ctest": "27 de 27 aprovados (201,91 s).",
+    "portable": "TonalHub, IndieTonal e Tonalify abriram e terminaram com exit 0. ZIP com 1.440 arquivos, CRC íntegro e executáveis iguais ao build.",
+    "liveSpotify": "Não executado: não havia sessão da Web API salva no PC."
+  },
+  "android": {
+    "build": "Motor Rust arm64 e x86_64 e APKs universal e ARM64 compilados.",
+    "apk": "verify_apk.py, zipalign 16 KiB e certificado anterior conferidos nos dois APKs."
+  },
+  "ci": "4 de 4 aprovados no commit final. No commit anterior, android-components falhou no download da imagem do emulador, antes dos testes do projeto.",
+  "limits": [
+    "Sem Jam real entre duas contas.",
+    "Sem Spotify autenticado no Windows ou no Android, aparelho físico, AVD local ou teste acústico."
+  ]
+}
