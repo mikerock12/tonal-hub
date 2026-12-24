@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 16/12/2026, Windows 0.26.2 e Android 0.26.2, versionCode 75. Para Living Sound 3D, Repertório V2, letras e traduções, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
+Estado atual: 24/12/2026, Windows 0.26.3 e Android 0.26.3, versionCode 76. Para Living Sound 3D, Repertório V2, letras e traduções, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -1049,3 +1049,11 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
 
 - Ler docs/WINDOWS_STARTUP_0262.md. Nunca comparar uptime de inicializações diferentes. Migrar política v1 sem recriar limites vencidos. Respeitar Retry-After e tentativa manual para 429 sem prazo.
 - GraphicsSafety escolhe o backend antes do Qt e arma a tentativa apenas na instância principal antes de carregar a janela. Preservar nova tentativa manual e confirmação no primeiro quadro ou saída normal. Testar graphics_safety e spotify_recovery.
+
+## Convidados da Jam — 0.26.3
+
+- Ler docs/JAM_GUEST_SELECTION_0263.md. Um pedido que identifica a música toca essa música ou informa falha. Nunca voltar ao índice 0 quando `uid` ou endereço não são encontrados; campo vazio significa "não informado".
+- `selection.rs`, `state/*.rs`, `model.rs`, `context_resolver.rs`, `queue_edit.rs` do librespot-connect e a leitura de comandos do librespot-core são as mesmas fontes no Windows, copiadas por `prepare-librespot-windows.py`. Mudança em `spirc.rs` precisa do trecho equivalente nesse script.
+- `spotify:list:jam-list:` não se resolve (403). A lista da Jam é a fila do anfitrião.
+- Músicas adicionadas por pessoas (`provider` queue) não são descartadas por pulos, corte de 80, contexto novo ou edição baseada em revisão antiga (16 revisões; 8 s sem revisão conhecida).
+- Testes em `jam_tests.rs`, pelo motor real e sem rede. Sem Jam real entre duas contas, Spotify autenticado no Android ou aparelho físico nesta entrega.

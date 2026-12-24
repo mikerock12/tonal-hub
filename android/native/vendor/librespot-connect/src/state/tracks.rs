@@ -28,7 +28,7 @@ impl<'ct> ConnectState {
         delimiter
     }
 
-    fn push_prev(&mut self, prev: ProvidedTrack) {
+    pub(super) fn push_prev(&mut self, prev: ProvidedTrack) {
         let prev_tracks = self.prev_tracks_mut();
         // add prev track, while preserving a length of 10
         if prev_tracks.len() >= SPOTIFY_MAX_PREV_TRACKS_SIZE {
@@ -58,7 +58,7 @@ impl<'ct> ConnectState {
     }
 
     /// top => bottom, aka the first track of the list is the next track
-    fn next_tracks_mut(&mut self) -> &mut Vec<ProvidedTrack> {
+    pub(super) fn next_tracks_mut(&mut self) -> &mut Vec<ProvidedTrack> {
         &mut self.player_mut().next_tracks
     }
 
@@ -134,7 +134,14 @@ impl<'ct> ConnectState {
         };
 
         self.fill_up_next_tracks()?;
+        self.make_current(new_track);
 
+        Ok(Some(self.player().index.track))
+    }
+
+    /// Tonal: shared by "next" and by the direct selection of an upcoming track
+    pub(super) fn make_current(&mut self, new_track: ProvidedTrack) {
+        self.unanchored = false;
         let update_index = if new_track.is_queue() {
             None
         } else if new_track.is_autoplay() {
@@ -158,8 +165,6 @@ impl<'ct> ConnectState {
 
         self.set_track(new_track);
         self.update_restrictions();
-
-        Ok(Some(self.player().index.track))
     }
 
     /// Move to the prev track
@@ -185,17 +190,11 @@ impl<'ct> ConnectState {
                 .pop()
                 .expect("item that was prechecked");
 
-            let next_tracks = self.next_tracks_mut();
-            if next_tracks.len() >= SPOTIFY_MAX_NEXT_TRACKS_SIZE {
-                let _ = next_tracks.pop();
-            }
             // todo: O(n)
-            next_tracks.insert(0, delimiter)
+            self.next_tracks_mut().insert(0, delimiter)
         }
 
-        while self.next_tracks().len() > SPOTIFY_MAX_NEXT_TRACKS_SIZE {
-            let _ = self.next_tracks_mut().pop();
-        }
+        self.trim_next_tracks();
 
         let new_track = match self.prev_tracks_mut().pop() {
             None => return Ok(None),
@@ -236,13 +235,18 @@ impl<'ct> ConnectState {
         // mobile only sends a set_queue command instead of an add_to_queue command
         // in addition to handling the mobile add_to_queue handling, this should also handle
         // a mass queue addition
+        // Tonal: an item that keeps its place in the queue keeps its uid too. The other
+        // devices of a Jam still refer to it (skip, reorder) by the uid they know.
+        let mut known = self.queue_uids();
         tracks
             .iter_mut()
-            .filter(|t| t.is_from_queue())
+            .filter(|t| t.is_from_queue() || t.is_queue())
             .for_each(|t| {
                 t.set_provider(Provider::Queue);
-                // technically we could preserve the queue-uid here,
-                // but it seems to work without that, so we just override it
+                if let Some(position) = known.iter().position(|uid| uid == &t.uid) {
+                    known.swap_remove(position);
+                    return;
+                }
                 t.uid = format!("q{}", self.queue_count);
                 self.queue_count += 1;
             });
@@ -267,21 +271,19 @@ impl<'ct> ConnectState {
     }
 
     pub fn clear_next_tracks(&mut self) {
-        // respect queued track and don't throw them out of our next played tracks
-        let first_non_queued_track = self
-            .next_tracks()
-            .iter()
-            .enumerate()
-            .find(|(_, track)| !track.is_queue());
-
-        if let Some((non_queued_track, _)) = first_non_queued_track {
-            while self.next_tracks().len() > non_queued_track
-                && self.next_tracks_mut().pop().is_some()
-            {}
-        }
+        // respect queued track and don't throw them out of our next played tracks,
+        // wherever another device placed them in between the context
+        self.next_tracks_mut().retain(|track| track.is_queue());
     }
 
     pub fn fill_up_next_tracks(&mut self) -> Result<(), Error> {
+        // Tonal: without a context the queued tracks still play one after the other.
+        // An error here used to swallow the item that was just taken from the queue.
+        if self.get_context(self.fill_up_context).is_err() {
+            self.update_queue_revision();
+            return Ok(());
+        }
+
         let ctx = self.get_context(self.fill_up_context)?;
         let mut new_index = ctx.index.track as usize;
         let mut iteration = ctx.index.page;
@@ -414,6 +416,7 @@ impl<'ct> ConnectState {
     pub fn add_to_queue(&mut self, mut track: ProvidedTrack, rev_update: bool) {
         track.uid = format!("q{}", self.queue_count);
         self.queue_count += 1;
+        self.remember_addition(&track.uid);
 
         track.set_provider(Provider::Queue);
         if !track.is_from_queue() {
@@ -427,9 +430,7 @@ impl<'ct> ConnectState {
             next_tracks.push(track)
         }
 
-        while next_tracks.len() > SPOTIFY_MAX_NEXT_TRACKS_SIZE {
-            next_tracks.pop();
-        }
+        self.trim_next_tracks();
 
         if rev_update {
             self.update_queue_revision();

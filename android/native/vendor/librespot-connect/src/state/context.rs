@@ -21,7 +21,7 @@ use uuid::Uuid;
 const LOCAL_FILES_IDENTIFIER: &str = "spotify:local-files";
 const SEARCH_IDENTIFIER: &str = "spotify:search";
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct StateContext {
     pub tracks: ShuffleVec<ProvidedTrack>,
     pub metadata: HashMap<String, String>,
@@ -415,10 +415,8 @@ impl ConnectState {
                 }
 
                 // the uid provided from another context might be actual uid of an item
-                if new_track.uid.is_some()
-                    || matches!(new_track.uid, Some(ref uid) if uid.is_empty())
-                {
-                    context_track.uid = new_track.uid.unwrap_or_default();
+                if let Some(uid) = new_track.uid.filter(|uid| !uid.is_empty()) {
+                    context_track.uid = uid;
                 }
             }
         }

@@ -3,7 +3,6 @@ use crate::{
     state::{
         ConnectState,
         context::{ContextType, ResetContext},
-        metadata::Metadata,
     },
 };
 use protobuf::MessageField;
@@ -22,21 +21,24 @@ impl ConnectState {
             return Ok(());
         }
 
-        match self.current_track(|t| t.get_context_index()) {
-            Some(current_index) => self.reset_playback_to_position(Some(current_index)),
-            None => {
-                let ctx = self.get_context(ContextType::Default)?;
-                let current_index = ConnectState::find_index_in_context(ctx, |c| {
-                    self.current_track(|t| c.uri == t.uri)
-                })?;
-                self.reset_playback_to_position(Some(current_index))
-            }
-        }
+        self.continue_after_current()
     }
 
+    /// Tonal: `set_queue` replaces the whole list, but it was written by a device that may
+    /// not have seen the last addition yet. In a Jam that silently removed a guest's song.
     pub fn handle_set_queue(&mut self, set_queue: SetQueueCommand) {
+        let missed = self.concurrent_additions(&set_queue.queue_revision, &set_queue.next_tracks);
+        let known = self.queue_uids();
         self.set_next_tracks(set_queue.next_tracks);
-        self.set_prev_tracks(set_queue.prev_tracks);
+        for uid in self.queue_uids() {
+            if !known.contains(&uid) {
+                self.remember_addition(&uid);
+            }
+        }
+        self.insert_missed(missed, &known);
+        if !set_queue.prev_tracks.is_empty() {
+            self.set_prev_tracks(set_queue.prev_tracks);
+        }
         self.update_queue_revision();
     }
 
@@ -49,9 +51,6 @@ impl ConnectState {
             }
         }
 
-        let ctx = self.get_context(ContextType::Default)?;
-        let current_track =
-            ConnectState::find_index_in_context(ctx, |t| self.current_track(|t| &t.uri) == &t.uri)?;
-        self.reset_playback_to_position(Some(current_track))
+        self.continue_after_current()
     }
 }

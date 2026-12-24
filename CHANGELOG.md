@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.3 — 24/12/2026
+
+- **Jam: toca a música escolhida.** Quando um convidado escolhe uma música, toca exatamente ela, e não outra da mesma banda.
+- **Jam: a fila não perde músicas.** Adições simultâneas, pulos e edições no Tonalify preservam as músicas dos convidados.
+- **Jam: atualizações não reiniciam a música atual** nem iniciam um player parado. A correção vale no Windows e no Android. [Causas, regras e testes](docs/JAM_GUEST_SELECTION_0263.md).
+
 ## 0.26.2 — 16/12/2026
 
 O Windows deixa de reaplicar esperas antigas do Spotify e de atribuir falha gráfica à segunda abertura que só ativa a janela. O Android acompanha a versão sem mudanças funcionais. [Diagnóstico e testes](docs/WINDOWS_STARTUP_0262.md).

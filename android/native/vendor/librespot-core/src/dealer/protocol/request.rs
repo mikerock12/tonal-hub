@@ -13,9 +13,13 @@ use std::fmt::{Display, Formatter};
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Request {
+    // Tonal: a command is only dropped when it says too little about what to do. The
+    // fields that merely describe it differ between app versions and Jam guests.
+    #[serde(default, deserialize_with = "lenient")]
     pub message_id: u32,
     // todo: did only send target_alias_id: null so far, maybe we just ignore it, will see
     // pub target_alias_id: Option<()>,
+    #[serde(default, deserialize_with = "lenient")]
     pub sent_by_device_id: String,
     pub command: Command,
 }
@@ -84,8 +88,11 @@ impl Display for Command {
 pub struct TransferCommand {
     #[serde(default, deserialize_with = "base64_proto")]
     pub data: Option<TransferState>,
+    #[serde(default, deserialize_with = "lenient")]
     pub options: TransferOptions,
+    #[serde(default, deserialize_with = "lenient")]
     pub from_device_identifier: String,
+    #[serde(default, deserialize_with = "lenient")]
     pub logging_params: LoggingParams,
 }
 
@@ -93,22 +100,26 @@ pub struct TransferCommand {
 pub struct PlayCommand {
     #[serde(deserialize_with = "json_proto")]
     pub context: Context,
-    #[serde(deserialize_with = "json_proto")]
+    #[serde(default, deserialize_with = "lenient_proto")]
     pub play_origin: PlayOrigin,
+    #[serde(default)]
     pub options: PlayOptions,
+    #[serde(default, deserialize_with = "lenient")]
     pub logging_params: LoggingParams,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct PauseCommand {
     // does send options with it, but seems to be empty, investigate which options are send here
+    #[serde(default, deserialize_with = "lenient")]
     pub logging_params: LoggingParams,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct SeekToCommand {
+    #[serde(alias = "position")]
     pub value: u32,
-    pub position: u32,
+    #[serde(default, deserialize_with = "lenient")]
     pub logging_params: LoggingParams,
 }
 
@@ -116,12 +127,14 @@ pub struct SeekToCommand {
 pub struct SkipNextCommand {
     #[serde(default, deserialize_with = "option_json_proto")]
     pub track: Option<ProvidedTrack>,
+    #[serde(default, deserialize_with = "lenient")]
     pub logging_params: LoggingParams,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct SetValueCommand {
     pub value: bool,
+    #[serde(default, deserialize_with = "lenient")]
     pub logging_params: LoggingParams,
 }
 
@@ -129,6 +142,7 @@ pub struct SetValueCommand {
 pub struct AddToQueueCommand {
     #[serde(deserialize_with = "json_proto")]
     pub track: ProvidedTrack,
+    #[serde(default, deserialize_with = "lenient")]
     pub logging_params: LoggingParams,
 }
 
@@ -136,11 +150,13 @@ pub struct AddToQueueCommand {
 pub struct SetQueueCommand {
     #[serde(deserialize_with = "vec_json_proto")]
     pub next_tracks: Vec<ProvidedTrack>,
-    #[serde(deserialize_with = "vec_json_proto")]
+    #[serde(default, deserialize_with = "vec_json_proto")]
     pub prev_tracks: Vec<ProvidedTrack>,
     // this queue revision is actually the last revision, so using it will not update the web ui
     // might be that internally they use the last revision to create the next revision
+    #[serde(default, deserialize_with = "lenient")]
     pub queue_revision: String,
+    #[serde(default, deserialize_with = "lenient")]
     pub logging_params: LoggingParams,
 }
 
@@ -149,7 +165,9 @@ pub struct SetOptionsCommand {
     pub shuffling_context: Option<bool>,
     pub repeating_context: Option<bool>,
     pub repeating_track: Option<bool>,
+    #[serde(default, deserialize_with = "lenient")]
     pub options: Option<OptionsOptions>,
+    #[serde(default, deserialize_with = "lenient")]
     pub logging_params: LoggingParams,
 }
 
@@ -157,11 +175,13 @@ pub struct SetOptionsCommand {
 pub struct UpdateContextCommand {
     #[serde(deserialize_with = "json_proto")]
     pub context: Context,
+    #[serde(default, deserialize_with = "lenient")]
     pub session_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct GenericCommand {
+    #[serde(default, deserialize_with = "lenient")]
     pub logging_params: LoggingParams,
 }
 
@@ -177,19 +197,27 @@ pub struct TransferOptions {
     pub retain_session: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 pub struct PlayOptions {
+    #[serde(default)]
     pub skip_to: Option<SkipTo>,
     #[serde(default, deserialize_with = "option_json_proto")]
     pub player_options_override: Option<ContextPlayerOptionOverrides>,
+    #[serde(default, deserialize_with = "lenient")]
     pub license: Option<String>,
     // possible to send wie web-api
+    #[serde(default, deserialize_with = "lenient")]
     pub seek_to: Option<u32>,
     // mobile
+    #[serde(default, deserialize_with = "lenient")]
     pub always_play_something: Option<bool>,
+    #[serde(default, deserialize_with = "lenient")]
     pub audio_stream: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub initially_paused: Option<bool>,
+    #[serde(default, deserialize_with = "lenient")]
     pub prefetch_level: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub system_initiated: Option<bool>,
 }
 
@@ -202,12 +230,15 @@ pub struct OptionsOptions {
 
 #[derive(Clone, Debug, Deserialize, Default)]
 pub struct SkipTo {
+    #[serde(default, deserialize_with = "lenient")]
     pub track_uid: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub track_uri: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub track_index: Option<u32>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 pub struct LoggingParams {
     pub interaction_ids: Option<Vec<String>>,
     pub device_identifier: Option<String>,

@@ -1,6 +1,8 @@
 # Contexto do Tonal Hub
 
-Atualizado em **16/12/2026**. Versão de trabalho **Windows 0.26.2 e Android 0.26.2**, versionCode 75.
+Atualizado em **24/12/2026**. Versão de trabalho **Windows 0.26.3 e Android 0.26.3**, versionCode 76.
+
+Na Jam, a escolha de um convidado toca exatamente a música pedida e a fila preserva as adições de todos. As regras ficam no motor compartilhado pelas duas plataformas. [Causas, regras e testes](docs/JAM_GUEST_SELECTION_0263.md).
 
 O Windows deixa de reaplicar esperas antigas do Spotify e de atribuir falha gráfica à segunda abertura que só ativa a janela. O Android acompanha a versão sem mudanças funcionais. [Diagnóstico e testes](docs/WINDOWS_STARTUP_0262.md).
 

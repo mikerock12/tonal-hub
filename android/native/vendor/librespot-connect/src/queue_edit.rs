@@ -40,6 +40,10 @@ fn replace_upcoming(state: &mut ConnectState, tracks: Vec<String>) -> Result<boo
         return Ok(false);
     }
 
+    // A guest may have added a song while this edit was on its way: keep it first in line.
+    let missed = state.unseen_additions(&tracks);
+    let tracks = state.with_known_uids(tracks);
+
     state.reset_context(ResetContext::Completely);
     state.update_context(Context {
         uri: Some("spotify:web-api".into()),
@@ -49,7 +53,7 @@ fn replace_upcoming(state: &mut ConnectState, tracks: Vec<String>) -> Result<boo
     }, ContextType::Default)?;
     state.set_active_context(ContextType::Default);
     state.set_shuffle(false);
-    state.set_next_tracks(Vec::new());
+    state.set_next_tracks(missed);
     state.set_current_track(0)?;
     state.reset_playback_to_position(Some(0))?;
     Ok(true)
