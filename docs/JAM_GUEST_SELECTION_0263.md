@@ -58,10 +58,11 @@ librespot é MIT. A regra do endereço vazio segue a proposta do #1795; o restan
 
 - `cargo test --manifest-path android/native/Cargo.toml -p librespot-connect --lib`: 26 aprovados. Os comandos JSON passam pelo motor real, sem rede.
 - 19 dos testes de Jam foram executados também no motor da 0.26.2, com os campos acessórios preenchidos: 18 falharam. Entre eles, a escolha de "C" que tocava "A" e a adição de um convidado apagada pela de outro. O teste de pular para uma música não foi executado no motor antigo, por causa do laço sem fim que ele tinha com uma faixa desconhecida.
+- CTest Windows: 27 de 27 aprovados.
 - O CI executa esses testes e confere se o motor do Windows ainda aceita as mesmas fontes.
 
 ## Limites
 
-- Sem Jam real entre duas contas, Spotify autenticado no Android, aparelho físico ou teste acústico nesta entrega. Os formatos dos comandos vêm dos relatos públicos do librespot e do protocolo já implementado.
+- Sem Jam real entre duas contas, Spotify autenticado (Windows ou Android), aparelho físico ou teste acústico nesta entrega. O teste com Spotify real do Windows não rodou porque não havia sessão salva no PC. Os formatos dos comandos vêm dos relatos públicos do librespot e do protocolo já implementado.
 - O anfitrião precisa atualizar o Tonalify. A versão do convidado não importa.
 - Uma música indisponível na região ou na conta do anfitrião continua sendo pulada.
