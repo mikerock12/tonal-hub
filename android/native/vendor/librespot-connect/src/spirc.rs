@@ -11,7 +11,7 @@ use crate::{
         session::UserAttributes,
         spclient::TransferRequest,
     },
-    model::{LoadRequest, PlayingTrack, SpircPlayStatus},
+    model::{LoadRequest, SpircPlayStatus},
     playback::{
         mixer::Mixer,
         player::{Player, PlayerEvent, PlayerEventChannel},
@@ -45,6 +45,8 @@ use tokio::{sync::mpsc, time::sleep};
 
 #[path = "queue_edit.rs"]
 mod queue_edit;
+#[path = "selection.rs"]
+mod selection;
 
 #[derive(Debug, Error)]
 enum SpircError {
@@ -694,7 +696,7 @@ impl SpircTask {
                 self.context_resolver.mark_next_unavailable();
                 self.context_resolver.remove_used_and_invalid();
                 error!("{why}");
-                return false;
+                return self.finish_unresolved_transfer();
             }
             Ok(ctx) => ctx,
         };
@@ -711,7 +713,9 @@ impl SpircTask {
                 }
             }
             Err(why) => {
-                error!("{why}")
+                error!("{why}");
+                self.context_resolver.remove_used_and_invalid();
+                return self.finish_unresolved_transfer();
             }
         }
 
@@ -1153,60 +1157,11 @@ impl SpircTask {
             }
             // modification and update of the connect_state
             Transfer(transfer) => {
-                let retain=transfer.options.retain_session.as_deref().is_some_and(|s|s=="true"||s==self.session.session_id());
+                let retain=selection::retains_session(&transfer.options,&self.session.session_id());
                 self.handle_transfer(transfer.data.expect("by condition checked"),retain)?;
                 return self.notify().await;
             }
-            Play(mut play) => {
-                if !self.connect_state.is_active() {
-                    self.handle_activate()
-                }
-
-                let context = match play.context.uri {
-                    Some(s) => PlayContext::Uri(s),
-                    None if !play.context.pages.is_empty() => PlayContext::Tracks(
-                        play.context
-                            .pages
-                            .iter()
-                            .cloned()
-                            .flat_map(|p| p.tracks)
-                            .flat_map(|t| t.uri)
-                            .collect(),
-                    ),
-                    None => Err(SpircError::NoUri("context"))?,
-                };
-
-                let context_options = play
-                    .options
-                    .player_options_override
-                    .map(Into::into)
-                    .map(LoadContextOptions::Options);
-
-                let fallback_index = play
-                    .options
-                    .skip_to
-                    .as_ref()
-                    .and_then(|s| s.track_index)
-                    .map(|i| i as usize);
-
-                self.handle_load(
-                    LoadRequest {
-                        context,
-                        options: LoadRequestOptions {
-                            start_playing: true,
-                            seek_to: play.options.seek_to.unwrap_or_default(),
-                            playing_track: play.options.skip_to.and_then(|s| s.try_into().ok()),
-                            context_options,
-                            keep_playing_track: false,
-                        },
-                    },
-                    play.context.pages.pop(),
-                    fallback_index,
-                )
-                .await?;
-
-                self.connect_state.set_origin(play.play_origin)
-            }
+            Play(play) => self.handle_play_command(*play).await?,
             Pause(_) => self.handle_pause(),
             SeekTo(seek_to) => {
                 // for some reason the position is stored in value, not in position
@@ -1218,6 +1173,9 @@ impl SpircTask {
                 self.handle_repeat_context(repeat_context.value)?
             }
             SetRepeatingTrack(repeat_track) => self.handle_repeat_track(repeat_track.value),
+            AddToQueue(add_to_queue) if add_to_queue.track.uri.is_empty() => {
+                Err(SpircError::NoUri("queued track"))?
+            }
             AddToQueue(add_to_queue) => {
                 self.connect_state.add_to_queue(add_to_queue.track, true);
                 self.refresh_preload();
@@ -1240,7 +1198,7 @@ impl SpircTask {
                     self.handle_shuffle(shuffle)?;
                 }
             }
-            SkipNext(skip_next) => self.handle_next(skip_next.track.map(|t| t.uri))?,
+            SkipNext(skip_next) => self.handle_skip_to(skip_next.track)?,
             SkipPrev(_) => self.handle_prev()?,
             Resume(_) if matches!(self.play_status, SpircPlayStatus::Stopped) => {
                 self.load_track(true, 0)?
@@ -1250,147 +1208,6 @@ impl SpircTask {
 
         self.update_state = true;
         Ok(())
-    }
-
-    fn handle_transfer(&mut self, mut transfer: TransferState,retain_session:bool) -> Result<(), Error> {
-        // A Jam queue update can transfer the entire session back to its host.
-        // Keep this separate from an actual handoff or a new selection.
-        let old_track=self.connect_state.current_track(|t|t.clone());
-        let incoming=self.connect_state.current_track_from_transfer(&transfer).ok();
-        let keep=retain_session&&self.connect_state.is_active()
-            && matches!(self.play_status,SpircPlayStatus::Playing{..}|SpircPlayStatus::Paused{..})
-            && incoming.as_ref().is_some_and(|t|!old_track.uri.is_empty()&&t.uri==old_track.uri&&(old_track.uid.is_empty()||t.uid.is_empty()||old_track.uid==t.uid));
-        let kept_position=if keep{self.position()}else{0};
-        let mut ctx_uri = match transfer.current_session.context.uri {
-            None => Err(SpircError::NoUri("transfer context"))?,
-            // can apparently happen when a state is transferred and was started with "uris" via the api
-            Some(ref uri) if uri == "-" || uri.is_empty() => None,
-            Some(ref uri) => Some(uri.clone()),
-        };
-
-        self.connect_state.reset_context(
-            ctx_uri
-                .as_deref()
-                .map(ResetContext::WhenDifferent)
-                .unwrap_or(ResetContext::Completely),
-        );
-
-        match self.connect_state.current_track_from_transfer(&transfer) {
-            Err(why) => warn!("didn't find initial track: {why}"),
-            Ok(track) => {
-                debug!("found initial track <{}>", track.uri);
-                self.connect_state.set_track(track)
-            }
-        };
-
-        let autoplay = self.connect_state.current_track(|t| t.is_autoplay());
-        if autoplay {
-            ctx_uri = ctx_uri.map(|c| c.replace("station:", ""));
-        }
-
-        let fallback = self.connect_state.current_track(|t| &t.uri).clone();
-        let load_from_context_uri = ctx_uri.is_some();
-
-        match ctx_uri {
-            Some(ref uri) => {
-                self.context_resolver.add(ResolveContext::from_uri(
-                    uri.clone(),
-                    &fallback,
-                    ContextType::Default,
-                    ContextAction::Replace,
-                ));
-            }
-            None => {
-                let all_tracks = transfer
-                    .current_session
-                    .context
-                    .pages
-                    .iter()
-                    .cloned()
-                    .flat_map(|p| p.tracks)
-                    .collect::<Vec<_>>();
-
-                if !all_tracks.is_empty() {
-                    self.load_context_from_tracks(all_tracks)?;
-                } else {
-                    warn!(
-                        "tried to transfer with an invalid state, using fallback as ctx_uri ({fallback})"
-                    );
-                    ctx_uri = Some(fallback.clone())
-                }
-            }
-        };
-
-        self.handle_activate();
-
-        let timestamp = self.now_ms();
-        let state = &mut self.connect_state;
-        state.handle_initial_transfer(&mut transfer, ctx_uri.clone());
-
-        // adjust active context, so resolve knows for which context it should set up the state
-        state.active_context = if autoplay {
-            ContextType::Autoplay
-        } else {
-            ContextType::Default
-        };
-
-        // update position if the track continued playing
-        let transfer_timestamp = transfer.playback.timestamp.unwrap_or_default();
-        let position = match transfer.playback.position_as_of_timestamp {
-            Some(position) if transfer.playback.is_paused.unwrap_or_default() => position.into(),
-            // update position if the track continued playing
-            Some(position) if position > 0 => {
-                let time_since_position_update = timestamp - transfer_timestamp;
-                i64::from(position) + time_since_position_update
-            }
-            _ => 0,
-        };
-
-        let is_playing = !transfer.playback.is_paused();
-
-        if self.connect_state.current_track(|t| t.is_autoplay()) || autoplay {
-            if let Some(ctx_uri) = ctx_uri {
-                debug!("currently in autoplay context, async resolving autoplay for {ctx_uri}");
-                self.context_resolver.add(ResolveContext::from_uri(
-                    ctx_uri,
-                    fallback,
-                    ContextType::Autoplay,
-                    ContextAction::Replace,
-                ))
-            } else {
-                warn!("couldn't resolve autoplay context without a context uri");
-            }
-        }
-
-        if load_from_context_uri {
-            self.transfer_state = Some(transfer);
-        } else {
-            match self.connect_state.get_context(ContextType::Default) {
-                Err(why) => {
-                    warn!("continuing transfer in an unknown state. {why}");
-                    self.transfer_state = Some(transfer);
-                }
-                Ok(ctx) => {
-                    let idx = ConnectState::find_index_in_context(ctx, |pt| {
-                        self.connect_state.current_track(|t| pt.uri == t.uri)
-                    })?;
-                    self.connect_state.reset_playback_to_position(Some(idx))?;
-                }
-            }
-        }
-
-        if keep {
-            // The current pause/play state wins over the transferred snapshot.
-            // Updating the following tracks never seeks or restarts this decoder.
-            self.connect_state.update_position(kept_position,self.now_ms());
-            self.connect_state.set_status(&self.play_status);
-            // A Jam guest's track may now be next: preload it instead of the old one.
-            self.refresh_preload();
-            self.update_state=true;
-            Ok(())
-        } else {
-            self.load_track(is_playing, position.try_into()?)
-        }
     }
 
     async fn handle_disconnect(&mut self) -> Result<(), Error> {
@@ -1454,199 +1271,12 @@ impl SpircTask {
         );
     }
 
-    async fn handle_load(
-        &mut self,
-        cmd: LoadRequest,
-        page: Option<ContextPage>,
-        fallback_index: Option<usize>,
-    ) -> Result<(), Error> {
-        let audible_uri=self.connect_state.current_track(|t|t.uri.clone());
-        let pending_recovery=self.buffer_recovery.take();
-        self.connect_state
-            .reset_context(if let PlayContext::Uri(ref uri) = cmd.context {
-                ResetContext::WhenDifferent(uri)
-            } else {
-                ResetContext::Completely
-            });
-
-        self.connect_state.reset_options();
-
-        let autoplay = matches!(cmd.context_options, Some(LoadContextOptions::Autoplay));
-        match cmd.context {
-            PlayContext::Uri(uri) => {
-                self.load_context_from_uri(uri, page.as_ref(), autoplay)
-                    .await?
-            }
-            PlayContext::Tracks(tracks) => self.load_context_from_tracks(tracks)?,
-        }
-
-        let cmd_options = cmd.options;
-
-        self.connect_state.set_active_context(ContextType::Default);
-
-        // for play commands with skip by uid, the context of the command contains
-        // tracks with uri and uid, so we merge the new context with the resolved/existing context
-        self.connect_state.merge_context(page);
-
-        // load here, so that we clear the queue only after we definitely retrieved a new context
-        self.connect_state.clear_next_tracks();
-        self.connect_state.clear_restrictions();
-
-        debug!("play track <{:?}>", cmd_options.playing_track);
-
-        let index = match cmd_options.playing_track {
-            None => None,
-            Some(ref playing_track) => Some(match playing_track {
-                PlayingTrack::Index(i) => Ok(*i as usize),
-                PlayingTrack::Uri(uri) => {
-                    let ctx = self.connect_state.get_context(ContextType::Default)?;
-                    ConnectState::find_index_in_context(ctx, |t| &t.uri == uri)
-                }
-                PlayingTrack::Uid(uid) => {
-                    let ctx = self.connect_state.get_context(ContextType::Default)?;
-                    ConnectState::find_index_in_context(ctx, |t| &t.uid == uid)
-                }
-            }),
-        }
-        .map(|i| {
-            i.unwrap_or_else(|why| {
-                warn!(
-                    "Failed to resolve index by {:?}, using fallback index: {:?} (Error: {why})",
-                    cmd_options.playing_track, fallback_index
-                );
-                fallback_index.unwrap_or_default()
-            })
-        });
-
-        if let Some(LoadContextOptions::Options(ref options)) = cmd_options.context_options {
-            debug!(
-                "loading with shuffle: <{}>, repeat track: <{}> context: <{}>",
-                options.shuffle, options.repeat, options.repeat_track
-            );
-
-            self.connect_state.set_shuffle(options.shuffle);
-            self.connect_state.set_repeat_context(options.repeat);
-            self.connect_state.set_repeat_track(options.repeat_track);
-        }
-
-        if matches!(cmd_options.context_options, Some(LoadContextOptions::Options(ref o)) if o.shuffle)
-        {
-            if let Some(index) = index {
-                self.connect_state.set_current_track(index)?;
-            } else {
-                self.connect_state.set_current_track_random()?;
-            }
-
-            if self.context_resolver.has_next() {
-                self.connect_state.update_queue_revision()
-            } else {
-                self.connect_state.shuffle_new()?;
-                self.add_autoplay_resolving_when_required();
-            }
-        } else {
-            self.connect_state
-                .set_current_track(index.unwrap_or_default())?;
-            self.connect_state.reset_playback_to_position(index)?;
-            self.add_autoplay_resolving_when_required();
-        }
-
-        let keep_audible = cmd_options.keep_playing_track
-            && !audible_uri.is_empty()
-            && self.connect_state.current_track(|t| t.uri == audible_uri)
-            && matches!(self.play_status, SpircPlayStatus::Playing { .. } | SpircPlayStatus::Paused { .. });
-        if keep_audible {
-            // Tonal: a reordered queue must not stop, refetch or seek the
-            // track that is already audible. Only the following order changes.
-            self.buffer_recovery = pending_recovery;
-            let position = self.position();
-            self.connect_state.update_position(position, self.now_ms());
-            let preloaded = match self.play_status {
-                SpircPlayStatus::Playing { ref mut preloading_of_next_track_triggered, .. }
-                | SpircPlayStatus::Paused { ref mut preloading_of_next_track_triggered, .. } => {
-                    std::mem::replace(preloading_of_next_track_triggered, false)
-                }
-                _ => false,
-            };
-            if preloaded {
-                self.handle_preload_next_track();
-            }
-            if cmd_options.start_playing {
-                self.handle_play();
-            }
-            self.connect_state.set_status(&self.play_status);
-        } else if self.connect_state.current_track(MessageField::is_some) {
-            self.load_track(cmd_options.start_playing, cmd_options.seek_to)?;
-        } else {
-            info!("No active track, stopping");
-            self.handle_stop()
-        }
-
-        Ok(())
+    fn take_buffer_recovery(&mut self) -> Option<BufferRecovery> {
+        self.buffer_recovery.take()
     }
 
-    async fn load_context_from_uri(
-        &mut self,
-        context_uri: String,
-        page: Option<&ContextPage>,
-        autoplay: bool,
-    ) -> Result<(), Error> {
-        if !self.connect_state.is_active() {
-            self.handle_activate();
-        }
-
-        let update_context = if autoplay {
-            ContextType::Autoplay
-        } else {
-            ContextType::Default
-        };
-
-        self.connect_state.set_active_context(update_context);
-
-        let fallback = match page {
-            // check that the uri is valid or the page has a valid uri that can be used
-            Some(page) => match ConnectState::find_valid_uri(Some(&context_uri), Some(page)) {
-                Some(ctx_uri) => ctx_uri,
-                None => return Err(SpircError::InvalidUri(context_uri).into()),
-            },
-            // when there is no page, the uri should be valid
-            None => &context_uri,
-        };
-
-        let current_context_uri = self.connect_state.context_uri();
-
-        if current_context_uri == &context_uri && fallback == context_uri {
-            debug!("context <{current_context_uri}> didn't change, no resolving required")
-        } else {
-            debug!("resolving context for load command");
-            self.context_resolver.clear();
-            self.context_resolver.add(ResolveContext::from_uri(
-                &context_uri,
-                fallback,
-                update_context,
-                ContextAction::Replace,
-            ));
-            let context = self.context_resolver.get_next_context(Vec::new).await;
-            self.handle_next_context(context);
-        }
-
-        Ok(())
-    }
-
-    fn load_context_from_tracks(&mut self, tracks: impl Into<ContextPage>) -> Result<(), Error> {
-        const WEB_API_URI: &str = "spotify:web-api";
-        let ctx = Context {
-            // by providing values for uri/url the player in the official client's isn't frozen
-            uri: Some(WEB_API_URI.into()),
-            url: Some(format!("context://{WEB_API_URI}")),
-            pages: vec![tracks.into()],
-            ..Default::default()
-        };
-
-        let _ = self
-            .connect_state
-            .update_context(ctx, ContextType::Default)?;
-
-        Ok(())
+    fn restore_buffer_recovery(&mut self, recovery: Option<BufferRecovery>) {
+        self.buffer_recovery = recovery;
     }
 
     fn handle_play(&mut self) {

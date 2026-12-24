@@ -1,5 +1,9 @@
 use crate::{
-    core::dealer::protocol::SkipTo, protocol::context_player_options::ContextPlayerOptionOverrides,
+    core::dealer::protocol::SkipTo,
+    protocol::{
+        context_player_options::ContextPlayerOptionOverrides, context_track::ContextTrack,
+        player::ProvidedTrack,
+    },
 };
 
 use std::ops::Deref;
@@ -132,21 +136,61 @@ pub enum PlayingTrack {
     Uid(String),
 }
 
-impl TryFrom<SkipTo> for PlayingTrack {
-    type Error = ();
+/// Tonal: everything a controller said about the track it wants to hear.
+///
+/// Current Spotify apps send `"track_uri": ""` next to a valid `track_uid`
+/// (librespot #1795/#1841), so an empty field means "not given". The three
+/// hints are kept together: a wrong guess plays somebody else's song.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub(super) struct RequestedTrack {
+    pub uri: Option<String>,
+    pub uid: Option<String>,
+    pub index: Option<usize>,
+}
 
-    fn try_from(value: SkipTo) -> Result<Self, Self::Error> {
-        // order of checks is important, as the index can be 0, but still has an uid or uri provided,
-        // so we only use the index as last resort
-        if let Some(uri) = value.track_uri {
-            Ok(PlayingTrack::Uri(uri))
-        } else if let Some(uid) = value.track_uid {
-            Ok(PlayingTrack::Uid(uid))
-        } else if let Some(index) = value.track_index {
-            Ok(PlayingTrack::Index(index))
-        } else {
-            Err(())
+impl RequestedTrack {
+    fn new(uri: Option<String>, uid: Option<String>, index: Option<u32>) -> Self {
+        Self {
+            uri: uri.filter(|uri| !uri.is_empty()),
+            uid: uid.filter(|uid| !uid.is_empty()),
+            index: index.map(|index| index as usize),
         }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.uri.is_none() && self.uid.is_none() && self.index.is_none()
+    }
+
+    pub fn names_track(&self) -> bool {
+        self.uri.is_some() || self.uid.is_some()
+    }
+}
+
+impl From<SkipTo> for RequestedTrack {
+    fn from(value: SkipTo) -> Self {
+        Self::new(value.track_uri, value.track_uid, value.track_index)
+    }
+}
+
+impl From<PlayingTrack> for RequestedTrack {
+    fn from(value: PlayingTrack) -> Self {
+        match value {
+            PlayingTrack::Index(index) => Self::new(None, None, Some(index)),
+            PlayingTrack::Uri(uri) => Self::new(Some(uri), None, None),
+            PlayingTrack::Uid(uid) => Self::new(None, Some(uid), None),
+        }
+    }
+}
+
+impl From<&ProvidedTrack> for RequestedTrack {
+    fn from(value: &ProvidedTrack) -> Self {
+        Self::new(Some(value.uri.clone()), Some(value.uid.clone()), None)
+    }
+}
+
+impl From<&ContextTrack> for RequestedTrack {
+    fn from(value: &ContextTrack) -> Self {
+        Self::new(value.uri.clone(), value.uid.clone(), None)
     }
 }
 

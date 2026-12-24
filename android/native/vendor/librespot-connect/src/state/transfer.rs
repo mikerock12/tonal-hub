@@ -18,7 +18,11 @@ impl ConnectState {
     ) -> Result<ProvidedTrack, Error> {
         let track = if transfer.queue.is_playing_queue.unwrap_or_default() {
             debug!("transfer track was used from the queue");
-            transfer.queue.tracks.first()
+            transfer
+                .queue
+                .tracks
+                .first()
+                .or(transfer.playback.current_track.as_ref())
         } else {
             debug!("transfer track was the current track");
             transfer.playback.current_track.as_ref()
@@ -124,7 +128,9 @@ impl ConnectState {
             Some(track) => track.clone(),
         };
 
-        let context_ty = if self.current_track(|t| t.is_from_autoplay()) {
+        let context_ty = if self.current_track(|t| t.is_from_autoplay())
+            && self.get_context(ContextType::Autoplay).is_ok()
+        {
             ContextType::Autoplay
         } else {
             ContextType::Default
@@ -138,7 +144,9 @@ impl ConnectState {
         let current_index = match transfer.current_session.current_uid.as_ref() {
             Some(uid) if track.is_queue() => Self::find_index_in_context(ctx, |c| &c.uid == uid)
                 .map(|i| if i > 0 { i - 1 } else { i }),
-            _ => Self::find_index_in_context(ctx, |c| c.uri == track.uri || c.uid == track.uid),
+            // the uid tells repeated tracks apart, so it goes first
+            _ => Self::find_index_in_context(ctx, |c| c.uid == track.uid && c.uri == track.uri)
+                .or_else(|_| Self::find_index_in_context(ctx, |c| c.uri == track.uri)),
         };
 
         debug!(
@@ -162,26 +170,13 @@ impl ConnectState {
             self.shuffling_context()
         );
 
-        for (i, track) in transfer.queue.tracks.iter().enumerate() {
-            if transfer.queue.is_playing_queue.unwrap_or_default() && i == 0 {
-                // if we are currently playing from the queue,
-                // don't add the first queued item, because we are currently playing that item
-                continue;
-            }
-
-            if let Ok(queued_track) = self.context_to_provided_track(
-                track,
-                Some(self.context_uri()),
-                None,
-                None,
-                Some(Provider::Queue),
-            ) {
-                self.add_to_queue(queued_track, false);
-            }
-        }
+        self.merge_transfer_queue(&transfer);
 
         if self.shuffling_context() {
-            self.set_current_track(current_index.unwrap_or_default())?;
+            // Tonal: a track outside of the context stays; it isn't swapped for the first one
+            if let Some(current_index) = current_index {
+                self.set_current_track(current_index)?;
+            }
             self.set_shuffle(true);
 
             match self.transfer_shuffle.take() {
@@ -189,7 +184,7 @@ impl ConnectState {
                 Some(state) => self.shuffle_restore(state),
             }?
         } else {
-            self.reset_playback_to_position(current_index)?;
+            self.continue_from_context(current_index)?;
         }
 
         self.update_restrictions();

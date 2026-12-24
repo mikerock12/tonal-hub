@@ -1,5 +1,6 @@
 pub(super) mod context;
 mod handle;
+pub(super) mod locate;
 mod metadata;
 mod options;
 pub(super) mod provider;
@@ -30,9 +31,9 @@ use crate::{
 use log::LevelFilter;
 use protobuf::{EnumOrUnknown, MessageField};
 use std::{
-    collections::hash_map::DefaultHasher,
+    collections::{VecDeque, hash_map::DefaultHasher},
     hash::{Hash, Hasher},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use thiserror::Error;
 
@@ -105,7 +106,7 @@ impl Default for ConnectConfig {
     }
 }
 
-#[derive(Default, Debug)]
+#[derive(Default, Debug, Clone)]
 pub(super) struct ConnectState {
     /// the entire state that is updated to the remote server
     request: PutStateRequest,
@@ -131,6 +132,14 @@ pub(super) struct ConnectState {
 
     /// The volume adjustment per step when handling individual volume adjustments.
     pub volume_step_size: u16,
+
+    /// Tonal: the current track was requested by its uri, but isn't part of the
+    /// context pages loaded so far. The following tracks are placed once it is.
+    unanchored: bool,
+    /// Tonal: queue items another device added a moment ago (uid, when)
+    recent_queue: Vec<(String, Instant)>,
+    /// Tonal: queue items (uid) known at each of the last published revisions
+    queue_history: VecDeque<(String, Vec<String>)>,
 }
 
 impl ConnectState {
@@ -215,6 +224,9 @@ impl ConnectState {
     fn reset(&mut self) {
         self.set_active(false);
         self.queue_count = 0;
+        self.unanchored = false;
+        self.recent_queue.clear();
+        self.queue_history.clear();
 
         // preserve the session_id
         let session_id = self.player().session_id.clone();
@@ -386,7 +398,8 @@ impl ConnectState {
         self.next_tracks()
             .iter()
             .for_each(|t| t.uri.hash(&mut state));
-        self.player_mut().queue_revision = state.finish().to_string()
+        self.player_mut().queue_revision = state.finish().to_string();
+        self.remember_queue_revision();
     }
 
     pub fn reset_playback_to_position(&mut self, new_index: Option<usize>) -> Result<(), Error> {
@@ -395,6 +408,7 @@ impl ConnectState {
             self.active_context, self.fill_up_context
         );
 
+        self.unanchored = false;
         let new_index = new_index.unwrap_or(0);
         self.update_current_index(|i| i.track = new_index as u32);
         self.update_context_index(self.active_context, new_index + 1)?;

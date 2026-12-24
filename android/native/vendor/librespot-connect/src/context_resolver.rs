@@ -127,7 +127,7 @@ pub struct ContextResolver {
 }
 
 // time after which an unavailable context is retried
-const RETRY_UNAVAILABLE: Duration = Duration::from_secs(3600);
+const RETRY_UNAVAILABLE: Duration = Duration::from_secs(300);
 
 impl ContextResolver {
     pub(super) fn replace_session(&mut self, session: Session) {
@@ -147,7 +147,9 @@ impl ContextResolver {
         let last_try = self
             .unavailable_contexts
             .get(&resolve)
-            .map(|i| i.duration_since(Instant::now()));
+            // Tonal: `duration_since(now)` was always zero, so a context that failed
+            // once (a dropped connection) stayed unavailable for the whole session.
+            .map(Instant::elapsed);
 
         let last_try = if matches!(last_try, Some(last_try) if last_try > RETRY_UNAVAILABLE) {
             let _ = self.unavailable_contexts.remove(&resolve);
@@ -174,6 +176,12 @@ impl ContextResolver {
         }
 
         self.queue.push_back(resolve)
+    }
+
+    /// Tonal: an explicit selection always asks again, even if it failed before.
+    pub fn add_requested(&mut self, resolve: ResolveContext) {
+        let _ = self.unavailable_contexts.remove(&resolve);
+        self.add(resolve)
     }
 
     pub fn add_list(&mut self, resolve: Vec<ResolveContext>) {
@@ -320,11 +328,15 @@ impl ContextResolver {
             }
         }
 
+        // Tonal: the audible track was not in the first page; now it may be.
+        let anchor = state.pending_anchor();
         let active_ctx = state.get_context(state.active_context);
         let res = if let Some(transfer_state) = transfer_state.take() {
             state.finish_transfer(transfer_state)
         } else if state.shuffling_context() && next.update == ContextType::Default {
             state.shuffle_new()
+        } else if anchor.is_some() {
+            state.reset_playback_to_position(anchor)
         } else if matches!(active_ctx, Ok(ctx) if ctx.index.track == 0) {
             // has context, and context is not touched
             // when the index is not zero, the next index was already evaluated elsewhere
@@ -334,7 +346,7 @@ impl ContextResolver {
             })
             .ok();
 
-            state.reset_playback_to_position(idx)
+            state.continue_from_context(idx)
         } else {
             state.fill_up_next_tracks()
         };
