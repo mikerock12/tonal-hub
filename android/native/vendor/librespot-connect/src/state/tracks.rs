@@ -237,18 +237,26 @@ impl<'ct> ConnectState {
         // a mass queue addition
         // Tonal: an item that keeps its place in the queue keeps its uid too. The other
         // devices of a Jam still refer to it (skip, reorder) by the uid they know.
-        let mut known = self.queue_uids();
+        let mut known = self
+            .next_tracks()
+            .iter()
+            .filter(|t| t.is_queue())
+            .map(|t| (t.uid.clone(), t.uri.clone()))
+            .collect::<Vec<_>>();
         tracks
             .iter_mut()
             .filter(|t| t.is_from_queue() || t.is_queue())
             .for_each(|t| {
                 t.set_provider(Provider::Queue);
-                if let Some(position) = known.iter().position(|uid| uid == &t.uid) {
+                // the same number with another song comes from the queue of another device
+                let position = known
+                    .iter()
+                    .position(|(uid, uri)| uid == &t.uid && (uri == &t.uri || t.uri.is_empty()));
+                if let Some(position) = position {
                     known.swap_remove(position);
                     return;
                 }
-                t.uid = format!("q{}", self.queue_count);
-                self.queue_count += 1;
+                t.uid = self.next_queue_uid();
             });
 
         // when you drag 'n drop the current track in the queue view into the "Next from: ..."
@@ -414,8 +422,7 @@ impl<'ct> ConnectState {
     }
 
     pub fn add_to_queue(&mut self, mut track: ProvidedTrack, rev_update: bool) {
-        track.uid = format!("q{}", self.queue_count);
-        self.queue_count += 1;
+        track.uid = self.next_queue_uid();
         self.remember_addition(&track.uid);
 
         track.set_provider(Provider::Queue);

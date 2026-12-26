@@ -10,6 +10,10 @@ A base original C++/Qt e a integração inicial Spotify são de Matheus. As
 extensões deste fork preservam os [créditos](CREDITS.md) e a [licença MIT](LICENSE).
 As entregas pessoais não são releases oficiais do projeto original ou do Spotify.
 
+**0.26.4 · Jam: a escolha do convidado, agora também pela sessão da Jam**
+
+A Jam pode mandar a escolha do convidado como atualização da sessão inteira, e nesse formato a 0.26.3 ainda podia tocar outra música. O motor agora segue a música pedida, tenta de novo se ela não carregar e guarda um registro que o anfitrião pode compartilhar no Android. [Causas, regras e testes](docs/JAM_GUEST_SELECTION_0264.md).
+
 **0.26.3 · Jam: a música escolhida e a fila dos convidados**
 
 Quando um convidado da Jam escolhe uma música, o Tonalify toca exatamente ela, e não outra da mesma banda. As músicas que os convidados põem na fila deixam de sumir quando várias pessoas mexem juntas. Vale no Windows e no Android; basta atualizar o aparelho do anfitrião. [Causas, regras e testes](docs/JAM_GUEST_SELECTION_0263.md).

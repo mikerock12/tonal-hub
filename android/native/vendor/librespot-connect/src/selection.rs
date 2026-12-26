@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::{
-    core::dealer::protocol::{PlayCommand, TransferOptions},
+    core::dealer::protocol::{Command, PlayCommand, Request, SkipTo, TransferOptions},
     model::RequestedTrack,
     protocol::{context_track::ContextTrack, player::ProvidedTrack},
     state::locate::{find_row, is_jam_context, is_session_context},
@@ -20,6 +20,111 @@ pub(super) fn retains_session(options: &TransferOptions, session_id: &str) -> bo
         .retain_session
         .as_deref()
         .is_some_and(|s| s == "true" || s == "retain_original" || s == session_id)
+}
+
+/// A guest who chooses a song while the Jam is paused wants to hear it
+pub(super) fn restored(mut transfer: TransferState, options: &TransferOptions) -> TransferState {
+    if options.restore_paused.as_deref() == Some("resume") {
+        if let Some(playback) = transfer.playback.as_mut() {
+            playback.is_paused = Some(false)
+        }
+    }
+    transfer
+}
+
+/// How often a track is loaded again before another one plays instead. A single lost
+/// answer of the service used to replace the song of a guest by the next one.
+const LOAD_RETRIES: u8 = 2;
+
+#[derive(Default)]
+pub(super) struct LoadAttempt {
+    failures: u8,
+    natural: bool,
+    failed_preload: Option<String>,
+}
+
+/// What a device asked for, for the private log. No names, accounts or addresses of devices.
+pub(super) fn describe(request: &Request) -> Option<String> {
+    let given = |text: Option<&str>| match text {
+        Some(text) if !text.is_empty() => text.chars().take(64).collect::<String>(),
+        _ => "-".to_owned(),
+    };
+    let row = |uri: Option<&str>, uid: Option<&str>| format!("{} uid={}", given(uri), given(uid));
+    let what = match &request.command {
+        Command::Play(play) => {
+            let skip_to = play.options.skip_to.clone().unwrap_or_default();
+            format!(
+                "play context={} rows={} track={} index={:?} page={:?}",
+                given(play.context.uri.as_deref()),
+                page_rows(&play.context).len(),
+                row(skip_to.track_uri.as_deref(), skip_to.track_uid.as_deref()),
+                skip_to.track_index,
+                skip_to.page_index,
+            )
+        }
+        Command::Transfer(command) => {
+            let transfer = command.data.as_ref()?;
+            let current = transfer.playback.current_track.as_ref();
+            let head = transfer.queue.tracks.first();
+            format!(
+                "transfer retain={} restore={} context={} rows={} track={} queue={} playing_queue={} head={}",
+                given(command.options.retain_session.as_deref()),
+                given(command.options.restore_paused.as_deref()),
+                given(transfer.current_session.context.uri.as_deref()),
+                page_rows(&transfer.current_session.context).len(),
+                row(current.and_then(|t| t.uri.as_deref()), current.and_then(|t| t.uid.as_deref())),
+                transfer.queue.tracks.len(),
+                transfer.queue.is_playing_queue.unwrap_or_default(),
+                row(head.and_then(|t| t.uri.as_deref()), head.and_then(|t| t.uid.as_deref())),
+            )
+        }
+        Command::SkipNext(skip) => match skip.track.as_ref() {
+            Some(track) => format!("skip_next track={}", row(Some(&track.uri), Some(&track.uid))),
+            None => "skip_next".to_owned(),
+        },
+        Command::AddToQueue(add) => format!("add_to_queue track={}", given(Some(&add.track.uri))),
+        Command::SetQueue(set) => format!(
+            "set_queue rows={} first={}",
+            set.next_tracks.len(),
+            given(set.next_tracks.first().map(|t| t.uri.as_str())),
+        ),
+        Command::Unknown(_) => "unknown command".to_owned(),
+        _ => return None,
+    };
+    let jam = request.sent_by_device_id.starts_with("social-connect");
+    Some(format!("{} {what}", if jam { "[Jam]" } else { "[aparelho]" }))
+}
+
+/// A position counts in the list the other device showed. If that list came along, it
+/// names the song; our own list can be sorted differently.
+fn requested_in(
+    skip_to: Option<SkipTo>,
+    context: &Context,
+) -> Result<Option<RequestedTrack>, Error> {
+    let Some(skip_to) = skip_to else {
+        return Ok(None);
+    };
+    let page = skip_to.page_index.unwrap_or_default() as usize;
+    let row = skip_to.track_index.and_then(|index| {
+        let page = context.pages.get(page)?;
+        page.tracks.get(index as usize)
+    });
+    let mut requested = RequestedTrack::from(skip_to);
+    if !requested.names_track() && requested.index.is_some() {
+        if let Some(row) = row {
+            requested = RequestedTrack {
+                index: requested.index,
+                ..RequestedTrack::from(row)
+            };
+        }
+        if page > 0 && !requested.names_track() {
+            return Err(Error::not_found("the page of the requested track is unknown"));
+        }
+    }
+    if page > 0 {
+        requested.index = None;
+    }
+    Ok(Some(requested).filter(|requested| !requested.is_empty()))
 }
 
 fn page_rows(context: &Context) -> Vec<ContextTrack> {
@@ -55,11 +160,7 @@ impl SpircTask {
         }
 
         let rows = page_rows(&play.context);
-        let requested = play
-            .options
-            .skip_to
-            .map(RequestedTrack::from)
-            .filter(|requested| !requested.is_empty());
+        let requested = requested_in(play.options.skip_to, &play.context)?;
 
         let context = match play.context.uri.filter(|uri| !uri.is_empty() && uri != "-") {
             Some(uri) => PlayContext::Uri(uri),
@@ -104,7 +205,8 @@ impl SpircTask {
         let requested = track
             .as_ref()
             .map(RequestedTrack::from)
-            .filter(RequestedTrack::names_track);
+            .filter(RequestedTrack::names_track)
+            .or_else(|| self.connect_state.take_wanted_next());
         let Some(requested) = requested else {
             return self.handle_next(None);
         };
@@ -144,11 +246,7 @@ impl SpircTask {
             if let Some(row) = find_row(&rows, requested) {
                 requested.uri = row.uri.clone();
             }
-            let known = self.connect_state.known_track(&RequestedTrack {
-                uri: None,
-                index: None,
-                ..requested.clone()
-            });
+            let known = self.connect_state.known_occurrence(requested);
             known_uid = known.is_some();
             if requested.uri.is_none() {
                 requested.uri = known.map(|track| track.uri);
@@ -356,7 +454,10 @@ impl SpircTask {
             self.load_context_from_tracks(rows.to_vec())?;
             index = position(self)?;
         }
-        if index.is_none() {
+        // a list of songs can be sorted differently on every device, an album can't
+        let same_order = requested.uid.is_none()
+            || self.connect_state.context_uri().starts_with("spotify:album:");
+        if index.is_none() && same_order {
             index = self
                 .connect_state
                 .get_context(ContextType::Default)?
@@ -492,6 +593,11 @@ impl SpircTask {
             .current_track_from_transfer(&transfer)
             .inspect_err(|why| warn!("didn't find initial track: {why}"))
             .ok();
+        let named = transfer.playback.current_track.as_ref().map(RequestedTrack::from);
+        if incoming.is_none() && active && named.is_some_and(|named| named.names_track()) {
+            // nobody knows this uid: the running song stays instead of a random one
+            return Err(Error::not_found("the transferred track is unknown"));
+        }
         let same_track = !old_uri.is_empty()
             && incoming.as_ref().is_some_and(|track| track.uri == old_uri);
         let retained = retain_session && active;
@@ -500,12 +606,18 @@ impl SpircTask {
         let kept_position = if keep { self.position() } else { 0 };
         // the update a Jam sends when somebody leaves must not start a stopped player
         let is_playing = !transfer.playback.is_paused() && !(retained && same_track);
-        let position = transfer_position(
-            transfer.playback.position_as_of_timestamp,
-            transfer.playback.is_paused(),
-            transfer.playback.timestamp.unwrap_or_default(),
-            self.now_ms(),
-        );
+        // The clock of a Jam can still count from the previous song: the choice of a guest
+        // would start past its end, and the next song would play instead.
+        let position = if retained && !same_track {
+            0
+        } else {
+            transfer_position(
+                transfer.playback.position_as_of_timestamp,
+                transfer.playback.is_paused(),
+                transfer.playback.timestamp.unwrap_or_default(),
+                self.now_ms(),
+            )
+        };
 
         let rows = page_rows(&transfer.current_session.context);
         let ctx_uri = transfer
@@ -569,7 +681,7 @@ impl SpircTask {
         );
         if let Some(track) = incoming {
             debug!("found initial track <{}>", track.uri);
-            self.connect_state.set_track(track)
+            self.connect_state.set_transferred_track(track)
         }
 
         let autoplay = self.connect_state.current_track(|t| t.is_autoplay());
@@ -631,6 +743,43 @@ impl SpircTask {
             ContextType::Default
         };
         self.transfer_state = Some(transfer);
+        Ok(())
+    }
+
+    /// Events of the previous track that are still on their way must not end this one
+    pub(super) fn begin_load(&mut self, natural: bool) {
+        self.play_request_id = None;
+        self.attempt = LoadAttempt {
+            natural,
+            ..Default::default()
+        };
+        self.connect_state.forget_unavailable();
+    }
+
+    pub(super) fn handle_failed_load(&mut self, track_id: &SpotifyUri) -> Result<(), Error> {
+        let uri = track_id.to_uri()?;
+        let is_current = self.connect_state.current_track(|t| t.uri == uri);
+        if is_current && self.attempt.failures < LOAD_RETRIES {
+            let failures = self.attempt.failures + 1;
+            let start_playing = !matches!(
+                self.play_status,
+                SpircPlayStatus::LoadingPause { .. } | SpircPlayStatus::Paused { .. }
+            );
+            warn!("Tonal: <{uri}> could not be loaded, trying again ({failures}/{LOAD_RETRIES})");
+            let position = self.position();
+            self.load_track_kind(start_playing, position, self.attempt.natural)?;
+            self.attempt.failures = failures;
+            return Ok(());
+        }
+        if !is_current && self.attempt.failed_preload.as_ref() != Some(&uri) {
+            // only prepared in advance: it is loaded again when its turn comes
+            self.attempt.failed_preload = Some(uri);
+            return Ok(());
+        }
+        self.handle_unavailable(track_id)?;
+        if is_current {
+            self.handle_next(None)?
+        }
         Ok(())
     }
 

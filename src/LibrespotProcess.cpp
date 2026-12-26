@@ -585,8 +585,9 @@ void LibrespotProcess::handleLine(const QString &line) {
   // Aqui o próprio librespot abre uma sessão nova; só avisamos que a reprodução
   // se perdeu. O "Authenticated as" seguinte volta o estado para Ready.
   // Sem chave de áudio (sessão com o canal de chaves travado), o librespot pula
-  // para a próxima a cada ~4 s e varre a fila inteira. Duas faixas seguidas
-  // assim encerram a cascata: reinicia a sessão e retoma pela primeira.
+  // para a próxima a cada ~4 s e varre a fila inteira. Três cargas perdidas
+  // assim (o motor tenta cada faixa três vezes antes de trocar) encerram a
+  // cascata: reinicia a sessão e retoma pela primeira.
   if (line.contains(QLatin1String("Audio key response timeout")))
     m_keyTimeoutClock.start();
   // Só a falta de chave (sessão meio quebrada) conta; faixa de fato
@@ -600,7 +601,7 @@ void LibrespotProcess::handleLine(const QString &line) {
       m_loadFailures = 0;
       m_firstFailedTrack = uri;
     }
-    if (++m_loadFailures >= 2) {
+    if (++m_loadFailures >= 3) {
       m_failedTrack = m_firstFailedTrack;
       m_loadFailures = 0;
       m_loadFailureClock.invalidate();

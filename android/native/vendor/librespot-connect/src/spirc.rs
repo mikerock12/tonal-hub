@@ -82,6 +82,7 @@ struct SpircTask {
     connect_established: bool,
 
     play_request_id: Option<u64>,
+    attempt: selection::LoadAttempt,
     play_status: SpircPlayStatus,
     audio_position_ms: u32,
     audio_duration_ms: u32,
@@ -249,6 +250,7 @@ impl Spirc {
             connect_established: false,
 
             play_request_id: None,
+            attempt: Default::default(),
             play_status: SpircPlayStatus::Stopped,
             audio_position_ms: 0,
             audio_duration_ms: 0,
@@ -962,10 +964,7 @@ impl SpircTask {
                     recovery.retry_at=tokio::time::Instant::now()+Duration::from_secs(5);
                     return Ok(());
                 }
-                self.handle_unavailable(&track_id)?;
-                if self.connect_state.current_track(|t| &t.uri) == &track_id.to_uri()? {
-                    self.handle_next(None)?
-                }
+                self.handle_failed_load(&track_id)?;
             }
             _ => return Ok(()),
         }
@@ -1116,7 +1115,13 @@ impl SpircTask {
             request.command, request.sent_by_device_id
         );
 
-        let response = match self.handle_request(request).await {
+        let described = selection::describe(&request);
+        let result = self.handle_request(request).await;
+        if let Some(described) = described {
+            info!("Tonal pedido {described} => {} tocando={}", if result.is_ok() {"ok"} else {"falha"},
+                self.connect_state.current_track(|t| t.uri.clone()));
+        }
+        let response = match result {
             Ok(_) => Reply::Success,
             Err(why) => {
                 error!("failed to handle request: {why}");
@@ -1158,7 +1163,8 @@ impl SpircTask {
             // modification and update of the connect_state
             Transfer(transfer) => {
                 let retain=selection::retains_session(&transfer.options,&self.session.session_id());
-                self.handle_transfer(transfer.data.expect("by condition checked"),retain)?;
+                let data=selection::restored(transfer.data.expect("by condition checked"),&transfer.options);
+                self.handle_transfer(data,retain)?;
                 return self.notify().await;
             }
             Play(play) => self.handle_play_command(*play).await?,
@@ -1663,6 +1669,7 @@ impl SpircTask {
 
         let current_uri = self.connect_state.current_track(|t| &t.uri);
         let id = SpotifyUri::from_uri(current_uri)?;
+        self.begin_load(natural);
         if natural {self.player.load_natural(id,start_playing,position_ms);}
         else {self.player.load(id, start_playing, position_ms);}
 
