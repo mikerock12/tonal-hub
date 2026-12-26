@@ -1,0 +1,54 @@
+{
+  "version": "0.26.4",
+  "androidVersionCode": 77,
+  "release": "https://github.com/mikerock12/tonal-hub/releases/tag/v0.26.4",
+  "productCommit": "ba4350d",
+  "productMerge": "5823195d82dbbcf201a5ec47522d4cd2e52574e1",
+  "pullRequest": 123,
+  "assets": [
+    {
+      "name": "SHA256SUMS.txt",
+      "sha256": "c2f1d70e8d14a2048d1f79609fb756978ebdef373dfc7ea3ae9f72fc10428267",
+      "bytes": 402
+    },
+    {
+      "name": "Tonal-Android-0.26.4-arm64-v8a.apk",
+      "sha256": "097fad6ecc96f9e84120f7aab2e0a7586648e465e5c07f691ff18adba8cccdba",
+      "bytes": 40754012
+    },
+    {
+      "name": "Tonal-Android-0.26.4-local.apk",
+      "sha256": "72cedea9434f7c05589ddc370fc5961549fc8945b9a16511fc257c0a226cfa19",
+      "bytes": 64106403
+    },
+    {
+      "name": "Tonal-Hub-0.26.4-local.zip",
+      "sha256": "28ff9398c35e9d31961bb8bfff4b79df19b11106695de1bdac77fe23ef07ad53",
+      "bytes": 135640968
+    },
+    {
+      "name": "Tonal-Hub-0.26.4.0-Windows-x64-Setup.exe",
+      "sha256": "fa9a66b11f9340f29321e567eb11562fada4e29a023ede49734a71868021e914",
+      "bytes": 100212716
+    }
+  ],
+  "remoteDigests": "Digests da API do GitHub iguais aos locais.",
+  "androidCertificateSha256": "464ae7cf34f4f145541569db215f8fcdef5deda1be31921d8e366eed20aa22c2",
+  "alignment16KiB": true,
+  "portal": {
+    "pullRequest": 176,
+    "merge": "f98bb10cff3c646193349f63f434df4fbd656f00",
+    "worker": "03a4e8f9-0631-4256-915f-979622b408d4",
+    "verify": "npm run verify local 74 de 74, npm audit sem vulnerabilidades. O Actions não iniciou por cobrança da conta. Produção: APIs, tamanhos, hashes, redirects e catálogo conferidos; /server/download 401."
+  },
+  "backup": {
+    "tonalFolder": "1yeQaIR5HjoGmcLmRB1InLtspa5t9tXWY",
+    "tonalFiles": 16,
+    "tonalBytes": 422791450,
+    "portalFolder": "1b6IAmyJ9wDoCvETLTF9VsguQbauKAuxv",
+    "portalFiles": 4,
+    "portalBytes": 117335785,
+    "note": "Google Drive Desktop. SHA-256, CRC, clone e git fsck conferidos localmente; tamanhos dos pacotes e acesso privado conferidos na nuvem. Sem credenciais nem dados de telefone."
+  },
+  "notRebuiltByLaterDocs": "Commits documentais posteriores não significam rebuild."
+}
