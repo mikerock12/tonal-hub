@@ -56,6 +56,8 @@ final class JamClient implements AutoCloseable {
     void check(){if(closed||busy||active()||!host.isForeground()||!NativeBridge.ready)return;long now=SystemClock.elapsedRealtime();if(lastCheck!=0&&now-lastCheck<120000)return;lastCheck=now;request("current",null);}
     /** Share sheet chosen by the user; nothing is sent automatically. */
     private void shareInvite(){String link=session.optString("link");if(link.isEmpty()||closed)return;Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,"Entre no meu Jam no Spotify: "+link);try{host.startActivity(Intent.createChooser(send,"Convidar para o Jam"));}catch(ActivityNotFoundException e){host.notice("Convite copiado");}}
+    /** Share sheet chosen by the user: which song each request named and which one played. Nothing is sent automatically. */
+    private void shareLog(){Diagnostics.initializeIfAbsent(host,"tonalify");Diagnostics.jamLog(text->main.post(()->{if(closed)return;if(text.isEmpty()){host.notice("Nenhum pedido registrado ainda.");return;}Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT,"Registro da Jam").putExtra(Intent.EXTRA_TEXT,"Tonalify "+BuildConfig.VERSION_NAME+" • registro da Jam\n"+text);try{host.startActivity(Intent.createChooser(send,"Compartilhar registro da Jam"));}catch(ActivityNotFoundException e){host.notice("Nenhum aplicativo para compartilhar.");}}));}
     void show(){
         LinearLayout content=ui.column();ui.pad(content,18,12);content.addView(ui.text("Iniciar Jam cria a sessão; seus amigos entram pelo convite (link). Ao iniciar, o Tonalify abre o compartilhamento para você escolher para quem enviar. A entrada é informada, sem aprovação prévia. Protocolo experimental.",14,Ui.MUTED));
         TextView state=ui.text(status,15,Ui.TEXT);content.addView(state);LinearLayout controls=ui.row();
@@ -72,6 +74,8 @@ final class JamClient implements AutoCloseable {
             else if(token.startsWith("spotify:socialsession:"))token=token.substring(22);
             if(token==null||!token.matches("[A-Za-z0-9_-]{6,512}")){host.notice("Use um convite open.spotify.com/socialsession ou o código do Jam.");return;}request("join",token);
         });content.addView(join);content.addView(ui.text("O Spotify pode exigir Premium. Avisos mostram a autoria apenas quando identificada pelo serviço. Nenhum convite é enviado automaticamente.",12,Ui.MUTED));
+        TextView log=ui.action("Compartilhar registro da Jam",this::shareLog);content.addView(log);
+        content.addView(ui.text("O registro mostra as músicas pedidas e as que tocaram, sem nomes nem contas. Use se tocar uma música diferente da escolhida.",12,Ui.MUTED));
         ScrollView scroll=new ScrollView(host);scroll.addView(content);dialog=new AlertDialog.Builder(host).setTitle("Jam com amigos").setView(scroll).setPositiveButton("Fechar",null).create();
         redraw=()->{state.setText(status);start.setEnabled(!busy&&!active());refresh.setEnabled(!busy);join.setEnabled(!busy);leave.setVisibility(active()?View.VISIBLE:View.GONE);leave.setEnabled(!busy);copy.setVisibility(session.optString("link").isEmpty()?View.GONE:View.VISIBLE);share.setVisibility(copy.getVisibility());members.removeAllViews();for(Object v:MusicStore.values(MusicStore.array(session,"members")))members.addView(ui.text(((JSONObject)v).optString("name"),16,Ui.TEXT));};
         dialog.setOnDismissListener(d->{redraw=()->{};dialog=null;});dialog.show();redraw.run();request("current",null);

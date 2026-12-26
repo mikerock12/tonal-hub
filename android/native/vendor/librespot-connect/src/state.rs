@@ -140,6 +140,8 @@ pub(super) struct ConnectState {
     recent_queue: Vec<(String, Instant)>,
     /// Tonal: queue items (uid) known at each of the last published revisions
     queue_history: VecDeque<(String, Vec<String>)>,
+    /// Tonal: the song (uid) a late edit put first, before `skip_next` without a track
+    wanted_next: Option<(String, Instant)>,
 }
 
 impl ConnectState {
@@ -227,6 +229,7 @@ impl ConnectState {
         self.unanchored = false;
         self.recent_queue.clear();
         self.queue_history.clear();
+        self.wanted_next = None;
 
         // preserve the session_id
         let session_id = self.player().session_id.clone();

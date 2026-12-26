@@ -28,6 +28,8 @@ use std::{
 /// An edit made on another device within this time may not know the last addition yet.
 const RECENT_ADDITION: Duration = Duration::from_secs(8);
 const QUEUE_HISTORY: usize = 16;
+/// "Play now" of some devices is a queue edit followed by a plain skip
+const WANTED_NEXT: Duration = Duration::from_secs(3);
 /// Songs added by people are never cut to make room for context tracks.
 const MAX_QUEUED_TRACKS: usize = 500;
 
@@ -63,11 +65,23 @@ pub fn is_jam_context(uri: &str) -> bool {
     uri.starts_with("spotify:list:jam-list")
 }
 
+/// The uid names this very occurrence. Every device numbers its own queue `q0`, `q1`…,
+/// so an uid that contradicts the uri belongs to a different song.
+fn is_exactly(track: &ProvidedTrack, requested: &RequestedTrack) -> bool {
+    requested.uid.as_deref().is_some_and(|uid| same_uid(&track.uid, uid))
+        && requested.uri.as_deref().is_none_or(|uri| uri == track.uri)
+}
+
 /// The row that carries the uri for a request that only has an uid
 pub fn find_row<'r>(rows: &'r [ContextTrack], requested: &RequestedTrack) -> Option<&'r ContextTrack> {
     let by_uid = requested.uid.as_deref().and_then(|uid| {
-        rows.iter()
-            .find(|row| row.uid.as_deref().is_some_and(|row| same_uid(row, uid)))
+        rows.iter().find(|row| {
+            row.uid.as_deref().is_some_and(|row| same_uid(row, uid))
+                && match (requested.uri.as_deref(), row.uri.as_deref()) {
+                    (Some(uri), Some(row)) => uri == row,
+                    _ => true,
+                }
+        })
     });
     by_uid
         .or_else(|| {
@@ -117,14 +131,14 @@ impl StateContext {
 }
 
 impl ConnectState {
-    /// Any track this device published recently, for requests that only name an uid
-    pub fn known_track(&self, requested: &RequestedTrack) -> Option<ProvidedTrack> {
+    /// Every track this device published recently
+    fn known_tracks(&self) -> Vec<&ProvidedTrack> {
         let player = self.player();
         let contexts = [ContextType::Default, ContextType::Autoplay]
             .into_iter()
             .filter_map(|ty| self.get_context(ty).ok())
             .flat_map(|ctx| ctx.tracks.iter());
-        let rows = player
+        player
             .track
             .as_ref()
             .into_iter()
@@ -132,9 +146,21 @@ impl ConnectState {
             .chain(player.prev_tracks.iter())
             .chain(contexts)
             .filter(|track| !track.uid.starts_with(IDENTIFIER_DELIMITER))
-            .collect::<Vec<_>>();
+            .collect()
+    }
+
+    fn known_track(&self, requested: &RequestedTrack) -> Option<ProvidedTrack> {
+        let rows = self.known_tracks();
         let position = position_of(rows.iter().copied(), requested)?;
         Some(rows[position].clone())
+    }
+
+    /// The occurrence that has the requested uid, without contradicting the uri
+    pub fn known_occurrence(&self, requested: &RequestedTrack) -> Option<ProvidedTrack> {
+        self.known_tracks()
+            .into_iter()
+            .find(|track| is_exactly(track, requested))
+            .cloned()
     }
 
     /// Plays a track of the running session. Returns false when it isn't known and
@@ -146,20 +172,12 @@ impl ConnectState {
         requested: &RequestedTrack,
         outside: Option<ProvidedTrack>,
     ) -> Result<bool, Error> {
-        let by_uid = RequestedTrack {
-            uri: None,
-            uid: requested.uid.clone(),
-            index: None,
-        };
-        let next = position_of(self.next_tracks().iter(), &by_uid);
-        let is_current = |state: &Self, requested: &RequestedTrack| {
-            state.current_track(|t| {
-                t.as_ref()
-                    .is_some_and(|t| position_of(std::iter::once(t), requested).is_some())
-            })
-        };
-
-        if next.is_none() && (is_current(self, &by_uid) || is_current(self, requested)) {
+        let next = self.next_tracks().iter().position(|t| is_exactly(t, requested));
+        let is_current = self.current_track(|t| {
+            t.as_ref()
+                .is_some_and(|t| position_of(std::iter::once(t), requested).is_some())
+        });
+        if next.is_none() && is_current {
             return Ok(true);
         }
 
@@ -222,7 +240,28 @@ impl ConnectState {
         }
         track.remove_context_index();
         self.player_mut().index = MessageField::none();
+        self.set_transferred_track(track);
+    }
+
+    /// Another device numbered this track: its uid must not stand for a song of our queue too
+    pub fn set_transferred_track(&mut self, mut track: ProvidedTrack) {
+        if self.next_tracks().iter().any(|t| t.uid == track.uid) {
+            track.uid = self.next_queue_uid();
+        }
         self.set_track(track);
+    }
+
+    /// A number for the queue that neither the current nor a following track has
+    pub(super) fn next_queue_uid(&mut self) -> String {
+        loop {
+            let uid = format!("q{}", self.queue_count);
+            self.queue_count += 1;
+            let taken = self.current_track(|t| t.uid == uid)
+                || self.next_tracks().iter().any(|t| t.uid == uid);
+            if !taken {
+                return uid;
+            }
+        }
     }
 
     /// Continues with the context without replacing a current track that isn't in it
@@ -237,7 +276,7 @@ impl ConnectState {
         Ok(())
     }
 
-    fn fill_after(&mut self, next_index: usize) -> Result<(), Error> {
+    pub(super) fn fill_after(&mut self, next_index: usize) -> Result<(), Error> {
         self.update_context_index(self.active_context, next_index)?;
         self.fill_up_context = self.active_context;
         self.clear_next_tracks();
@@ -342,7 +381,11 @@ impl ConnectState {
                 Some(base) => !base.contains(&track.uid),
                 None => self.recently_added(&track.uid),
             })
-            .filter(|track| !edited.iter().any(|e| e.uid == track.uid || e.uri == track.uri))
+            .filter(|track| {
+                !edited.iter().any(|e| {
+                    e.uri == track.uri || (e.uri.is_empty() && e.uid == track.uid)
+                })
+            })
             .cloned()
             .collect()
     }
@@ -401,10 +444,30 @@ impl ConnectState {
 
     /// The chosen queue item is played now, so it leaves the queue
     pub fn take_queued(&mut self, requested: &RequestedTrack) {
-        if let Some(uid) = requested.uid.as_deref() {
-            self.next_tracks_mut()
-                .retain(|t| !(t.is_queue() && same_uid(&t.uid, uid)));
-        }
+        self.next_tracks_mut()
+            .retain(|t| !(t.is_queue() && is_exactly(t, requested)));
+    }
+
+    /// Remembers what the author of a late edit put first: songs they had not seen yet are
+    /// kept before it, but the skip that follows is meant for their own song.
+    pub(super) fn remember_wanted_next(&mut self, known: &[String]) {
+        self.wanted_next = self
+            .next_tracks()
+            .first()
+            .filter(|t| t.is_queue() && !known.contains(&t.uid))
+            .map(|t| (t.uid.clone(), Instant::now()));
+    }
+
+    pub fn take_wanted_next(&mut self) -> Option<RequestedTrack> {
+        let (uid, at) = self.wanted_next.take()?;
+        let track = self.next_tracks().iter().find(|t| t.uid == uid)?;
+        (at.elapsed() < WANTED_NEXT).then(|| track.into())
+    }
+
+    /// An explicit choice is loaded again, even if it failed a moment ago
+    pub fn forget_unavailable(&mut self) {
+        let uri = self.current_track(|t| t.uri.clone());
+        self.unavailable_uri.retain(|unavailable| *unavailable != uri);
     }
 
     /// Puts the missed additions before the item of the late edit: they came first.
@@ -427,7 +490,7 @@ impl ConnectState {
             .filter(|t| t.is_queue())
             .map(|t| (t.uid.clone(), t.uri.clone()))
             .collect::<Vec<_>>();
-        let playing_queue = transfer.queue.is_playing_queue.unwrap_or_default();
+        let playing_queue = self.plays_queue_head(transfer);
         // if we are currently playing from the queue, the first item is the current track
         for track in transfer.queue.tracks.iter().skip(playing_queue.into()) {
             let queued = match self.context_to_provided_track(
@@ -445,7 +508,7 @@ impl ConnectState {
             };
             let position = existing
                 .iter()
-                .position(|(uid, _)| *uid == queued.uid)
+                .position(|(uid, uri)| *uid == queued.uid && *uri == queued.uri)
                 .or_else(|| existing.iter().position(|(_, uri)| *uri == queued.uri));
             if let Some(position) = position {
                 existing.remove(position);

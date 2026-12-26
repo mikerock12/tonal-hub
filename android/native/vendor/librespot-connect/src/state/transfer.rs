@@ -1,8 +1,12 @@
 use crate::{
     core::Error,
-    protocol::{player::ProvidedTrack, transfer_state::TransferState},
+    model::RequestedTrack,
+    protocol::{
+        context_track::ContextTrack, player::ProvidedTrack, transfer_state::TransferState,
+    },
     state::{
         context::ContextType,
+        locate::find_row,
         metadata::Metadata,
         options::ShuffleState,
         provider::{IsProvider, Provider},
@@ -11,35 +15,73 @@ use crate::{
 };
 use protobuf::MessageField;
 
+fn has_id(track: &ContextTrack) -> bool {
+    track.uri.as_deref().is_some_and(|uri| !uri.is_empty())
+        || track.gid.as_deref().is_some_and(|gid| !gid.is_empty())
+}
+
+fn queue_head(transfer: &TransferState) -> Option<&ContextTrack> {
+    let head = transfer.queue.tracks.first().filter(|head| has_id(head));
+    head.filter(|_| transfer.queue.is_playing_queue.unwrap_or_default())
+}
+
 impl ConnectState {
+    /// The song the other device named. A Jam sends the whole session for every action of a
+    /// guest, and the head of its queue isn't always the song that was chosen.
     pub fn current_track_from_transfer(
         &self,
         transfer: &TransferState,
     ) -> Result<ProvidedTrack, Error> {
-        let track = if transfer.queue.is_playing_queue.unwrap_or_default() {
-            debug!("transfer track was used from the queue");
-            transfer
+        let mut track = self.named_by_transfer(transfer)?;
+        if self.plays_queue_head(transfer) {
+            track.set_provider(Provider::Queue)
+        }
+        Ok(track)
+    }
+
+    fn named_by_transfer(&self, transfer: &TransferState) -> Result<ProvidedTrack, Error> {
+        let convert = |track: &ContextTrack| {
+            let context_uri = transfer.current_session.context.uri.as_deref();
+            self.context_to_provided_track(track, context_uri, None, None, None)
+        };
+        let current = transfer.playback.current_track.as_ref();
+        if let Some(current) = current.filter(|t| has_id(t)) {
+            return convert(current);
+        }
+
+        // only an uid: it counts in the lists of the transfer, then in our own
+        let requested = current.map(RequestedTrack::from).filter(|r| r.names_track());
+        if let Some(ref requested) = requested {
+            let pages = transfer.current_session.context.pages.iter();
+            let rows = pages.flat_map(|page| page.tracks.iter());
+            let row = transfer
                 .queue
                 .tracks
-                .first()
-                .or(transfer.playback.current_track.as_ref())
-        } else {
-            debug!("transfer track was the current track");
-            transfer.playback.current_track.as_ref()
+                .iter()
+                .chain(rows)
+                .find(|row| has_id(row) && find_row(std::slice::from_ref(row), requested).is_some());
+            if let Some(row) = row {
+                return convert(row);
+            }
+            if let Some(track) = self.known_occurrence(requested) {
+                return Ok(track);
+            }
         }
-        .ok_or(StateError::CouldNotResolveTrackFromTransfer)?;
+        // the head of the queue may only stand in when it doesn't have a name of its own
+        queue_head(transfer)
+            .filter(|head| requested.is_none() || head.uid.as_deref().unwrap_or_default().is_empty())
+            .ok_or(StateError::CouldNotResolveTrackFromTransfer.into())
+            .and_then(convert)
+    }
 
-        self.context_to_provided_track(
-            track,
-            transfer.current_session.context.uri.as_deref(),
-            None,
-            None,
-            transfer
-                .queue
-                .is_playing_queue
-                .unwrap_or_default()
-                .then_some(Provider::Queue),
-        )
+    /// Whether the first track of the transferred queue is the one that plays
+    pub(super) fn plays_queue_head(&self, transfer: &TransferState) -> bool {
+        let uri = |track| self.context_to_provided_track(track, None, None, None, None).map(|t| t.uri);
+        let head = queue_head(transfer).and_then(|head| uri(head).ok());
+        head.is_some_and(|head| {
+            self.named_by_transfer(transfer)
+                .is_ok_and(|track| track.uri == head)
+        })
     }
 
     /// handles the initially transferable data
@@ -141,9 +183,10 @@ impl ConnectState {
 
         let ctx = self.get_context(self.active_context)?;
 
+        // a song from the queue has no place in the context, which continues at `current_uid`
+        let from_queue = track.is_queue();
         let current_index = match transfer.current_session.current_uid.as_ref() {
-            Some(uid) if track.is_queue() => Self::find_index_in_context(ctx, |c| &c.uid == uid)
-                .map(|i| if i > 0 { i - 1 } else { i }),
+            Some(uid) if from_queue => Self::find_index_in_context(ctx, |c| &c.uid == uid),
             // the uid tells repeated tracks apart, so it goes first
             _ => Self::find_index_in_context(ctx, |c| c.uid == track.uid && c.uri == track.uri)
                 .or_else(|_| Self::find_index_in_context(ctx, |c| c.uri == track.uri)),
@@ -161,7 +204,7 @@ impl ConnectState {
         }
 
         let current_index = current_index.ok();
-        if let Some(current_index) = current_index {
+        if let Some(current_index) = current_index.filter(|_| !from_queue) {
             self.update_current_index(|i| i.track = current_index as u32);
         }
 
@@ -173,18 +216,27 @@ impl ConnectState {
         self.merge_transfer_queue(&transfer);
 
         if self.shuffling_context() {
-            // Tonal: a track outside of the context stays; it isn't swapped for the first one
-            if let Some(current_index) = current_index {
+            // Tonal: a track outside of the context stays; it isn't swapped for another one
+            if let Some(current_index) = current_index.filter(|_| !from_queue) {
                 self.set_current_track(current_index)?;
             }
             self.set_shuffle(true);
 
-            match self.transfer_shuffle.take() {
+            let shuffled = match self.transfer_shuffle.take() {
                 None => self.shuffle_new(),
                 Some(state) => self.shuffle_restore(state),
-            }?
+            };
+            if let Err(why) = shuffled {
+                // the order is of no importance compared to the song that was chosen
+                warn!("the transferred context isn't shuffled: {why}");
+                self.continue_from_context(None)?;
+            }
+        } else if let Some(resume_at) = current_index.filter(|_| from_queue) {
+            self.player_mut().index = MessageField::none();
+            self.clear_prev_track();
+            self.fill_after(resume_at)?;
         } else {
-            self.continue_from_context(current_index)?;
+            self.continue_from_context(current_index.filter(|_| !from_queue))?;
         }
 
         self.update_restrictions();

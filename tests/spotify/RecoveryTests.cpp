@@ -1392,6 +1392,8 @@ public:
     feed("[2026-10-27T01:49:35Z ERROR librespot_core::audio_key] Audio key response timeout");
     skip(first);
     require(lost == 0, "a single key timeout restarted the engine");
+    skip(first);
+    require(lost == 0, "the second try of the same track restarted the engine");
     feed("[2026-10-27T01:49:42Z ERROR librespot_core::audio_key] Audio key response timeout");
     skip(second);
     require(lost == 1 && engine.state() == LibrespotProcess::Starting, "key-timeout cascade was not stopped");

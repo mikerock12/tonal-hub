@@ -35,6 +35,7 @@ impl ConnectState {
                 self.remember_addition(&uid);
             }
         }
+        self.remember_wanted_next(&known);
         self.insert_missed(missed, &known);
         if !set_queue.prev_tracks.is_empty() {
             self.set_prev_tracks(set_queue.prev_tracks);

@@ -76,7 +76,8 @@ text = replace(text, "            Pause(_) =>", """            Play(play) => sel
             Pause(_) =>""")
 text = replace(text, "self.handle_transfer(transfer_state)?", "self.handle_transfer(transfer_state, false)?")
 text = replace(text, """                self.handle_transfer(transfer.data.expect("by condition checked"))?;""", """                let retain = selection::retains_session(&transfer.options, &self.session.session_id());
-                self.handle_transfer(transfer.data.expect("by condition checked"), retain)?;""")
+                let data = selection::restored(transfer.data.expect("by condition checked"), &transfer.options);
+                self.handle_transfer(data, retain)?;""")
 text = replace(text, "SkipNext(skip_next) => self.handle_next(skip_next.track.map(|t| t.uri))?",
                "SkipNext(skip_next) => self.handle_skip_to(skip_next.track)?")
 text = replace(text, """                error!("{why}");
@@ -178,6 +179,30 @@ text = replace(text, "    fn handle_preload_next_track(&mut self) {", """    fn 
     }
 
     fn handle_preload_next_track(&mut self) {""")
+# 0.26.4: a failed load is tried again before another song plays, late events of the
+# previous song can't end a new choice, and the request itself is logged.
+text = replace(text, "    play_request_id: Option<u64>,", """    play_request_id: Option<u64>,
+    attempt: selection::LoadAttempt,""")
+text = replace(text, "            play_request_id: None,", """            play_request_id: None,
+            attempt: Default::default(),""")
+text = replace(text, """                self.handle_unavailable(&track_id)?;
+                if self.connect_state.current_track(|t| &t.uri) == &track_id.to_uri()? {
+                    self.handle_next(None)?
+                }
+""", """                self.handle_failed_load(&track_id)?;
+""")
+text = replace(text, """        let response = match self.handle_request(request).await {
+""", """        let described = selection::describe(&request);
+        let result = self.handle_request(request).await;
+        if let Some(described) = described {
+            info!("Tonal pedido {described} => {} tocando={}", if result.is_ok() { "ok" } else { "falha" },
+                self.connect_state.current_track(|t| t.uri.clone()));
+        }
+        let response = match result {
+""")
+text = replace(text, "        if natural {\n            self.player.load_natural(", """        self.begin_load(natural);
+        if natural {
+            self.player.load_natural(""")
 spirc.write_text(text, encoding="utf-8")
 
 # Same start-of-track marker as android/native/vendor/librespot-playback: one

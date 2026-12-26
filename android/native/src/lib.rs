@@ -198,8 +198,9 @@ pub extern "system" fn Java_app_tonal_android_NativeBridge_nativeStart(mut env: 
             // Catalog reads (artist overview, album play counts) never occupy the Jam slot.
             let catalog_busy=std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             // Audio keys can stop arriving on a half-broken session: librespot then
-            // skips every track in a few seconds. Two tracks lost to key timeouts
-            // within 30 s end the cascade: report the first one as the resume point
+            // skips every track in a few seconds. Three loads lost to key timeouts within
+            // 30 s (the Spirc tries each track three times before it plays another one)
+            // end the cascade: report the first one as the resume point
             // and let the service reconnect, instead of sweeping the whole queue.
             // Tracks that are really unavailable (no key timeout) are skipped as before.
             let mut key_failures=0u32;let mut first_failure:Option<std::time::Instant>=None;
@@ -215,7 +216,7 @@ pub extern "system" fn Java_app_tonal_android_NativeBridge_nativeStart(mut env: 
                                 let now=std::time::Instant::now();
                                 if first_failure.map_or(true,|at|now.duration_since(at)>Duration::from_secs(30)) {first_failure=Some(now);key_failures=0;progress_override=Some((track_id.clone(),0u32,true));}
                                 key_failures+=1;
-                                if key_failures>=2 && generation==GENERATION.load(Ordering::SeqCst) {key_failures=0;first_failure=None;status(generation,"Falha Spotify: músicas indisponíveis em sequência; reconectando sem pular a fila.");}
+                                if key_failures>=3 && generation==GENERATION.load(Ordering::SeqCst) {key_failures=0;first_failure=None;status(generation,"Falha Spotify: músicas indisponíveis em sequência; reconectando sem pular a fila.");}
                             },
                             PlayerEvent::Playing{..} => {key_failures=0;first_failure=None;},
                             // Duração da faixa que começa: as transições armam pelo PCM, também em segundo plano.

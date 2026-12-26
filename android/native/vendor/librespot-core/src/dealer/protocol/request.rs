@@ -187,13 +187,13 @@ pub struct GenericCommand {
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct TransferOptions {
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "lenient_text", skip_serializing_if = "Option::is_none")]
     pub restore_paused: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "lenient_text", skip_serializing_if = "Option::is_none")]
     pub restore_position: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "lenient_text", skip_serializing_if = "Option::is_none")]
     pub restore_track: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "lenient_text", skip_serializing_if = "Option::is_none")]
     pub retain_session: Option<String>,
 }
 
@@ -236,6 +236,9 @@ pub struct SkipTo {
     pub track_uri: Option<String>,
     #[serde(default, deserialize_with = "lenient")]
     pub track_index: Option<u32>,
+    /// the page `track_index` counts in, for contexts with several lists (an artist)
+    #[serde(default, deserialize_with = "lenient")]
+    pub page_index: Option<u32>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.4 — 26/12/2026
+
+- **Jam: corrige a escolha do convidado que chegava como atualização da sessão.** A música pedida não é mais confundida com outra da fila do anfitrião.
+- **Nova tentativa antes de trocar.** Se a música não carregar na primeira vez, o motor tenta mais duas vezes antes de tocar outra.
+- **Registro da Jam no Android.** Em Jam com amigos, dá para compartilhar o que foi pedido e o que tocou, sem nomes nem contas. [Causas, regras e testes](docs/JAM_GUEST_SELECTION_0264.md).
+
 ## 0.26.3 — 24/12/2026
 
 - **Jam: toca a música escolhida.** Quando um convidado escolhe uma música, toca exatamente ela, e não outra da mesma banda.

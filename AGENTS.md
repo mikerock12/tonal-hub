@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 24/12/2026, Windows 0.26.3 e Android 0.26.3, versionCode 76. Para Living Sound 3D, Repertório V2, letras e traduções, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
+Estado atual: 26/12/2026, Windows 0.26.4 e Android 0.26.4, versionCode 77. Para Living Sound 3D, Repertório V2, letras e traduções, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -1058,3 +1058,12 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
 - Músicas adicionadas por pessoas (`provider` queue) não são descartadas por pulos, corte de 80, contexto novo ou edição baseada em revisão antiga (16 revisões; 8 s sem revisão conhecida).
 - Testes em `jam_tests.rs`, pelo motor real e sem rede. Sem Jam real entre duas contas, Spotify autenticado no Android ou aparelho físico nesta entrega.
 - Entrega 0.26.3 (24/12/2026): PR121 merge `87afbcaaf3845ee6bd3ea01580e089f01662de0d` (CI 4/4), código de produto `7745af0`, release v0.26.3 com Windows, ZIP, APKs (versionCode 76) e `SHA256SUMS.txt` (digests remotos iguais). Portal PR175 merge `6909122`, Worker `c5be3a6f-1854-4491-91f5-91a0974cf5f3` (npm run verify local 74/74; Actions sem iniciar por cobrança). Backup privado pelo Drive Desktop: pastas `1oA_rlvWC5MVXCH7x6CXjX9miM4ATQ6fM` (16 arquivos) e `1YgRuu5eo_4wJ5Rp1Z1MLU75hKfBu0Uc6` (4 arquivos). Evidências: docs/release-0263-tests.json e docs/artifacts-0263.json. Commits documentais posteriores não significam rebuild.
+
+## Escolha do convidado na Jam — 0.26.4
+
+- Ler docs/JAM_GUEST_SELECTION_0264.md. A Jam manda a escolha também como `transfer` da sessão inteira (`retain_original`). Testar sempre esse formato, com fila `q0`, `q1`… própria da Jam, ordem aleatória e `is_playing_queue`.
+- O endereço decide: um `uid` que o contradiz é de outra música. Nunca voltar a casar só por `uid` quando há endereço, nem a usar a primeira da fila se `current_track` nomeia outra.
+- Posição só vale na lista que veio no pedido. Com `uid` desconhecido, só em álbuns.
+- `begin_load` zera o `play_request_id` em toda carga; `handle_failed_load` tenta três vezes antes de trocar de faixa. A cascata de chaves reinicia na terceira falha nas duas plataformas (lib.rs e LibrespotProcess).
+- Registro da Jam: linhas `Tonal pedido` (`selection::describe`), sem nomes, contas ou aparelhos. Android compartilha pelo seletor do sistema; nunca enviar sozinho.
+- Sem Jam real entre duas contas, Spotify autenticado ou aparelho físico. A causa exata da Jam relatada não está confirmada.

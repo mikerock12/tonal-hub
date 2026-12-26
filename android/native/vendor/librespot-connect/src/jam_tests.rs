@@ -65,6 +65,7 @@ impl Jam {
             connect_state: ConnectState::new(ConnectConfig::default(), &session),
             connect_established: true,
             play_request_id: None,
+            attempt: Default::default(),
             play_status: SpircPlayStatus::Stopped,
             audio_position_ms: 0,
             audio_duration_ms: 0,
@@ -233,13 +234,19 @@ async fn an_unknown_uid_keeps_the_running_song() {
 
 #[tokio::test]
 async fn an_album_position_still_works_when_the_uids_differ() {
+    // the popular songs of an artist aren't in the same order everywhere
     let mut jam = Jam::new(ARTIST, &["A", "B", "C"]);
-    jam.play(ARTIST, &[], json!({"track_uid": "other", "track_index": 2})).await.unwrap();
+    assert!(jam.play(ARTIST, &[], json!({"track_uid": "other", "track_index": 2})).await.is_err());
+    assert_eq!(jam.current(), "A");
+
+    const ALBUM: &str = "spotify:album:0000000000000000000001";
+    let mut jam = Jam::new(ALBUM, &["A", "B", "C"]);
+    jam.play(ALBUM, &[], json!({"track_uid": "other", "track_index": 2})).await.unwrap();
     assert_eq!(jam.current(), "C");
     // a zero next to an unknown uid is no choice of the first song
-    assert!(jam.play(ARTIST, &[], json!({"track_uid": "other", "track_index": 0})).await.is_err());
+    assert!(jam.play(ALBUM, &[], json!({"track_uid": "other", "track_index": 0})).await.is_err());
     assert_eq!(jam.current(), "C");
-    jam.play(ARTIST, &[], json!({"track_index": 0})).await.unwrap();
+    jam.play(ALBUM, &[], json!({"track_index": 0})).await.unwrap();
     assert_eq!(jam.current(), "A");
 }
 
@@ -451,6 +458,304 @@ async fn leaving_the_jam_does_not_start_a_stopped_player() {
     jam.send(json!({"endpoint": "pause"})).await.unwrap();
     jam.transfer(Some(JAM), &["A"], &[], "A");
     assert!(matches!(jam.0.play_status, SpircPlayStatus::Paused { .. }));
+}
+
+/// What the Jam service itself sends the speaker: a transfer of the whole Jam for every
+/// action of a guest. It numbers the queue `q0`, `q1`… on its own.
+struct Update<'t> {
+    context: &'t str,
+    rows: &'t [&'t str],
+    /// name and uid
+    queue: &'t [(&'t str, &'t str)],
+    current: (&'t str, &'t str),
+    playing_queue: bool,
+    shuffle: bool,
+    /// the track of the context that comes after the queue
+    resume_uid: &'t str,
+    position: (i32, i64),
+}
+
+impl Default for Update<'_> {
+    fn default() -> Self {
+        Self {
+            context: JAM,
+            rows: &[],
+            queue: &[],
+            current: ("N", ""),
+            playing_queue: false,
+            shuffle: false,
+            resume_uid: "",
+            position: (0, 0),
+        }
+    }
+}
+
+impl Jam {
+    async fn update(&mut self, update: Update<'_>) -> Result<(), Error> {
+        self.update_with(update, json!({"retain_session": "retain_original"}), false).await
+    }
+
+    async fn update_with(&mut self, update: Update<'_>, options: Value, paused: bool) -> Result<(), Error> {
+        let track = |name: &str, uid: &str| ContextTrack {
+            uri: Some(if name.is_empty() { String::new() } else { uri(name) }),
+            uid: Some(uid.to_owned()),
+            ..Default::default()
+        };
+        let transfer = TransferState {
+            options: MessageField::some(crate::protocol::context_player_options::ContextPlayerOptions {
+                shuffling_context: Some(update.shuffle),
+                ..Default::default()
+            }),
+            playback: MessageField::some(Playback {
+                is_paused: Some(paused),
+                position_as_of_timestamp: Some(update.position.0),
+                timestamp: Some(update.position.1),
+                current_track: MessageField::some(track(update.current.0, update.current.1)),
+                ..Default::default()
+            }),
+            current_session: MessageField::some(TransferSession {
+                context: MessageField::some(Context {
+                    uri: Some(update.context.to_owned()),
+                    pages: vec![update.rows.iter().map(|t| row(t, &format!("jam{t}"))).collect::<Vec<_>>().into()],
+                    ..Default::default()
+                }),
+                current_uid: Some(update.resume_uid.to_owned()),
+                ..Default::default()
+            }),
+            queue: MessageField::some(Queue {
+                tracks: update.queue.iter().map(|(name, uid)| track(name, uid)).collect(),
+                is_playing_queue: Some(update.playing_queue),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut request = serde_json::from_value::<Request>(json!({
+            "message_id": 1, "sent_by_device_id": "social-connect-abc",
+            "command": {"endpoint": "transfer", "data": "", "options": options}
+        }))
+        .unwrap();
+        if let Command::Transfer(command) = &mut request.command {
+            command.data = Some(transfer);
+        }
+        // the network answer of `notify` isn't part of what is tested
+        let _ = tokio::time::timeout(Duration::from_millis(300), self.0.handle_request(request)).await;
+        Ok(())
+    }
+
+    fn event(&mut self, event: PlayerEvent) {
+        self.0.handle_player_event(event).unwrap()
+    }
+}
+
+fn id(name: &str) -> SpotifyUri {
+    SpotifyUri::from_uri(&uri(name)).unwrap()
+}
+
+#[tokio::test]
+async fn a_guest_choice_is_not_confused_with_a_queue_entry_of_the_same_number() {
+    // the queue of the host already has a `q0`: a different song
+    for rows in [&[][..], &["N"], &["A", "B", "C"]] {
+        let mut jam = Jam::new(ARTIST, &["A", "B", "C"]);
+        jam.queue("G").await;
+        assert_eq!(jam.uid("G"), "q0");
+        jam.update(Update {
+            rows,
+            queue: &[("N", "q0")],
+            current: ("N", "q0"),
+            playing_queue: true,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        assert_eq!(jam.current(), "N", "{rows:?}");
+        assert!(jam.next().contains(&"G".to_owned()), "{rows:?}");
+        assert!(jam.started());
+    }
+}
+
+#[tokio::test]
+async fn a_guest_choice_replaces_a_running_song_of_the_same_number() {
+    let mut jam = Jam::new(ARTIST, &["A", "B", "C"]);
+    jam.queue("G").await;
+    jam.send(json!({"endpoint": "skip_next"})).await.unwrap();
+    assert_eq!(jam.current(), "G");
+    jam.update(Update { current: ("N", "q0"), queue: &[("N", "q0")], playing_queue: true, ..Default::default() })
+        .await
+        .unwrap();
+    assert_eq!((jam.current().as_str(), jam.next()), ("N", vec!["B".into(), "C".into()]));
+
+    jam.queue("H").await;
+    let taken = jam.uid("H");
+    jam.send(json!({"endpoint": "skip_next", "track": {"uri": uri("M"), "uid": taken}})).await.unwrap();
+    assert_eq!((jam.current().as_str(), jam.next()), ("M", vec!["H".into(), "B".into(), "C".into()]));
+}
+
+#[tokio::test]
+async fn a_guest_choice_survives_shuffle() {
+    for context in [JAM, "spotify:playlist:0000000000000000000009"] {
+        let mut jam = Jam::new(ARTIST, &["A", "B", "C"]);
+        jam.update(Update {
+            context,
+            rows: &["X", "Y", "Z"],
+            queue: &[("N", "q0")],
+            current: ("N", "q0"),
+            playing_queue: true,
+            shuffle: true,
+            resume_uid: "jamZ",
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        if context != JAM {
+            jam.0.handle_next_context(Err(Error::permission_denied("403")));
+        }
+        assert_eq!(jam.current(), "N", "{context}");
+    }
+}
+
+#[tokio::test]
+async fn the_context_continues_after_a_guest_choice() {
+    for (resume_uid, next) in [("jamY", vec!["Y", "Z"]), ("jamX", vec!["X", "Y", "Z"])] {
+        let mut jam = Jam::new(ARTIST, &["A"]);
+        jam.update(Update {
+            rows: &["X", "Y", "Z"],
+            queue: &[("N", "q0")],
+            current: ("N", "q0"),
+            playing_queue: true,
+            resume_uid,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        assert_eq!((jam.current(), jam.next()), ("N".into(), next.into_iter().map(str::to_owned).collect()));
+    }
+}
+
+#[tokio::test]
+async fn the_named_song_wins_over_the_head_of_the_queue() {
+    let mut jam = Jam::new(ARTIST, &["A", "B"]);
+    jam.update(Update { queue: &[("H", "q0")], current: ("N", "n"), playing_queue: true, ..Default::default() })
+        .await
+        .unwrap();
+    assert_eq!((jam.current().as_str(), jam.next()), ("N", vec!["H".into(), "B".into()]));
+}
+
+#[tokio::test]
+async fn a_guest_choice_that_only_has_an_uid_is_looked_up_in_the_jam() {
+    let mut jam = Jam::new(ARTIST, &["A", "B"]);
+    jam.update(Update { rows: &["X", "Y", "Z"], current: ("", "jamY"), ..Default::default() }).await.unwrap();
+    assert_eq!((jam.current().as_str(), jam.next()), ("Y", vec!["Z".into()]));
+
+    // nobody knows it: the running song stays
+    jam.0.play_status = SpircPlayStatus::Playing { nominal_start_time: 0, preloading_of_next_track_triggered: false };
+    for context in [JAM, ARTIST] {
+        jam.update(Update { context, rows: &["P", "Q"], current: ("", "gone"), ..Default::default() }).await.unwrap();
+        assert_eq!((jam.current().as_str(), jam.next()), ("Y", vec!["Z".into()]));
+        assert!(!jam.started());
+    }
+    // the head of the queue has another uid: it isn't the choice either
+    jam.update(Update { queue: &[("H", "q0")], current: ("", "gone"), playing_queue: true, ..Default::default() })
+        .await
+        .unwrap();
+    assert_eq!((jam.current().as_str(), jam.next()), ("Y", vec!["Z".into()]));
+}
+
+#[tokio::test]
+async fn a_guest_choice_starts_at_its_beginning_and_plays() {
+    let mut jam = Jam::new(ARTIST, &["A", "B"]);
+    // the service keeps counting from the time of the last song
+    let earlier = jam.0.now_ms() - 400_000;
+    jam.update(Update { position: (90_000, earlier), ..Default::default() }).await.unwrap();
+    assert_eq!(jam.current(), "N");
+    assert!(matches!(jam.0.play_status, SpircPlayStatus::LoadingPlay { position_ms: 0 }));
+
+    let resume = json!({"retain_session": "retain_original", "restore_paused": "resume", "restore_track": true});
+    jam.update_with(Update { current: ("M", "m"), ..Default::default() }, resume, true).await.unwrap();
+    assert_eq!(jam.current(), "M");
+    assert!(jam.started());
+}
+
+#[tokio::test]
+async fn a_jam_queue_with_the_same_numbers_loses_no_song() {
+    let mut jam = Jam::new(ARTIST, &["A", "B"]);
+    jam.queue("G").await;
+    jam.update(Update { current: ("A", "jamA"), queue: &[("H", "q0"), ("G", "q1")], ..Default::default() })
+        .await
+        .unwrap();
+    assert_eq!((jam.current().as_str(), jam.next()), ("A", vec!["G".into(), "H".into(), "B".into()]));
+}
+
+#[tokio::test]
+async fn play_now_through_the_queue_plays_that_song() {
+    let mut jam = Jam::new(ARTIST, &["A", "B"]);
+    let seen = jam.0.connect_state.player().clone();
+    jam.queue("G").await;
+    // this guest has not seen "G" yet
+    let mut rows = seen.next_tracks.clone();
+    rows.insert(0, guest_row("N"));
+    let edit = set_queue(&jam, &rows, &seen.queue_revision);
+    jam.send(edit).await.unwrap();
+    jam.send(json!({"endpoint": "skip_next"})).await.unwrap();
+    assert_eq!((jam.current().as_str(), jam.next()), ("N", vec!["G".into(), "B".into()]));
+}
+
+#[tokio::test]
+async fn a_position_counts_in_the_list_the_guest_saw() {
+    let playlist = "spotify:playlist:0000000000000000000008";
+    let mut jam = Jam::new(playlist, &["A", "B", "C", "D"]);
+    let page = [("D", "4"), ("C", "3"), ("B", "2"), ("A", "1")];
+    jam.play(playlist, &page, json!({"track_index": 1})).await.unwrap();
+    assert_eq!(jam.current(), "C");
+
+    // an artist has several pages: the second song of the second page
+    let pages = json!([{"tracks": [{"uri": uri("A")}, {"uri": uri("B")}]}, {"tracks": [{"uri": uri("X")}, {"uri": uri("Y")}]}]);
+    jam.send(json!({"endpoint": "play", "context": {"uri": playlist, "pages": pages},
+        "options": {"skip_to": {"page_index": 1, "track_index": 1}}})).await.unwrap();
+    assert_eq!(jam.current(), "Y");
+    // without that page nobody can tell which song it is
+    assert!(jam.play(playlist, &[], json!({"page_index": 1, "track_index": 1})).await.is_err());
+    assert_eq!(jam.current(), "Y");
+}
+
+#[tokio::test]
+async fn the_end_of_the_old_song_does_not_skip_the_choice() {
+    let mut jam = Jam::new(ARTIST, &["A", "B", "C", "D"]);
+    jam.event(PlayerEvent::PlayRequestIdChanged { play_request_id: 1 });
+    // the old song ends while the context of the new one is still loading
+    jam.play(ARTIST, &[], json!({"track_uri": uri("C")})).await.unwrap();
+    jam.event(PlayerEvent::EndOfTrack { play_request_id: 1, track_id: id("A") });
+    assert_eq!(jam.current(), "C");
+    jam.event(PlayerEvent::PlayRequestIdChanged { play_request_id: 2 });
+    jam.event(PlayerEvent::EndOfTrack { play_request_id: 2, track_id: id("C") });
+    assert_eq!(jam.current(), "D");
+}
+
+#[tokio::test]
+async fn a_failed_load_is_tried_again_before_another_song_plays() {
+    let mut jam = Jam::new(ARTIST, &["A", "B", "C", "D"]);
+    for _ in 0..2 {
+        jam.play(ARTIST, &[], json!({"track_uri": uri("C")})).await.unwrap();
+        for request in [1, 2] {
+            jam.event(PlayerEvent::PlayRequestIdChanged { play_request_id: request });
+            jam.event(PlayerEvent::Unavailable { play_request_id: request, track_id: id("C") });
+            assert_eq!(jam.current(), "C");
+            assert!(jam.started());
+        }
+        jam.event(PlayerEvent::PlayRequestIdChanged { play_request_id: 3 });
+        jam.event(PlayerEvent::Unavailable { play_request_id: 3, track_id: id("C") });
+        assert_eq!(jam.current(), "D");
+    }
+}
+
+#[tokio::test]
+async fn a_failed_preload_does_not_remove_the_song_of_a_guest() {
+    let mut jam = Jam::new(ARTIST, &["A", "B"]);
+    jam.queue("G").await;
+    jam.event(PlayerEvent::PlayRequestIdChanged { play_request_id: 1 });
+    jam.event(PlayerEvent::Unavailable { play_request_id: 1, track_id: id("G") });
+    assert_eq!((jam.current().as_str(), jam.next()), ("A", vec!["G".into(), "B".into()]));
+    jam.event(PlayerEvent::Unavailable { play_request_id: 1, track_id: id("G") });
+    assert_eq!((jam.current().as_str(), jam.next()), ("A", vec!["B".into()]));
 }
 
 #[tokio::test]

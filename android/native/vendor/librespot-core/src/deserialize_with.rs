@@ -83,6 +83,18 @@ where
     Ok(serde_json::from_value(v).unwrap_or_default())
 }
 
+/// Text that some devices send as a boolean or a number
+pub fn lenient_text<'de, D>(de: D) -> Result<Option<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(match Deserialize::deserialize(de)? {
+        Value::String(text) => Some(text),
+        value @ (Value::Bool(_) | Value::Number(_)) => Some(value.to_string()),
+        _ => None,
+    })
+}
+
 pub fn lenient_proto<'de, T, D>(de: D) -> Result<T, D::Error>
 where
     T: MessageFull,
