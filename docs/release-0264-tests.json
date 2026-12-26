@@ -1,0 +1,25 @@
+{
+  "version": "0.26.4",
+  "androidVersionCode": 77,
+  "date": "2026-12-26",
+  "scope": "Escolha do convidado da Jam quando chega como transferência da sessão, nova tentativa de carga e registro da Jam.",
+  "guide": "docs/JAM_GUEST_SELECTION_0264.md",
+  "engine": {
+    "new": "cargo test -p librespot-connect --lib: 39 de 39 aprovados. Comandos no motor real, sem rede.",
+    "previous": "Os 13 testes novos foram executados no motor da 0.26.3 e os 13 falharam."
+  },
+  "windows": {
+    "ctest": "27 de 27 aprovados (267,36 s). O motor de linha de comando foi recompilado depois, com um ajuste coberto pelos 39 testes.",
+    "portable": "TonalHub, IndieTonal e Tonalify abriram e terminaram com exit 0. ZIP com 1.440 arquivos, CRC íntegro e executáveis iguais ao build.",
+    "liveSpotify": "Não executado."
+  },
+  "android": {
+    "build": "Motor Rust arm64 e x86_64 e APKs universal e ARM64 compilados.",
+    "apk": "verify_apk.py, zipalign 16 KiB e certificado anterior conferidos nos dois APKs.",
+    "avd": "Build de teste na AVD dedicada: Jam com amigos abre, e Compartilhar registro da Jam abre o seletor do sistema só com as linhas de pedidos, a partir de um registro sintético. A primeira tentativa parou num aviso do sistema do emulador, ainda iniciando."
+  },
+  "limits": [
+    "Sem Jam real entre duas contas. Não está confirmado qual situação ocorreu na Jam relatada.",
+    "Sem Spotify autenticado, aparelho físico ou teste acústico."
+  ]
+}
