@@ -266,6 +266,11 @@ inline void playlistCoreCases(){
         expectCore(look.decision().match==Match::Incomplete,"budget exhaustion is SEARCH_INCOMPLETE");
     }
 
+    // Limite: 500 na playlist salva, 1.000 na revisão.
+    {std::string many;for(int i=0;i<1000;++i)many+="Band - Song "+std::to_string(i)+"\n";expectCore(parse(many,0,{}).songs.size()==1000,"a review holds more than a playlist");
+     bool refused=false;try{parse(many+"Band - One more",0,{});}catch(const std::length_error &){refused=true;}expectCore(refused,"review bound");}
+    expectCore(overLimit(500).empty()&&overLimit(517).find("Desmarque 17 músicas")!=std::string::npos&&overLimit(501).find("Desmarque 1 música para")!=std::string::npos,"playlist bound at saving");
+    expectCore(addProblem(500,500,17).empty()&&addProblem(1000,1000,1).find("Nada foi adicionado")!=std::string::npos&&addProblem(500,500,0).find("já estão na lista")!=std::string::npos&&!addProblem(900,2000,1).empty(),"review bound");
     // 500 references x 10 candidates stay fast enough for the UI thread between requests.
     const auto start=std::chrono::steady_clock::now();
     for(int i=0;i<500;++i){std::vector<Candidate> c;for(int k=0;k<10;++k)c.push_back(track("Song "+std::to_string(i+k)+" (Live)",{"Band "+std::to_string(k)}));decide({"Band 3","Song "+std::to_string(i+3),{}},c);}
@@ -274,5 +279,5 @@ inline void playlistCoreCases(){
 
     bool rejected=false;try{parse(std::string(128*1024+1,'x'));}catch(const std::length_error &){rejected=true;}expectCore(rejected,"text size bounded");
     rejected=false;try{parse(std::string(2001,'x'));}catch(const std::length_error &){rejected=true;}expectCore(rejected,"line size bounded");
-    std::string list;for(int i=0;i<501;++i)list+="Band - Song\n";rejected=false;try{parse(list);}catch(const std::length_error &){rejected=true;}expectCore(rejected,"playlist row count bounded");
+    std::string list;for(int i=0;i<=kReviewMax;++i)list+="Band - Song\n";rejected=false;try{parse(list);}catch(const std::length_error &){rejected=true;}expectCore(rejected,"review row count bounded");
 }

@@ -46,3 +46,5 @@ O arquivo contém as músicas da lista, o nome do rascunho e links públicos de 
 
 - Os títulos próximos e motivos vêm da última busca de cada música. Editar a busca apaga o registro anterior.
 - Sem Spotify autenticado ao vivo e sem aparelho físico nesta entrega. Resultados em [release-0270-tests.json](release-0270-tests.json).
+
+Na 0.28.0 o log separa as escolhas manuais das automáticas e dá a orientação de cada causa: [regras da 0.28.0](TEXT_SEARCH_IDENTITY_AUTOCOMPLETE_0280.md).

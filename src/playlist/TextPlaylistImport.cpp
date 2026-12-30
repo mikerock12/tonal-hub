@@ -58,9 +58,20 @@ Parsed parseTrack(const QJsonObject &t,const tp::AlbumHit &owner){
     const QString image=images.isEmpty()?text(owner.image):images.first().toObject()["url"].toString();
     p.map={{"provider","Spotify"},{"id",t["uri"].toString()},{"uri",t["uri"].toString()},{"title",t["name"].toString()},{"artist",names.join(", ")},
         {"artists",names},{"artistIds",ids},{"album",text(c.album)},{"year",text(c.releaseDate).left(4)},{"image",image},{"durationMs",c.durationMs},
-        {"playable",c.playable!=0},{"popularity",c.popularity},{"linkedFrom",text(c.linkedFrom)},{"restriction",text(c.restriction)}};
+        {"albumType",text(c.albumType)},{"playable",c.playable!=0},{"popularity",c.popularity},{"linkedFrom",text(c.linkedFrom)},{"restriction",text(c.restriction)}};
     return p;
 }
+// Gravação já carregada (linha, cache ou rascunho) de volta ao formato do núcleo.
+tp::Candidate candidateOf(const QVariantMap &m){
+    tp::Candidate c;c.uri=utf8(m["uri"].toString());c.id=utf8(m["uri"].toString().section(':',-1));c.title=utf8(m["title"].toString());c.album=utf8(m["album"].toString());
+    c.albumType=utf8(m["albumType"].toString());c.releaseDate=utf8(m["year"].toString());c.durationMs=m["durationMs"].toInt();c.popularity=m.value("popularity",-1).toInt();
+    c.playable=m.value("playable",true).toBool()?-1:0;c.restriction=utf8(m["restriction"].toString());c.linkedFrom=utf8(m["linkedFrom"].toString());
+    for(const auto &n:m["artists"].toStringList())c.artists.push_back(utf8(n));for(const auto &i:m["artistIds"].toStringList())c.artistIds.push_back(utf8(i));
+    if(c.artists.empty()&&!m["artist"].toString().isEmpty())c.artists.push_back(utf8(m["artist"].toString()));
+    return c;
+}
+tp::Song songOf(const QVariantMap &row){return {utf8(row["artist"].toString()),utf8(row["title"].toString()),utf8(row["original"].toString())};}
+bool validId(const QString &id){static const QRegularExpression shape("^[A-Za-z0-9]{22}$");return shape.match(id).hasMatch();}
 QString statusText(const QVariantMap &row){
     if(row["replacedBy"].toInt()>0)return QStringLiteral("Substituída");
     if(row["duplicateOf"].toInt()>0&&!row["selected"].toBool())return QStringLiteral("Já está na playlist");
@@ -83,6 +94,7 @@ QVariantMap compactRow(QVariantMap row){
 }
 TextPlaylistImport::TextPlaylistImport(MusicCompanion *music,Request request,QObject *parent):QObject(parent),m_music(music),m_request(std::move(request)){
     m_autosave.setSingleShot(true);m_autosave.setInterval(3000);connect(&m_autosave,&QTimer::timeout,this,&TextPlaylistImport::autosave);
+    m_suggestTimer.setSingleShot(true);connect(&m_suggestTimer,&QTimer::timeout,this,&TextPlaylistImport::pumpSuggestions);resetSuggestions();
     refreshDrafts();
 }
 TextPlaylistImport::~TextPlaylistImport()=default;
@@ -123,7 +135,7 @@ void TextPlaylistImport::call(const QByteArray &method,const QString &path,const
     if(method=="GET")send();else m_music->persist([self,serial,send](bool ok){if(!self||self->m_generation!=serial)return;if(ok)send();else self->finish("Não foi possível confirmar a gravação local. O envio ao Spotify foi interrompido; confira o espaço em disco e faça backup.");});
 }
 void TextPlaylistImport::parse(const QString &source,int format,const QString &artist){
-    if(m_syncing)return;cancel();m_rows.clear();m_saved.clear();m_targetId.clear();clearLookupCache();m_searchMetrics.clear();m_searchFamilies.clear();m_batches.clear();m_pins.clear();
+    if(m_syncing)return;cancel();m_rows.clear();m_saved.clear();m_targetId.clear();clearLookupCache();resetSuggestions();m_replaceBatch.clear();m_searchMetrics.clear();m_searchFamilies.clear();m_batches.clear();m_pins.clear();
     m_draftId=QUuid::createUuid().toString(QUuid::WithoutBraces);m_draftName.clear();m_createdAt=now();m_format=format;m_defaultArtist=artist;m_nextBatch=0;
     try {const auto parsed=tp::parse(utf8(source),format,utf8(artist));m_detected=text(parsed.detectedArtist);
         const QString batch=QString("b%1").arg(++m_nextBatch);QVariantList ids;std::vector<tp::Song> songs;
@@ -132,7 +144,7 @@ void TextPlaylistImport::parse(const QString &source,int format,const QString &a
         if(!m_rows.isEmpty())m_batches<<QVariantMap{{"batchId",batch},{"createdAt",now()},{"label","Lista inicial"},{"fingerprint",text(tp::fingerprint(songs))},{"mode","add"},{"rows",ids},{"replaced",QVariantList{}}};
         m_status=m_rows.isEmpty()?"Nenhuma música reconhecida.":QString("%1 músicas. Revise o artista e busque as gravações.").arg(m_rows.size());
     }catch(const std::exception &e){m_status=QString::fromUtf8(e.what());}
-    m_dirty=false;touch();emit changed();
+    m_dirty=false;touch();refreshHints();emit changed();
 }
 void TextPlaylistImport::setLookupTransport(LookupRequest request,std::function<QVariantMap()> quota,std::function<int()> epoch){
     m_lookupRequest=std::move(request);m_quota=std::move(quota);m_epoch=std::move(epoch);
@@ -141,12 +153,13 @@ QVariantMap TextPlaylistImport::quotaState(){return m_quota?m_quota():QVariantMa
 QVariantMap TextPlaylistImport::searchMetrics() const{
     auto values=m_searchMetrics;values["families"]=m_searchFamilies;values["selected"]=selectedCount();
     values["pending"]=summary()["pending"];values["pending_deep"]=summary()["deep"];
+    values["autocomplete_remote_requests"]=m_suggest->remoteRequests();values["autocomplete_selections"]=m_suggest->selections();values["autocomplete_local_hits"]=m_suggest->localHits();
     values["policy"]="text-quota-v1";return values;
 }
-void TextPlaylistImport::clearLookupCache(){m_responses.clear();m_artistCache.clear();m_albumTitles.clear();}
+void TextPlaylistImport::clearLookupCache(){m_responses.clear();m_artistCache.clear();m_discoSeen.clear();m_albumTitles.clear();}
 void TextPlaylistImport::search(bool manual){startSearch({},tp::Pass::Fast,manual);}
 void TextPlaylistImport::refine(){startSearch({},tp::Pass::Refine,true);}
-void TextPlaylistImport::investigate(int row,bool artist){
+void TextPlaylistImport::investigate(int row,bool artist,bool deep){
     if(m_busy||m_syncing||row<0||row>=m_rows.size())return;
     const auto item=m_rows[row].toMap();
     if(item["replacedBy"].toInt()>0||item["selected"].toBool()||item["manual"].toBool())return;
@@ -157,7 +170,7 @@ void TextPlaylistImport::investigate(int row,bool artist){
         if(!line["selected"].toBool()&&!line["manual"].toBool()&&!line["duplicateOf"].toBool()&&
             line["replacedBy"].toInt()==0&&norm(line["artist"].toString())==key)ids.insert(line["requestId"].toInt());
     }
-    startSearch(ids,tp::Pass::Deep,true);
+    startSearch(ids,deep?tp::Pass::Deep:tp::Pass::Refine,true);
 }
 void TextPlaylistImport::retry(int row){
     if(m_busy||m_syncing||!m_saved.isEmpty()||row<0||row>=m_rows.size())return;
@@ -209,7 +222,8 @@ void TextPlaylistImport::nextRow(int cursor){
     const auto key=norm(item["artist"].toString());
     const auto cached=m_artistCache.constFind(key);
     if(cached!=m_artistCache.cend()&&!cached->expires.hasExpired())m_lookup->seedArtists(cached->artists);
-    if(m_pins.contains(key)){tp::Context ctx;ctx.preferredId=utf8(m_pins[key].toMap()["id"].toString());ctx.preferredReason="cadastro fixado por você para "+utf8(item["artist"].toString())+" nesta lista";m_lookup->setContext(ctx);}
+    if(m_pins.contains(key))m_lookup->setContext(pinned(item));
+    if(m_pass!=tp::Pass::Fast&&m_discoSeen.contains(key))m_lookup->peekDiscography();
     item["lookup"]="searching";m_rows[row]=refreshed(item);
     m_status=QString("Buscando %1 de %2 • %3 — %4").arg(cursor+1).arg(m_searchOrder.size()).arg(item["artist"].toString(),item["title"].toString());emit changed();
     step();
@@ -228,8 +242,9 @@ void TextPlaylistImport::step(){
     auto increment=[this](const QString &name){m_searchMetrics[name]=m_searchMetrics.value(name).toInt()+1;};
     if(auto *page=m_responses.object(key);page&&!page->expires.hasExpired()){
         increment("cache_hits");const auto cached=page->doc;
-        QTimer::singleShot(0,this,[this,id,kind,owner,cached,current]{if(current())handleReply(id,kind,owner,200,cached);});return;
+        QTimer::singleShot(0,this,[this,id,kind,owner,cached,current]{if(!current())return;if(m_lookup)m_lookup->reused();handleReply(id,kind,owner,200,cached);});return;
     }
+    if(m_lookup->peeking()){m_lookup->miss();step();return;}   // página ainda não lida: volta à ordem normal, sem consultar
     const auto artist=norm(text(m_lookup->song().artist));
     const bool disco=kind==tp::Request::Albums||kind==tp::Request::AlbumTracks;
     const int artistBudget=m_pass==tp::Pass::Refine?24:120;
@@ -264,6 +279,7 @@ void TextPlaylistImport::step(){
             m_searchMetrics["retry_after_s"]=body["retry_after_original"].toInteger(-1);
             m_searchMetrics["last_429_family"]=body["endpoint_family"].toString(family);
         }else if(s>=500)increment("5xx");
+        if(s==200&&!*sentFlag&&m_lookup)m_lookup->reused();   // página que o app já tinha: não gasta o limite da busca
         handleReply(id,kind,owner,s,doc);
     };
     if(m_lookupRequest)m_lookupRequest(path,query,[self=QPointer<TextPlaylistImport>(this),reply](int status,const QJsonDocument &doc){
@@ -284,9 +300,11 @@ void TextPlaylistImport::handleReply(int id,tp::Request::Kind kind,const tp::Alb
         m_lookup->fail(s,utf8(s==429?QStringLiteral("O Spotify pausou esta consulta (HTTP 429)"):lookupFailure(s,doc)));
         if(m_lookup->finished()&&(s==401||s==403||s==429||s<=0))m_stopReason=lookupFailure(s,doc);
     } else if(kind==tp::Request::Artists){
-        std::vector<tp::ArtistHit> hits;for(auto v:doc.object()["artists"].toObject()["items"].toArray()){const auto a=v.toObject();hits.push_back({utf8(a["id"].toString()),utf8(a["name"].toString())});}
+        std::vector<tp::ArtistHit> hits;for(auto v:doc.object()["artists"].toObject()["items"].toArray()){const auto a=v.toObject();hits.push_back({utf8(a["id"].toString()),utf8(a["name"].toString())});
+            m_suggest->addArtist({hits.back().id,hits.back().name,{}});}
         m_lookup->acceptArtists(hits);
     } else if(kind==tp::Request::Albums){
+        m_discoSeen.insert(norm(text(m_lookup->song().artist)));
         std::vector<tp::AlbumHit> hits;for(auto v:doc.object()["items"].toArray()){const auto a=v.toObject();const auto images=a["images"].toArray();
             hits.push_back({utf8(a["id"].toString()),utf8(a["name"].toString()),utf8(a["album_type"].toString()),utf8(a["release_date"].toString()),utf8(images.isEmpty()?QString():images.first().toObject()["url"].toString())});}
         m_lookup->acceptAlbums(hits,doc.object().contains("total")?doc.object()["total"].toInt():-1);
@@ -294,7 +312,7 @@ void TextPlaylistImport::handleReply(int id,tp::Request::Kind kind,const tp::Alb
         const bool album=kind==tp::Request::AlbumTracks;
         const auto box=album?doc.object():doc.object()["tracks"].toObject();const auto items=box["items"].toArray();
         std::vector<tp::Candidate> candidates;QVariantList maps;
-        for(auto v:items){const auto t=v.toObject();if(!t["uri"].toString().startsWith("spotify:track:"))continue;auto p=parseTrack(t,owner);candidates.push_back(std::move(p.candidate));maps<<p.map;}
+        for(auto v:items){const auto t=v.toObject();if(!t["uri"].toString().startsWith("spotify:track:"))continue;auto p=parseTrack(t,owner);candidates.push_back(std::move(p.candidate));maps<<p.map;indexTrack(p.map,text(m_lookup->song().artist)+" "+text(m_lookup->song().title));}
         const auto indices=m_lookup->acceptTracks(candidates,album&&box.contains("total")?box["total"].toInt():-1);
         for(size_t i=0;i<indices.size();++i)if(indices[i]==int(m_pool.size()))m_pool<<maps[qsizetype(i)];
     }
@@ -303,16 +321,16 @@ void TextPlaylistImport::handleReply(int id,tp::Request::Kind kind,const tp::Alb
     const int backoff=m_lookup->backoffMs();const int delay=backoff>0&&m_spacing>0?backoff+int(QRandomGenerator::global()->bounded(250)):m_spacing;
     QTimer::singleShot(delay,this,[this,id,serial]{if(m_generation==serial&&m_lookup&&m_lookupId==id)step();});
 }
-void TextPlaylistImport::applyDecision(int row){
-    if(!m_lookup||row<0||row>=m_rows.size())return;
-    const auto d=m_lookup->decision();auto item=m_rows[row].toMap();QVariantList ordered;
-    for(const auto &e:d.ordered){if(e.index<0||e.index>=m_pool.size())continue;auto m=m_pool[e.index].toMap();
+void TextPlaylistImport::applyDecision(int row,tp::Lookup &lookup,const QVariantList &pool,const QStringList &before){
+    if(row<0||row>=m_rows.size())return;
+    const auto d=lookup.decision();auto item=m_rows[row].toMap();QVariantList ordered;
+    for(const auto &e:d.ordered){if(e.index<0||e.index>=pool.size())continue;auto m=pool[e.index].toMap();
         m["match"]=QString(tp::code(e.match));m["matchLabel"]=text(tp::label(e.match));m["reason"]=text(e.reason);m["safe"]=e.safe;
         m["requestedArtist"]=tp::requestedArtistResult(e.match);m["group"]=QString(tp::group(e.match));ordered<<m;}
-    item["match"]=QString(tp::code(d.match));item["reason"]=text(d.reason);item["requests"]=m_lookup->requests();
-    item["discographyComplete"]=m_lookup->discographyComplete();item["releasesChecked"]=m_lookup->releasesChecked();
+    item["match"]=QString(tp::code(d.match));item["reason"]=text(d.reason);if(before.isEmpty())item["requests"]=lookup.requests();
+    item["discographyComplete"]=lookup.discographyComplete();item["releasesChecked"]=lookup.releasesChecked();
     item["lookup"]=d.match==tp::Match::LookupError?"error":"done";
-    QStringList trace;for(const auto &step:m_lookup->trace())trace<<text(step);
+    QStringList trace=before;if(before.isEmpty())for(const auto &step:lookup.trace())trace<<text(step);
     item["trace"]=trace;
     if(item["manual"].toBool()){
         // UserOverride: a late automatic result never replaces the user's decision.
@@ -336,7 +354,7 @@ void TextPlaylistImport::markDuplicate(int row){
 }
 void TextPlaylistImport::completeRow(){
     if(!m_lookup)return;
-    const int row=rowOf(m_lookupId);applyDecision(row);
+    const int row=rowOf(m_lookupId);applyDecision(row,*m_lookup,m_pool);
     if(row>=0&&m_lookup->decision().autoSelect)m_searchMetrics["matches_safe"]=m_searchMetrics.value("matches_safe").toInt()+1;
     const auto artist=norm(text(m_lookup->song().artist));
     if(!artist.isEmpty()&&m_lookup->artistsResolved()&&m_lookup->decision().match!=tp::Match::LookupError&&
@@ -349,9 +367,14 @@ void TextPlaylistImport::completeRow(){
     const int serial=m_generation;QTimer::singleShot(m_spacing,this,[this,serial]{if(m_generation==serial&&m_busy&&!m_syncing)nextRow(m_searchCursor+1);});
 }
 void TextPlaylistImport::finishSearch(const QString &message){
-    m_busy=false;m_searchOrder.clear();const auto s=summary();
+    m_busy=false;m_searchOrder.clear();refreshHints();const auto s=summary();
     m_status=!message.isEmpty()?message:QString("Revisão pronta • %1 selecionadas, %2 pendentes, %3 ignoradas de %4. Homônimos de outros artistas ficam separados.")
         .arg(s["selectedTotal"].toInt()).arg(s["pending"].toInt()).arg(s["ignoredTotal"].toInt()).arg(s["active"].toInt());
+    if(message.isEmpty()&&s["deep"].toInt()>0)m_status+=QString(" %1 só passaram pela busca rápida: use Investigar pendências ou escolha em Gravações.").arg(s["deep"].toInt());
+    if(!m_replaceBatch.isEmpty()){int open=0,all=0;
+        for(const auto &v:m_rows){const auto r=v.toMap();if(r["batchId"].toString()!=m_replaceBatch||r["replacedBy"].toInt()>0)continue;++all;if(!r["selected"].toBool()&&!r["ignored"].toBool())++open;}
+        m_status+=open?QString(" Da substituição, %1 de %2 ainda precisam de Investigar pendências ou de escolha manual.").arg(open).arg(all):QString(" As %1 músicas da substituição foram resolvidas.").arg(all);
+        m_replaceBatch.clear();}
     emit changed();
 }
 void TextPlaylistImport::cancel(){
@@ -365,7 +388,7 @@ void TextPlaylistImport::choose(int row,int candidate,bool selected){
     auto item=m_rows[row].toMap();const auto values=item["candidates"].toList();if(candidate<0||candidate>=values.size()||item["replacedBy"].toInt()>0)return;
     item["choice"]=candidate;item["selected"]=selected;item["manual"]=true;item["ignored"]=!selected;
     item["manualUri"]=values[candidate].toMap()["uri"];item["manualTrack"]=values[candidate];
-    m_rows[row]=refreshed(item);touch();emit changed();
+    m_rows[row]=refreshed(item);touch();if(!m_busy)refreshHints();emit changed();
 }
 void TextPlaylistImport::ignore(int row){
     if(m_syncing||!m_saved.isEmpty()||row<0||row>=m_rows.size())return;
@@ -375,7 +398,13 @@ void TextPlaylistImport::edit(int row,const QString &artist,const QString &title
     if(m_busy||!m_saved.isEmpty()||row<0||row>=m_rows.size()||title.trimmed().isEmpty())return;
     auto item=m_rows[row].toMap();item["artist"]=artist.trimmed().left(300);item["title"]=title.trimmed().left(300);item["choice"]=-1;item["selected"]=false;
     item["manual"]=false;item["ignored"]=false;item.remove("manualUri");item.remove("manualTrack");item.remove("duplicateOf");item["candidates"]=QVariantList{};
-    item["match"]=QString(tp::code(tp::Match::Pending));item["reason"]=QString();item["lookup"]="waiting";item.remove("trace");m_rows[row]=refreshed(item);touch();emit changed();
+    item["match"]=QString(tp::code(tp::Match::Pending));item["reason"]=QString();item["lookup"]="waiting";item.remove("trace");m_rows[row]=refreshed(item);touch();refreshHints();emit changed();
+}
+bool TextPlaylistImport::editAndSearch(int row,const QString &artist,const QString &title){
+    if(m_busy||m_syncing||!m_saved.isEmpty()||row<0||row>=m_rows.size()||title.trimmed().isEmpty()||m_rows[row].toMap()["replacedBy"].toInt()>0)return false;
+    edit(row,artist,title);startSearch({m_rows[row].toMap()["requestId"].toInt()},tp::Pass::Fast,true);
+    if(!m_busy){m_status="Correção salva, sem buscar: "+m_status;emit changed();}   // Spotify em pausa por limite
+    return true;
 }
 void TextPlaylistImport::move(int row,int direction){if(m_busy||!m_saved.isEmpty())return;int other=row+direction;if(row<0||row>=m_rows.size()||other<0||other>=m_rows.size())return;m_rows.swapItemsAt(row,other);touch();emit changed();}
 QVariantList TextPlaylistImport::selectedTracks(bool deduplicate,QVariantList *audit) const{
@@ -413,7 +442,7 @@ bool TextPlaylistImport::restore(const QJsonObject &o){
     if(rows.size()>2000)return false;
     cancel();m_rows=rows;m_draftId=o["draftId"].toString();m_draftName=o["name"].toString();m_createdAt=o["createdAt"].toString();m_detected=o["detectedArtist"].toString();
     m_format=o["format"].toInt();m_defaultArtist=o["defaultArtist"].toString();m_cover=o["cover"].toString();m_nextId=std::max(maxId,o["nextId"].toInt());m_nextBatch=o["nextBatch"].toInt();
-    m_pins=o["pins"].toObject().toVariantMap();m_batches=o["batches"].toArray().toVariantList();m_saved.clear();m_targetId.clear();clearLookupCache();m_searchMetrics.clear();m_searchFamilies.clear();
+    m_pins=o["pins"].toObject().toVariantMap();m_batches=o["batches"].toArray().toVariantList();m_saved.clear();m_targetId.clear();clearLookupCache();m_searchMetrics.clear();m_searchFamilies.clear();resetSuggestions();m_replaceBatch.clear();refreshHints();
     return true;
 }
 bool TextPlaylistImport::saveDraft(const QString &name){
@@ -464,7 +493,7 @@ bool TextPlaylistImport::renameDraft(const QString &id,const QString &name){
 void TextPlaylistImport::discardChanges(){
     // "Sair sem salvar": drops unsaved work only; a previously saved draft file stays as it was.
     cancel();if(!m_draftId.isEmpty())QFile::remove(draftFolder()+"/"+m_draftId+".autosave.json");m_autosave.stop();
-    m_rows.clear();m_batches.clear();m_pins.clear();m_draftId.clear();m_draftName.clear();m_dirty=false;m_status.clear();refreshDrafts();emit changed();
+    m_rows.clear();m_batches.clear();m_pins.clear();m_draftId.clear();m_draftName.clear();m_dirty=false;m_status.clear();resetSuggestions();refreshHints();refreshDrafts();emit changed();
 }
 void TextPlaylistImport::refreshDrafts(){
     QVariantList list;QDir dir(draftFolder());QHash<QString,QString> saved;
@@ -502,10 +531,14 @@ bool TextPlaylistImport::addBatch(const QString &source,int format,const QString
     if(songs.empty()){m_status="Nenhuma música reconhecida na nova lista.";emit changed();return false;}
     if(preview["repeatedList"].toBool()&&!includeDuplicates){m_status="Esta mesma lista já foi adicionada. Confirme para adicionar de novo.";emit changed();return false;}
     QSet<int> skip;if(!includeDuplicates)for(auto d:preview["duplicates"].toList())skip.insert(d.toMap()["index"].toInt());
-    if(int(m_rows.size())+int(songs.size())-int(skip.size())>500){m_status="Limite de 500 músicas por playlist do Text to Tonalify.";emit changed();return false;}
     const QString batch=QString("b%1").arg(++m_nextBatch);QVariantList ids,replaced;QSet<int> created;
     // Replacement targets: chosen pending lines (or every pending line) in list order.
     QList<int> targets;if(mode=="replace"){for(auto v:replaceIds)targets<<v.toInt();if(targets.isEmpty())for(auto p:preview["pending"].toList())targets<<p.toMap()["requestId"].toInt();}
+    // O limite de 500 vale só ao salvar. Uma linha que substitui outra não aumenta a revisão.
+    int active=0,open=0;for(const auto &v:m_rows)active+=v.toMap()["replacedBy"].toInt()<=0;
+    for(const int t:targets){const int at=rowOf(t);if(at<0)continue;const auto s=sectionOf(m_rows[at].toMap());open+=s!="selected"&&s!="replaced";}
+    const int added=int(songs.size())-int(skip.size());
+    if(const auto problem=tp::addProblem(active-std::min(open,added),int(m_rows.size()),added);!problem.empty()){--m_nextBatch;m_status=text(problem);emit changed();return false;}
     for(int i=0;i<int(songs.size());++i){
         if(skip.contains(i))continue;const auto &s=songs[size_t(i)];
         QVariantMap row{{"requestId",++m_nextId},{"artist",text(s.artist)},{"title",text(s.title)},{"original",text(s.original)},{"batchId",batch},
@@ -520,27 +553,145 @@ bool TextPlaylistImport::addBatch(const QString &source,int format,const QString
     m_batches<<QVariantMap{{"batchId",batch},{"createdAt",now()},{"label",QString("Lote %1").arg(m_batches.size()+1)},{"fingerprint",text(tp::fingerprint(songs))},{"mode",mode},{"rows",ids},{"replaced",replaced}};
     touch();m_status=QString("%1 música(s) adicionada(s)%2%3. Buscando só as novas…").arg(ids.size()).arg(replaced.isEmpty()?QString():QString(", %1 substituindo pendentes").arg(replaced.size()))
         .arg(skip.isEmpty()?QString():QString("; %1 duplicada(s) ignorada(s)").arg(skip.size()));
-    emit changed();startSearch(created);return true;
+    m_replaceBatch=replaced.isEmpty()?QString():batch;emit changed();startSearch(created);return true;
 }
+QString TextPlaylistImport::overLimit() const{return text(tp::overLimit(selectedCount()));}
 bool TextPlaylistImport::undoLastBatch(){
     if(m_busy||m_syncing||!m_saved.isEmpty()||m_batches.size()<2)return false;
     const auto batch=m_batches.takeLast().toMap();QSet<int> ids;for(auto v:batch["rows"].toList())ids.insert(v.toInt());
     for(int i=int(m_rows.size())-1;i>=0;--i)if(ids.contains(m_rows[i].toMap()["requestId"].toInt()))m_rows.removeAt(i);
     for(auto v:batch["replaced"].toList()){const int at=rowOf(v.toMap()["old"].toInt());if(at<0)continue;auto old=m_rows[at].toMap();old.remove("replacedBy");m_rows[at]=refreshed(old);}
-    touch();m_status=QString("Última importação desfeita (%1 música(s)). As escolhas dos lotes anteriores foram mantidas.").arg(ids.size());emit changed();return true;
+    m_replaceBatch.clear();refreshHints();touch();m_status=QString("Última importação desfeita (%1 música(s)). As escolhas dos lotes anteriores foram mantidas.").arg(ids.size());emit changed();return true;
 }
 bool TextPlaylistImport::pinArtist(int row,int candidate){
     if(m_syncing||!m_saved.isEmpty()||row<0||row>=m_rows.size())return false;
     const auto item=m_rows[row].toMap();const auto list=item["candidates"].toList();if(candidate<0||candidate>=list.size())return false;
     const auto c=list[candidate].toMap();const auto names=c["artists"].toStringList();const auto ids=c["artistIds"].toStringList();QString id,name;
+    // O nome igual ao pedido vem primeiro; sem ele, o artista principal da gravação escolhida ("花冷え。" para "HANABIE.").
     for(int i=0;i<names.size()&&i<ids.size();++i)if(tp::sameArtist(utf8(item["artist"].toString()),utf8(names[i]))){id=ids[i];name=names[i];break;}
-    if(!QRegularExpression("^[A-Za-z0-9]{22}$").match(id).hasMatch())return false;
-    const auto key=norm(item["artist"].toString());m_pins[key]=QVariantMap{{"id",id},{"name",name},{"album",c["album"]},{"pinnedAt",now()}};
-    // Every unresolved line of that artist is decided again with the pinned profile; manual choices stay.
-    QSet<int> again;for(auto v:m_rows){const auto r=v.toMap();if(norm(r["artist"].toString())==key&&r["replacedBy"].toInt()<=0&&!r["manual"].toBool()&&!r["selected"].toBool())again.insert(r["requestId"].toInt());}
-    touch();m_status=QString("Cadastro de %1 fixado para esta lista (álbum %2).").arg(name,c["album"].toString());emit changed();
+    if(id.isEmpty()&&!ids.isEmpty()){id=ids.first();name=names.isEmpty()?c["artist"].toString():names.first();}
+    if(!validId(id)){m_status="Esta gravação não traz o identificador do artista no Spotify. Use Tentar de novo nesta música e fixe o perfil em seguida.";emit changed();return false;}
+    if(norm(item["artist"].toString()).isEmpty()){m_status="Esta linha não tem artista. Corrija em Editar busca antes de fixar um perfil.";emit changed();return false;}
+    fixProfile(item["artist"].toString(),id,name,c["album"].toString());return true;
+}
+bool TextPlaylistImport::pinProfile(const QString &artist,const QString &id,const QString &name){
+    if(m_syncing||!m_saved.isEmpty()||!validId(id)||name.isEmpty()||norm(artist).isEmpty())return false;
+    fixProfile(artist,id,name,{});return true;
+}
+tp::Context TextPlaylistImport::pinned(const QVariantMap &row) const{
+    tp::Context ctx;const auto pin=m_pins.value(norm(row["artist"].toString())).toMap();if(pin.isEmpty())return ctx;
+    ctx.preferredId=utf8(pin["id"].toString());ctx.preferredName=utf8(pin["name"].toString());
+    ctx.preferredReason="cadastro fixado por você para "+utf8(row["artist"].toString())+" nesta lista";return ctx;
+}
+void TextPlaylistImport::fixProfile(const QString &artist,const QString &id,const QString &name,const QString &album){
+    const auto key=norm(artist);m_pins[key]=QVariantMap{{"id",id},{"name",name},{"album",album},{"pinnedAt",now()}};
+    // Primeiro as gravações que a lista já carregou, sem consulta. Só vai ao Spotify a linha que não tem nada desse perfil.
+    QSet<int> again;int solved=0;
+    for(int i=0;i<m_rows.size();++i){const auto r=m_rows[i].toMap();const int request=r["requestId"].toInt();
+        if(norm(r["artist"].toString())!=key||r["replacedBy"].toInt()>0||r["manual"].toBool()||r["selected"].toBool()||(m_busy&&request==m_lookupId))continue;
+        const auto known=r["candidates"].toList();std::vector<tp::Candidate> list;for(const auto &v:known)list.push_back(candidateOf(v.toMap()));
+        tp::Lookup lookup(songOf(r),"from_token",6,24,tp::Pass::Refine);lookup.setContext(pinned(r));lookup.review(list);
+        if(list.empty()||!tp::requestedArtistResult(lookup.decision().match)){again.insert(request);continue;}
+        auto trace=r["trace"].toStringList();trace<<QString("Perfil %1 fixado por você: %2 gravação(ões) já carregadas conferidas de novo, sem consulta").arg(name).arg(list.size());
+        applyDecision(i,lookup,known,trace);solved+=m_rows[i].toMap()["selected"].toBool();}
+    refreshHints();touch();
+    m_status=QString("Perfil %1 fixado como o artista de %2 nesta lista%3. %4 música(s) resolvida(s) com o que já estava carregado.").arg(name,artist,album.isEmpty()?QString():QString(" (álbum %1)").arg(album)).arg(solved);emit changed();
     if(!again.isEmpty()&&!m_busy)startSearch(again);
-    return true;
+}
+void TextPlaylistImport::refreshHints(){
+    m_hints.clear();if(!m_saved.isEmpty())return;
+    std::vector<tp::ProfileEvidence> evidence;
+    for(const auto &v:m_rows){const auto r=v.toMap();
+        if(r["selected"].toBool()||r["manual"].toBool()||r["replacedBy"].toInt()>0||r["duplicateOf"].toInt()>0||m_pins.contains(norm(r["artist"].toString())))continue;
+        tp::ProfileEvidence e{songOf(r),{}};for(const auto &c:r["candidates"].toList())e.candidates.push_back(candidateOf(c.toMap()));
+        if(!e.candidates.empty())evidence.push_back(std::move(e));}
+    for(const auto &h:tp::suggestProfiles(evidence))m_hints<<QVariantMap{{"artist",text(h.artist)},{"id",text(h.id)},{"name",text(h.name)},{"lines",h.lines},{"recordings",h.recordings}};
+}
+
+// ---- sugestões ao digitar ------------------------------------------------------------------------
+namespace sg=tonal::playlist::suggest;
+static qint64 suggestNow(){return QDeadlineTimer::current().deadline();}   // relógio monotônico, em ms
+void TextPlaylistImport::resetSuggestions(){
+    ++m_suggestSerial;m_suggestTimer.stop();m_suggest=std::make_unique<sg::Session>();m_known.clear();m_suggestFed=false;m_suggestRow=-1;m_shown.clear();m_suggestStatus.clear();emit suggestionsChanged();
+}
+void TextPlaylistImport::indexTrack(const QVariantMap &track,const QString &asked){
+    const auto uri=track["uri"].toString();if(!uri.startsWith("spotify:track:"))return;
+    if(!m_known.contains(uri)){if(m_known.size()>=qsizetype(sg::kMaxItems))return;m_known.insert(uri,track);}
+    auto c=candidateOf(track);sg::Item i;i.uri=c.uri;i.title=c.title;i.album=c.album;i.albumType=c.albumType;i.year=c.releaseDate;i.artists=c.artists;i.artistIds=c.artistIds;i.playable=c.playable;i.asked=utf8(asked);
+    m_suggest->add(std::move(i));
+}
+void TextPlaylistImport::indexRow(const QVariantMap &row){for(const auto &c:row["candidates"].toList())indexTrack(c.toMap(),row["artist"].toString()+" "+row["title"].toString());}
+void TextPlaylistImport::openSuggestions(int row){
+    if(m_busy||m_syncing||!m_saved.isEmpty()||row<0||row>=m_rows.size())return;
+    const int epoch=m_epoch?m_epoch():0;m_suggest->setEpoch(epoch);
+    if(!m_suggestFed||m_suggest->size()==0){for(const auto &v:m_rows)indexRow(v.toMap());m_suggestFed=true;}   // rascunho aberto: só o que já veio nele
+    const auto item=m_rows[row].toMap();m_suggestRow=item["requestId"].toInt();
+    m_suggest->open(songOf(item),pinned(item).preferredId);showSuggestions();
+}
+void TextPlaylistImport::closeSuggestions(){m_suggestTimer.stop();m_suggest->close();m_suggestRow=-1;m_shown.clear();m_suggestStatus.clear();emit suggestionsChanged();}
+void TextPlaylistImport::typeSuggestion(bool artistField,const QString &value){
+    if(m_suggestRow<0)return;m_suggest->type(artistField?sg::Kind::Artist:sg::Kind::Track,utf8(value.left(300)),suggestNow());
+    showSuggestions();m_suggestTimer.start(int(m_suggest->waitMs(suggestNow())));
+}
+void TextPlaylistImport::useArtistSuggestion(const QString &id,const QString &name,const QString &title){
+    if(m_suggestRow<0)return;m_suggestTimer.stop();m_suggest->useArtist({utf8(id),utf8(name),{}},utf8(title));showSuggestions();
+}
+void TextPlaylistImport::askSuggestions(){if(m_suggestRow<0)return;m_suggest->ask(suggestNow());pumpSuggestions();}
+void TextPlaylistImport::showSuggestions(){
+    m_shown.clear();const bool artists=m_suggest->kind()==sg::Kind::Artist;
+    for(const auto &s:m_suggest->suggestions()){
+        if(artists){const auto &a=m_suggest->artist(s.index);m_shown<<QVariantMap{{"kind","artist"},{"id",text(a.id)},{"title",text(a.name)},{"detail","Nome do artista no Spotify"},{"note",QString()},{"caution",QString()}};continue;}
+        const auto t=m_known.value(text(m_suggest->item(s.index).uri));if(t.isEmpty())continue;
+        const auto year=t["year"].toString();
+        m_shown<<QVariantMap{{"kind","track"},{"uri",t["uri"]},{"title",t["title"]},{"artist",t["artist"]},{"image",t["image"]},
+            {"detail",t["album"].toString()+(year.isEmpty()?QString():" ("+year+")")},{"note",text(sg::note(s))},{"caution",text(sg::caution(s))}};
+    }
+    m_suggestStatus=text(m_suggest->status(suggestNow(),!quotaState().isEmpty()));emit suggestionsChanged();
+}
+void TextPlaylistImport::pumpSuggestions(){
+    if(m_suggestRow<0)return;
+    const bool blocked=!quotaState().isEmpty();const auto at=suggestNow();
+    if(m_suggest->verdict(at,blocked)==sg::Verdict::Waiting){m_suggestTimer.start(int(m_suggest->waitMs(at))+1);showSuggestions();return;}
+    const auto ticket=m_suggest->begin(at,blocked);
+    if(!ticket){showSuggestions();return;}
+    const bool artist=ticket->kind==sg::Kind::Artist;const auto id=ticket->id;const int serial=m_suggestSerial;
+    QVariantMap query{{"q",text(ticket->query)},{"type",artist?"artist":"track"},{"limit",sg::kRemoteLimit}};if(!artist)query["market"]="from_token";
+    QPointer<TextPlaylistImport> self(this);
+    // A resposta sempre volta à sessão (mesmo com a janela fechada); ela decide o que ainda interessa à tela.
+    auto reply=[self,serial,id,artist](int status,const QJsonDocument &doc){
+        if(!self||self->m_suggestSerial!=serial)return;
+        if(status!=200){self->m_suggest->fail(id);if(self->m_suggestRow>=0){self->showSuggestions();
+                if(status!=429){self->m_suggestStatus="O Spotify não respondeu agora: só sugestões já carregadas";emit self->suggestionsChanged();}}return;}
+        std::vector<sg::Item> items;std::vector<sg::ArtistItem> artists;
+        const auto list=doc.object()[artist?"artists":"tracks"].toObject()["items"].toArray();
+        for(const auto &v:list){const auto o=v.toObject();
+            if(artist){artists.push_back({utf8(o["id"].toString()),utf8(o["name"].toString()),{}});continue;}
+            if(!o["uri"].toString().startsWith("spotify:track:"))continue;
+            const auto p=parseTrack(o,{});const auto uri=o["uri"].toString();
+            if(!self->m_known.contains(uri)&&self->m_known.size()<qsizetype(sg::kMaxItems))self->m_known.insert(uri,p.map);
+            const auto &c=p.candidate;items.push_back({c.uri,c.title,c.album,c.albumType,text(c.releaseDate).left(4).toStdString(),c.artists,c.artistIds,c.playable,{}});}
+        self->m_suggest->accept(id,items,artists,suggestNow());
+        if(self->m_suggestRow<0)return;
+        self->showSuggestions();self->m_suggestTimer.start(int(self->m_suggest->waitMs(suggestNow())));   // texto mudou enquanto a resposta vinha
+    };
+    auto sent=[self,serial]{if(self&&self->m_suggestSerial==serial)self->m_suggest->sent();};
+    if(m_lookupRequest)m_lookupRequest("/search",query,reply,[self]{return !self.isNull();},sent,false);
+    else{sent();m_request("GET","/search",query,{},{},reply,[self]{return !self.isNull();});}
+    showSuggestions();
+}
+bool TextPlaylistImport::chooseSuggestion(const QString &uri){
+    const int row=rowOf(m_suggestRow);const auto track=m_known.value(uri);
+    if(m_busy||m_syncing||!m_saved.isEmpty()||row<0||track.isEmpty())return false;
+    auto item=m_rows[row].toMap();if(item["replacedBy"].toInt()>0)return false;
+    auto list=item["candidates"].toList();int at=-1;for(int i=0;i<list.size();++i)if(list[i].toMap()["uri"].toString()==uri)at=i;
+    // A gravação inteira já está carregada: vira a escolha manual da linha, sem outra busca.
+    auto chosen=at>=0?list[at].toMap():track;const auto d=tp::decide(songOf(item),{candidateOf(chosen)},{},false,pinned(item));
+    if(!d.ordered.empty()){const auto &e=d.ordered.front();chosen["match"]=QString(tp::code(e.match));chosen["matchLabel"]=text(tp::label(e.match));chosen["safe"]=e.safe;
+        chosen["requestedArtist"]=tp::requestedArtistResult(e.match);chosen["group"]=QString(tp::group(e.match));}
+    chosen["reason"]=QStringLiteral("Escolhida por sugestão ao digitar")+(d.ordered.empty()?QString():"; "+text(d.ordered.front().reason));
+    if(at<0){list.prepend(chosen);at=0;}else list[at]=chosen;
+    item["candidates"]=list;m_rows[row]=item;m_suggest->selected(m_suggest->fromSpotify(utf8(uri)));
+    closeSuggestions();choose(row,at,true);return true;
 }
 QString TextPlaylistImport::searchLog() const{
     namespace sl=tp::searchlog;
@@ -548,13 +699,14 @@ QString TextPlaylistImport::searchLog() const{
     info.app=utf8(QStringLiteral("Tonalify %1 (Windows)").arg(QCoreApplication::applicationVersion()));
     info.createdAt=utf8(QDateTime::currentDateTime().toString("dd/MM/yyyy HH:mm"));
     info.requests=m_searchMetrics.value("requests_attempted").toInt();
+    info.requests+=m_suggest->remoteRequests();
     for(const auto *key:{"429_quota","429_rate","429_endpoint","429_unknown"})info.limited+=m_searchMetrics.value(key).toInt();
     std::vector<sl::Row> rows;
     for(const auto &value:m_rows){
         const auto item=value.toMap();sl::Row row;
         row.artist=utf8(item["artist"].toString());row.title=utf8(item["title"].toString());row.original=utf8(item["original"].toString());
         row.section=utf8(sectionOf(item));row.code=utf8(item["match"].toString());row.status=utf8(statusText(item));row.reason=utf8(item["reason"].toString());
-        row.choice=item["choice"].toInt();
+        row.choice=item["choice"].toInt();row.manual=item["manual"].toBool();
         for(const auto &step:item["trace"].toStringList())row.trace.push_back(utf8(step));
         for(const auto &c:item["candidates"].toList()){const auto m=c.toMap();
             row.candidates.push_back({utf8(m["title"].toString()),utf8(m["artist"].toString()),utf8(m["album"].toString()),utf8(m["year"].toString()),
@@ -574,7 +726,7 @@ bool TextPlaylistImport::saveSearchLog(const QUrl &file){
         :QStringLiteral("Não foi possível salvar o log da busca. Escolha outra pasta e tente novamente.");
     emit changed();return saved;
 }
-void TextPlaylistImport::unpinArtist(const QString &artist){if(m_pins.remove(norm(artist))){touch();emit changed();}}
+void TextPlaylistImport::unpinArtist(const QString &artist){if(m_pins.remove(norm(artist))){refreshHints();touch();m_status=QString("Perfil de %1 liberado. As escolhas já feitas foram mantidas.").arg(artist);emit changed();}}
 bool TextPlaylistImport::setCover(const QUrl &url){
     if(m_busy||!m_saved.isEmpty()||!url.isLocalFile())return false;QFileInfo file(url.toLocalFile());
     if(file.size()>16*1024*1024){m_status="Imagem maior que 16 MiB.";emit changed();return false;}
@@ -594,6 +746,7 @@ bool TextPlaylistImport::saveLocal(const QString &name,const QString &descriptio
     autosave();
     QVariantList audit;
     const auto tracks=selectedTracks(deduplicate,&audit);
+    if(const auto problem=tp::overLimit(int(tracks.size()));!problem.empty()){m_status=text(problem);emit changed();return false;}
     const bool partial=summary()["pending"].toInt()>0;
     QString importId=m_draftId;
     if(partial&&!tracks.isEmpty()){

@@ -13,6 +13,8 @@
 // 0.18.3: complete paginated discography (albums, singles, compilations, appears_on), Part/Pt/roman
 // numerals, duplicate artist profiles compared by discography, pinned artist IDs, honest SEARCH_INCOMPLETE.
 // See docs/TEXT_DRAFTS_DISCOGRAPHY_0183.md.
+// 0.28.0: identity by pinned profile across alphabets, combined credits, version from the album name and
+// text queries before the discography. See docs/TEXT_SEARCH_IDENTITY_AUTOCOMPLETE_0280.md.
 namespace tonal::playlist {
 struct Song { std::string artist, title, original; };
 struct Parsed { std::string detectedArtist; std::vector<Song> songs; };
@@ -56,6 +58,7 @@ struct Context {
     std::set<std::string> sameArtistIds;   // profiles with the requested name proven to be the same act (shared discography)
     std::string preferredId, preferredReason;   // pinned by the user (or by the same act's main profile)
     std::string sameArtistNote;                 // why those profiles count as one act (shown in the reason)
+    std::string preferredName;                  // name of the pinned profile on Spotify, e.g. "花冷え。" for "HANABIE."
 };
 
 struct Evaluation { int index = -1; Match match = Match::NotFound; bool safe = false; double score = 0; std::string reason; };
@@ -80,10 +83,19 @@ const char *group(Match);
 // artists: exact-name artist hits from the artist search; resolved = that search already ran.
 Decision decide(const Song &, const std::vector<Candidate> &, const std::vector<ArtistHit> &artists = {}, bool resolved = false, const Context &context = {});
 std::vector<std::string> queries(const Song &);
+// 0.28.0: a profile under another name that keeps answering for the requested artist ("花冷え。" for "HANABIE.").
+// Evidence comes from recordings already loaded, so it costs no request. Only a hint: pinning is the user's decision.
+struct ProfileEvidence { Song song; std::vector<Candidate> candidates; };
+struct ProfileHint { std::string artist, id, name; int lines = 0, recordings = 0; };
+std::vector<ProfileHint> suggestProfiles(const std::vector<ProfileEvidence> &);
 // Duplicate key of a reference before any lookup: artist without article + canonical title core.
 std::string referenceKey(const Song &);
 std::string lookupKey(const Song &);
 // Stable fingerprint of a pasted batch (order-sensitive), to detect the same list added twice.
+// O limite de 500 é da playlist salva. A revisão pode ter mais linhas, porque nem toda música é encontrada.
+inline constexpr int kPlaylistMax = 500, kReviewMax = 1000, kReviewStored = 2000;   // kReviewStored conta também as substituídas
+std::string overLimit(int selected);            // vazio quando a seleção cabe na playlist
+std::string addProblem(int active, int stored, int added);   // vazio quando as novas linhas cabem na revisão
 std::string fingerprint(const std::vector<Song> &);
 
 struct Request {
@@ -110,7 +122,15 @@ public:
     void cut();
     void seedArtists(const std::vector<ArtistHit> &);   // per-import cache: same artist on many lines
     void setAlbumTitleIndex(AlbumTitleIndex *index){albumTitleIndex_=index;}
-    void setContext(const Context &c) { context_ = c; safeKey_ = -1; }
+    // Call after seedArtists. With preferredName, the pinned profile is known and no artist search is needed.
+    void setContext(const Context &);
+    void reused();   // the last request was answered by the platform's cache: it does not spend the network budget
+    // The artist's discography was already read for another line: walk those pages first, before any new text query.
+    // While peeking() the platform answers from its cache; without a cached page it calls miss() and the usual order resumes.
+    void peekDiscography(){peek_=true;}
+    bool peeking() const { return peek_&&peeked_&&(stage_==3||stage_==4); }
+    void miss();
+    void review(const std::vector<Candidate> &);   // decide again over recordings already loaded, without any request
     bool artistsResolved() const { return resolved_; }
     const std::vector<ArtistHit> &artists() const { return artists_; }
     const std::vector<Candidate> &pool() const { return pool_; }
@@ -136,7 +156,7 @@ private:
     std::vector<std::string> text_, discoIds_; size_t textIndex_ = 1, albumIndex_ = 0, discoArtist_ = 0;
     int listOffset_ = 0, listTotal_ = -1, trackOffset_ = 0, releasesChecked_ = 0;
     bool listAppears_ = false, resolved_ = false, finished_ = false, incomplete_ = false, albumsOrdered_ = false, exhausted_ = false, discoStarted_ = false, discoCut_ = false;
-    bool requestBudgetCut_ = false;
+    bool requestBudgetCut_ = false, plainArtist_ = false, foreignTitle_ = false, oddCredit_ = false, peek_ = false, peeked_ = false; int reused_ = 0;
     std::string errorMessage_; Request current_; long safeKey_ = -1; bool safe_ = false, retry_ = false; int attempts_ = 0;
     std::map<std::string, std::set<std::string>> titlesById_;   // every title core seen per artist profile
     std::map<std::string, int> releasesById_;

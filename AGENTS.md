@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 29/12/2026, Windows 0.27.0 e Android 0.27.0, versionCode 78. Para Living Sound 3D, Repertório V2, letras e traduções, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
+Estado atual: 30/12/2026, Windows 0.28.0 e Android 0.28.0, versionCode 79. Para Living Sound 3D, Repertório V2, letras e traduções, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -1077,3 +1077,13 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
 - O log não leva conta, token, aparelho ou identificador do rascunho, e só sai do app pelo seletor de arquivos. Logs reais do usuário não entram no Git.
 - Smoke `tests/android/text_log_smoke.py` salva de verdade pelo seletor do sistema na AVD.
 - Entrega 0.27.0 (30/12/2026): PR125 merge `6a7f13bc2caae37845072615c4428b80766b767e` (CI 4/4; android-components passou na repetição, após falha de foco no emulador do CI), código de produto `8fd4b18`, release v0.27.0 com Windows, ZIP, APKs (versionCode 78) e `SHA256SUMS.txt` (digests remotos iguais). Portal PR202 merge `c51c8e1`, Worker `3464056a-8411-47d1-ac83-c3c5de50e89e` (npm run verify local 82/82; produção conferida). Backup privado pelo Drive Desktop: pastas `1e1w1Jgl1Lk4rTvKriRh_UPU9ORUZSi7c` (16 arquivos) e `1iC2Hd7kUAygI7UetTW0uIEo1d7bOdOxB` (4 arquivos). Evidências: docs/release-0270-tests.json e docs/artifacts-0270.json. Commits documentais posteriores não significam rebuild.
+
+## Perfil, sugestões e limite ao salvar — 0.28.0
+
+- Ler docs/TEXT_SEARCH_IDENTITY_AUTOCOMPLETE_0280.md. Regras em `TextPlaylistCore` e `SearchSuggest` (C++ compartilhado); QML e Java só desenham, marcam o tempo e consultam.
+- O limite de 500 vale só ao salvar (pedido do usuário, 30/12). A revisão aceita até 1.000 linhas ativas; `addProblem` e `overLimit` são as únicas contas. Não voltar a recusar música nova por causa do total da lista.
+- Perfil fixado decide pelo ID. Nomes em alfabetos diferentes só se juntam com a confirmação da pessoa; título em outro alfabeto nunca entra sozinho.
+- Busca rápida sem resultado continua em uma consulta. Buscas por texto vêm antes da discografia. Medir consultas ao mexer na ordem.
+- Sugestões: abrir a janela não consulta; 400 ms, 4 por janela, 40 por lista, zero durante 429. Escolher uma sugestão é UserOverride e não consulta.
+- O Cursor instalou em `core.hooksPath` um gancho que acrescenta `Co-authored-by` com o e-mail pessoal. Conferir `git log --format=%B` antes do push.
+- Smoke `tests/android/text_identity_smoke.py` na AVD dedicada. Sem Spotify ao vivo ou aparelho físico nesta entrega.

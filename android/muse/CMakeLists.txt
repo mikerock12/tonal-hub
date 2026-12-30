@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.21)
 project(tonal_muse LANGUAGES CXX)
-add_library(tonal_muse SHARED MuseJni.cpp TextPlaylistJni.cpp LivingCoreJni.cpp ../../src/insights/TinyMusicModel.cpp ../../src/playlist/TextPlaylistCore.cpp ../../src/playlist/PlaylistExport.cpp ../../src/playlist/SearchLog.cpp ../../src/playlist/PlaylistDetails.cpp PlaylistJni.cpp QueueSearchJni.cpp ../../src/queue/QueueSearch.cpp ../../src/playback/ListeningMixCore.cpp PlaybackMemoryJni.cpp ../../src/playback/PlaybackMemory.cpp TransitionJni.cpp ../../src/playback/TransitionMixer.cpp ../../src/companion/GenreNormalizer.cpp ../../src/companion/RepertoireReport.cpp ../../src/visual/LivingSceneEngine.cpp SyncJni.cpp ../../src/sync/SyncMerge.cpp ../../src/sync/SyncCodec.cpp ../../src/sync/SyncBackup.cpp LyricsJni.cpp ../../src/lyrics/LyricsEngine.cpp ../../src/lyrics/LyricsTranslation.cpp)
+add_library(tonal_muse SHARED MuseJni.cpp TextPlaylistJni.cpp LivingCoreJni.cpp ../../src/insights/TinyMusicModel.cpp ../../src/playlist/TextPlaylistCore.cpp ../../src/playlist/SearchSuggest.cpp ../../src/playlist/PlaylistExport.cpp ../../src/playlist/SearchLog.cpp ../../src/playlist/PlaylistDetails.cpp PlaylistJni.cpp QueueSearchJni.cpp ../../src/queue/QueueSearch.cpp ../../src/playback/ListeningMixCore.cpp PlaybackMemoryJni.cpp ../../src/playback/PlaybackMemory.cpp TransitionJni.cpp ../../src/playback/TransitionMixer.cpp ../../src/companion/GenreNormalizer.cpp ../../src/companion/RepertoireReport.cpp ../../src/visual/LivingSceneEngine.cpp SyncJni.cpp ../../src/sync/SyncMerge.cpp ../../src/sync/SyncCodec.cpp ../../src/sync/SyncBackup.cpp LyricsJni.cpp ../../src/lyrics/LyricsEngine.cpp ../../src/lyrics/LyricsTranslation.cpp)
 target_compile_features(tonal_muse PRIVATE cxx_std_20)
 target_include_directories(tonal_muse PRIVATE ../../src/insights ../../src)
 target_compile_options(tonal_muse PRIVATE -O2 -fvisibility=hidden)
 target_link_options(tonal_muse PRIVATE -Wl,-z,max-page-size=16384)
-add_executable(tonal_playlist_core_checks ../../tests/playlist/CoreChecks.cpp ../../src/playlist/TextPlaylistCore.cpp)
+add_executable(tonal_playlist_core_checks ../../tests/playlist/CoreChecks.cpp ../../src/playlist/TextPlaylistCore.cpp ../../src/playlist/SearchSuggest.cpp)
 target_include_directories(tonal_playlist_core_checks PRIVATE ../../src)
 target_compile_features(tonal_playlist_core_checks PRIVATE cxx_std_20)
 

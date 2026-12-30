@@ -141,7 +141,7 @@ int main(int argc,char **argv){QCoreApplication app(argc,argv);app.setOrganizati
             expectCore(importer.selectedCount()==0&&importer.searchMetrics()["requests_attempted"].toInt()==20,"fast lookup holds album investigation");
             importer.refine();waitFor([&]{return !importer.busy();});
             expectCore(importer.selectedCount()==20&&artistSearches==priorArtists+1&&albumCalls==priorAlbums+1&&albumTrackCalls==priorTracks+1&&
-                importer.searchMetrics()["requests_attempted"].toInt()==23,"twenty references share one artist resolution and one album track page");
+                importer.searchMetrics()["requests_attempted"].toInt()==24,"twenty references share one artist resolution, one album track page and one spelling query");
             // A late reply for a cancelled lookup never touches the new draft.
             importer.parse("Free Energy - Dream City");importer.search();importer.choose(0,0,true);importer.cancel();importer.parse("Free Energy - Girls Want Rock");
             for(int i=0;i<20;++i)QCoreApplication::processEvents();expectCore(importer.rows().size()==1&&importer.rows()[0].toMap()["title"]=="Girls Want Rock"&&importer.selectedCount()==0,"stale lookup ignored");
@@ -171,6 +171,95 @@ int main(int argc,char **argv){QCoreApplication app(argc,argv);app.setOrganizati
             expectCore(importer.loadDraft(draft)&&importer.selectedCount()==210&&importer.summary()["pending"].toInt()==290&&
                 importer.rows()[210].toMap()["title"]=="Limited Song"&&importer.rows().last().toMap()["title"]=="Song 500",
                 "partial export keeps the full ordered draft and both counts");
+        }
+        {   // 0.28.0: outro nome do mesmo artista, perfil fixado sem gastar consultas e sugestões ao digitar.
+            MusicCompanion music(nullptr,storage.path());int calls=0,typed=0;bool paused=false,hold=false;QString lastTyped;std::function<void()> held;
+            const QString hana="HANAHANAHANAHANAHANA01",band="BANDBANDBANDBANDBAND02";
+            auto track=[](const QString &name,const QString &artist,const QString &artistId,const QString &uri,const QString &album){return QJsonObject{{"uri","spotify:track:"+uri},{"id",uri},{"name",name},
+                {"artists",QJsonArray{QJsonObject{{"name",artist},{"id",artistId}}}},{"album",QJsonObject{{"name",album},{"album_type","album"},{"release_date","2026-01-01"}}},{"is_playable",true}};};
+            QTemporaryDir draftStorage;
+            TextPlaylistImport importer(&music,[](const QByteArray &,const QString &,const QVariantMap &,const QByteArray &,const QByteArray &,TextPlaylistImport::Reply,std::function<bool()>){expectCore(false,"lookups use the quota-aware transport");});
+            importer.setLookupTransport([&](const QString &path,const QVariantMap &query,TextPlaylistImport::Reply cb,std::function<bool()>,std::function<void()> sent,bool manual){
+                sent();++calls;const auto q=query["q"].toString();const bool suggestion=query["limit"].toInt()==5;if(suggestion){++typed;lastTyped=q;expectCore(!manual&&path=="/search","typing never probes a paused service");}
+                QJsonArray items;QJsonObject out;
+                if(path=="/search"&&query["type"]=="artist")out={{"artists",QJsonObject{{"items",suggestion?QJsonArray{QJsonObject{{"id",band},{"name","Bandona"}}}:QJsonArray{}}}}};
+                else if(path=="/search"){
+                    if(q.contains("ICONIC"))items.append(track("ICONIC",QString::fromUtf8("花冷え。"),hana,"ICONICICONICICONICIC001","HOT TOPIC"));
+                    else if(q.contains("NEET GAME"))items.append(track("NEET GAME",QString::fromUtf8("花冷え。"),hana,"NEETNEETNEETNEETNEE002","NEET GAME"));
+                    else if(q.contains("Matcha"))items.append(track(QString::fromUtf8("抹茶日和"),QString::fromUtf8("花冷え。"),hana,"MATCHAMATCHAMATCHAM003","UMAMI"));
+                    else if(q.contains("Slow"))items.append(track("Slow Song - Live","Bandona",band,"SLOWSLOWSLOWSLOWSLO004","Live at Home"));
+                    else if(q.contains("sumi"))items.append(track("Sumida",QString::fromUtf8("花冷え。"),hana,"SUMISUMISUMISUMISUM005","UMAMI"));
+                    out={{"tracks",QJsonObject{{"items",items}}}};
+                }else out={{"items",items},{"total",0}};
+                auto answer=[cb,out]{cb(200,QJsonDocument(out));};if(suggestion&&hold)held=answer;else QTimer::singleShot(0,&app,answer);
+            },[&]{return paused?QVariantMap{{"error",QVariantMap{{"message","O Spotify pausou as consultas."}}},{"retry_allowed",false}}:QVariantMap{};},[]{return 1;});
+            importer.setRequestSpacing(0);importer.setDraftFolder(draftStorage.filePath("drafts"));
+            importer.parse("HANABIE. - ICONIC\nHANABIE. - NEET GAME\nHANABIE. - Perfect Matcha Day\nHANABIE. - Sem Resultado\nBandona - Slow Song");
+            importer.search();waitFor([&]{return !importer.busy();});
+            expectCore(calls==5&&importer.selectedCount()==0&&importer.status().contains("Investigar pend"),"fast pass: one request per line, the status says what to do next");
+            expectCore(importer.profileHints().size()==1&&importer.profileHints()[0].toMap()["id"]==hana&&importer.profileHints()[0].toMap()["artist"]=="HANABIE.","profile under another name offered once");
+            const auto log=importer.searchLog();expectCore(log.contains("0 selecionadas, 5 pendentes")&&log.contains("fixe o perfil em Grava")&&log.contains("Nada veio na primeira consulta"),"log advice follows the cause");
+            const auto hint=importer.profileHints()[0].toMap();
+            expectCore(!importer.pinProfile("HANABIE.","curto","x")&&importer.pinProfile("HANABIE.",hint["id"].toString(),hint["name"].toString()),"hint accepted");
+            expectCore(importer.selectedCount()==2&&calls==5,"identical titles solved with what was already loaded");
+            waitFor([&]{return !importer.busy();});
+            expectCore(calls==5&&importer.selectedCount()==2,"the line without recordings of that profile is retried from the recent answer");
+            {const auto matcha=importer.rows()[2].toMap();expectCore(!matcha["selected"].toBool()&&matcha["match"]=="AMBIGUOUS"&&matcha["reason"].toString().contains("confirme"),"title in another alphabet waits for confirmation");
+             expectCore(matcha["trace"].toStringList().last().contains("sem consulta"),"the review is explained in the log");}
+            expectCore(importer.profileHints().isEmpty()&&importer.pins().size()==1,"hint gone after pinning");
+            // Sugestões: abrir e filtrar o que já veio não consulta; escolher também não.
+            const int before=calls;
+            importer.openSuggestions(2);expectCore(importer.suggestions().size()>0&&importer.suggestions()[0].toMap()["uri"]=="spotify:track:MATCHAMATCHAMATCHAM003","the line's own recordings are offered on opening");
+            importer.typeSuggestion(false,"matcha");expectCore(importer.suggestions()[0].toMap()["title"]==QString::fromUtf8("抹茶日和")&&importer.suggestions()[0].toMap()["caution"].toString().isEmpty(),"found by the pasted words");
+            expectCore(importer.chooseSuggestion("spotify:track:MATCHAMATCHAMATCHAM003")&&calls==before,"choosing a suggestion is free");
+            {const auto matcha=importer.rows()[2].toMap();expectCore(matcha["selected"].toBool()&&matcha["manual"].toBool()&&matcha["candidates"].toList()[matcha["choice"].toInt()].toMap()["reason"].toString().startsWith("Escolhida por sugest"),"manual choice with its origin");}
+            // Pausa de digitação: uma consulta, texto com o artista, resposta aplicada.
+            importer.openSuggestions(3);importer.typeSuggestion(false,"su");importer.typeSuggestion(false,"sum");importer.typeSuggestion(false,"sumi");
+            QCoreApplication::processEvents();expectCore(typed==0,"no request while typing");
+            waitFor([&]{return typed==1&&!importer.suggestions().isEmpty();});expectCore(lastTyped=="sumi HANABIE.","plain text with the artist");
+            expectCore(importer.suggestions()[0].toMap()["uri"]=="spotify:track:SUMISUMISUMISUMISUM005"&&importer.searchMetrics()["autocomplete_remote_requests"].toInt()==1,"answer shown and counted");
+            importer.askSuggestions();QCoreApplication::processEvents();expectCore(typed==1,"the same text is not asked twice");
+            // Janela fechada com a consulta no ar: nada reaparece e a próxima ainda funciona.
+            hold=true;importer.typeSuggestion(false,"outra coisa");waitFor([&]{return bool(held);});importer.closeSuggestions();held();expectCore(importer.suggestions().isEmpty()&&typed==2,"late answer ignored after closing");
+            hold=false;importer.openSuggestions(3);importer.typeSuggestion(true,"bandon");
+            expectCore(importer.suggestions().size()==1&&importer.suggestions()[0].toMap()["kind"]=="artist","artist field suggests names");
+            importer.useArtistSuggestion(band,"Bandona","Slow Song");expectCore(!importer.suggestions().isEmpty()&&importer.suggestions()[0].toMap()["caution"].toString().contains("outra vers"),"live recording is flagged");
+            // Bloqueio: só o que já está carregado.
+            paused=true;const int quiet=calls;importer.typeSuggestion(false,"nada parecido");{QElapsedTimer t;t.start();while(t.elapsed()<600)QCoreApplication::processEvents();}
+            expectCore(calls==quiet&&importer.suggestionStatus().contains("pausa"),"no request during a Spotify pause");
+            importer.closeSuggestions();expectCore(importer.editAndSearch(3,"HANABIE.","Sumida")&&!importer.busy()&&calls==quiet&&importer.rows()[3].toMap()["title"]=="Sumida"&&importer.status().contains("sem buscar"),"a paused service keeps the correction");
+            paused=false;expectCore(importer.editAndSearch(4,"Bandona","Slow Song")&&importer.busy(),"save and search starts at once");waitFor([&]{return !importer.busy();});
+            expectCore(calls==quiet&&importer.rows()[4].toMap()["match"]=="ALTERNATE_VERSION"&&!importer.rows()[4].toMap()["selected"].toBool()&&importer.rows()[4].toMap()["candidates"].toList()[0].toMap()["safe"]==false,"live recording is never selected alone; the answer came from the cache");
+            // Fixar a partir de uma gravação com outro nome; sem identificador, explica em vez de falhar calado.
+            expectCore(importer.searchLog().contains("3 selecionadas (2 autom"),"log separates automatic and manual choices");
+            expectCore(importer.saveDraft("Perfis")&&importer.loadDraft(importer.draftId())&&importer.pins().size()==1&&importer.selectedCount()==3,"pins and choices survive the draft");
+            importer.openSuggestions(3);importer.typeSuggestion(false,"iconic");expectCore(!importer.suggestions().isEmpty(),"a reopened draft feeds the suggestions");importer.closeSuggestions();
+            importer.unpinArtist("HANABIE.");expectCore(importer.pins().isEmpty()&&importer.pinArtist(0,0)&&importer.pins().first().toMap()["name"]==QString::fromUtf8("花冷え。"),"pin from a recording with another name");
+            waitFor([&]{return !importer.busy();});
+        }
+        {   // Relato do usuário: rascunho com 500 músicas, 17 sem resultado e 17 novas que nunca entravam.
+            MusicCompanion music(nullptr,storage.path());QTemporaryDir draftStorage;int calls=0;
+            TextPlaylistImport importer(&music,[](const QByteArray &,const QString &,const QVariantMap &,const QByteArray &,const QByteArray &,TextPlaylistImport::Reply,std::function<bool()>){expectCore(false,"lookups use the quota-aware transport");});
+            importer.setLookupTransport([&](const QString &path,const QVariantMap &query,TextPlaylistImport::Reply cb,std::function<bool()>,std::function<void()> sent,bool){
+                sent();++calls;const auto q=query["q"].toString();QJsonArray items;static const QRegularExpression number("(Song|Fresh) (\\d+)");const auto m=number.match(q);
+                if(path=="/search"&&query["type"]=="track"&&m.hasMatch()){const auto id=QString("%1%2").arg(m.captured(1)=="Song"?"SONG":"NEWS").arg(m.captured(2),18,QChar('0'));
+                    items.append(QJsonObject{{"uri","spotify:track:"+id},{"id",id},{"name",m.captured(1)+" "+m.captured(2)},{"artists",QJsonArray{QJsonObject{{"name","Band"},{"id","BANDBANDBANDBANDBAND01"}}}},{"album",QJsonObject{{"name","Disc"},{"album_type","album"}}},{"is_playable",true}});}
+                const auto out=query["type"]=="artist"?QJsonObject{{"artists",QJsonObject{{"items",QJsonArray{QJsonObject{{"id","BANDBANDBANDBANDBAND01"},{"name","Band"}}}}}}}:QJsonObject{{"tracks",QJsonObject{{"items",items}}}};
+                QTimer::singleShot(0,&app,[cb,out]{cb(200,QJsonDocument(out));});
+            },[]{return QVariantMap{};},[]{return 1;});
+            importer.setRequestSpacing(0);importer.setDraftFolder(draftStorage.filePath("drafts"));
+            QString list,fresh;for(int i=1;i<=500;++i)list+=QString("Band - %1 %2\n").arg(i<=483?"Song":"Missing").arg(i);for(int i=1;i<=17;++i)fresh+=QString("Band - Fresh %1\n").arg(i);
+            QElapsedTimer full;full.start();importer.parse(list);importer.search();while(importer.busy()&&full.elapsed()<60000)QCoreApplication::processEvents();
+            std::cout<<"TEXT_PLAYLIST_FULL_MS "<<full.elapsed()<<"\n";expectCore(importer.selectedCount()==483&&importer.saveDraft("Quinhentas")&&importer.loadDraft(importer.draftId()),"draft with 17 lines missing");
+            expectCore(!importer.addBatch(list,0,{},"add",{},false)&&!importer.busy(),"an unchanged list adds nothing and starts no search");
+            const int before=calls;expectCore(importer.addBatch(fresh,0,{},"replace",{},false),"replacing in a full list");waitFor([&]{return !importer.busy();},"replacements",20000);
+            expectCore(importer.selectedCount()==500&&calls-before<=18&&importer.summary()["active"].toInt()==500&&importer.overLimit().isEmpty(),"17 new songs take the place of the missing ones");
+            expectCore(importer.undoLastBatch()&&importer.selectedCount()==483&&importer.addBatch(fresh,0,{},"add",{},false),"adding beyond 500 lines");waitFor([&]{return !importer.busy();},"additions",20000);
+            expectCore(importer.rows().size()==517&&importer.selectedCount()==500&&importer.overLimit().isEmpty(),"the review may be longer than the playlist");
+            expectCore(importer.addBatch("Band - Fresh 90\nBand - Fresh 91",0,{},"add",{},false),"beyond the playlist size");waitFor([&]{return !importer.busy();},"two more",20000);
+            expectCore(importer.selectedCount()==502&&importer.overLimit().contains("Desmarque 2 m")&&!importer.saveLocal("Quinhentas","",false)&&importer.status().contains("Desmarque 2 m")&&importer.savedId().isEmpty(),"the limit is explained when saving");
+            importer.choose(0,0,false);importer.choose(1,0,false);expectCore(importer.saveLocal("Quinhentas","",false),"500 songs are saved");waitFor([&]{return !importer.busy();},"saving",20000);
+            expectCore(music.playlistDetails(importer.savedId())["count"].toInt()==500||music.playlistTracks(importer.savedId()).size()==500,"500 songs in the saved playlist");
         }
         {   // V3.1: drafts (save, reopen after restart, discard, two drafts, storage failure) and more songs for the same list.
             QTemporaryDir draftStorage;const QString drafts=draftStorage.filePath("text-drafts");

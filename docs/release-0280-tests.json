@@ -1,0 +1,39 @@
+{
+  "version": "0.28.0",
+  "androidVersionCode": 79,
+  "date": "2026-12-30",
+  "scope": "Text to Tonalify: perfil fixado por ID, versão pelo álbum, sugestões ao digitar e limite de 500 só ao salvar.",
+  "guide": "docs/TEXT_SEARCH_IDENTITY_AUTOCOMPLETE_0280.md",
+  "core": {
+    "identity": "tests/playlist/IdentityCases.hpp: nomes, perfil fixado, quatro formatos de crédito, versão pelo álbum, ordem dos lançamentos, tetos e cache. Aprovado com MSVC.",
+    "suggestions": "tests/playlist/SuggestCases.hpp: filtro local, espera de 400 ms, tetos de 4 e 40, bloqueio 429 com zero consultas, resposta atrasada e troca de conta. Aprovado com MSVC.",
+    "log": "playlist_export_queue_limit: 142 verificações aprovadas."
+  },
+  "requestsInFixtures": {
+    "fastMiss": 1,
+    "pinnedProfileTitle": 1,
+    "pinProfile": 0,
+    "chooseSuggestion": 0,
+    "investigationKingGizzardRancid": "3 a 4, sem discografia",
+    "unknownProfile": "até 4 na investigação e 6 na busca profunda",
+    "listOf500": 501
+  },
+  "windows": {
+    "ctest": "27 de 27 aprovados, em rodadas separadas. Na suíte completa (288,01 s) passaram 25; companion_ui_smoke e indie_ui_smoke estouraram os 20 s de limite e passaram sozinhos em 2,94 s e 2,07 s, sem mudança de código.",
+    "qml": "Tela do Text to Tonalify: 15 de 15.",
+    "themes": "427 checagens.",
+    "import": "Caso relatado: 500 linhas com 17 pendentes aceitam 17 novas; a revisão passa de 500 e só o salvamento é barrado. A primeira versão do teste estourou a própria espera de 20 s: a rotina dormia entre as respostas simuladas. Sem essa pausa, as 500 buscas levam 2,6 s.",
+    "portable": "TonalHub, IndieTonal e Tonalify abriram e terminaram com exit 0. ZIP com CRC íntegro em 1.440 arquivos.",
+    "liveSpotify": "Não executado."
+  },
+  "android": {
+    "build": "APKs universal e ARM64. O motor Rust não mudou.",
+    "apk": "verify_apk.py, zipalign 16 KiB e certificado anterior conferidos nos dois APKs.",
+    "avd": "Na AVD dedicada passaram text_identity_smoke.py (repetido com o app final), text_review_smoke.py, text_draft_smoke.py, text_log_smoke.py e android_ui.py. O android_ui.py passou na segunda tentativa: na primeira, um comando do adb não respondeu em 40 s.",
+    "physicalPhone": "Não executado."
+  },
+  "limits": [
+    "Não validado com Spotify ao vivo nem em aparelho físico.",
+    "O teste antigo que recusava uma lista de 501 linhas passou a usar o novo limite de revisão, 1.000, por mudança de regra pedida pelo usuário."
+  ]
+}

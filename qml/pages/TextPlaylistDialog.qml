@@ -48,7 +48,11 @@ Dialog {
         for(const g of groups){let header=false;for(let i=0;i<candidates.length;i++){const c=candidates[i];const cg=c.group||(c.requestedArtist?"requested":"other");if(cg!==g)continue;
             if(!header){out.push({header:g==="other"&&!requested?"Nenhuma gravação do artista pedido · resultados não correspondentes":groupTitle(g)});header=true}out.push(Object.assign({index:i},c))}}
         return out}
+    function openEdit(index,row){editDialog.row=index;editArtist.text=row.artist;editTitle.text=row.title;editDialog.collapsed=false;editDialog.current=-1;if(controller.openSuggestions)controller.openSuggestions(index);editDialog.open()}
     function chooseReview(row,candidate,selected){const y=review.contentY;controller.choose(row,candidate,selected);Qt.callLater(()=>review.contentY=Math.min(y,Math.max(0,review.contentHeight-review.height)))}
+    // Versão alternativa, ambígua ou de outro artista: a caixa abre a confirmação com o motivo em vez de incluir em silêncio.
+    function needsConfirmation(row){const c=row.choice>=0&&row.choice<row.candidates.length?row.candidates[row.choice]:null;return !!c&&!row.selected&&!row.manual&&c.safe===false}
+    function confirmChoice(index,row){const c=row.candidates[row.choice];confirmUnsafe.row=index;confirmUnsafe.choice=row.choice;confirmUnsafe.detail=c.title+" · "+c.artist+(c.album?"\n"+c.album+(c.year?" ("+c.year+")":""):"")+"\n\n"+(c.matchLabel||"")+(c.reason?": "+c.reason:"");confirmUnsafe.open()}
     signal authorizationRequested()
     signal localPlaylistRequested(string playlistId)
     parent: Overlay.overlay
@@ -71,7 +75,7 @@ Dialog {
     }
     function resume(id) {if(controller.loadSaved(id)){step=3;open()}}
     function fresh() {step=0;controller.refreshDrafts();open()}
-    Shortcut {sequences:[StandardKey.Cancel];enabled:root.opened&&!exitDialog.opened&&root.closePolicy===Popup.NoAutoClose&&!root.controller.syncing;onActivated:root.requestExit("close")}
+    Shortcut {sequences:[StandardKey.Cancel];enabled:root.opened&&!exitDialog.opened&&!editDialog.opened&&root.closePolicy===Popup.NoAutoClose&&!root.controller.syncing;onActivated:root.requestExit("close")}
     ColumnLayout {
         anchors.fill: parent; spacing:14
         Label { text: step===0?"Sua próxima playlist começa com um texto":step===1?"Escolha as gravações certas":step===2?"Dê sua identidade à playlist":"Pronta para ouvir";color:"#ffffff";font.pixelSize:25;font.bold:true;Layout.fillWidth:true;wrapMode:Text.WordWrap }
@@ -114,7 +118,7 @@ Dialog {
             ScrollView {Layout.fillWidth:true;Layout.fillHeight:true;clip:true
                 TextArea {id:sourceText;objectName:"playlistTextInput";placeholderText:"Nirvana - MTV Unplugged (Full Concert)\n0:00 About a Girl\n3:39 Come as You Are\n\nOu:\nVeruca Salt - Seether\nL7 - Shove";wrapMode:TextEdit.Wrap;selectByMouse:true;color:"#ffffff";font.pixelSize:16}
             }
-            Label {text:"Timestamps e cabeçalhos são limpos automaticamente. Até 500 músicas; nenhuma alteração na conta nesta etapa.";color:"#a8b0b7";Layout.fillWidth:true;wrapMode:Text.WordWrap}
+            Label {text:"Timestamps e cabeçalhos são limpos automaticamente. A revisão aceita até 1.000 músicas; a playlist salva fica com até 500. Nenhuma alteração na conta nesta etapa.";color:"#a8b0b7";Layout.fillWidth:true;wrapMode:Text.WordWrap}
         }
         ColumnLayout {visible:root.step===1;Layout.fillWidth:true;Layout.fillHeight:true
             RowLayout {Layout.fillWidth:true
@@ -126,7 +130,9 @@ Dialog {
                     onClicked:if(root.controller.busy)root.controller.cancel();else if(searchMode.currentIndex===1)root.controller.refine();else root.controller.search()}
             }
             RowLayout {Layout.fillWidth:true
-                ComboBox {id:searchMode;model:["Busca rápida","Investigar pendências"];enabled:!root.controller.busy}
+                ComboBox {id:searchMode;objectName:"searchMode";model:["Busca rápida","Investigar pendências"];enabled:!root.controller.busy}
+                Label {objectName:"modeHelp";Layout.preferredWidth:330;wrapMode:Text.WordWrap;color:"#d7eaf3";font.pixelSize:12
+                    text:searchMode.currentIndex===1?"Tenta outras grafias do artista e do título; só depois confere a discografia. Resolve \"Aguardando investigação\".":"Uma consulta por música. O que não aparecer fica em \"Aguardando investigação\"."}
                 Label {property var metrics:root.controller.searchMetrics||({})
                     Layout.fillWidth:true;wrapMode:Text.WordWrap;color:"#a8b0b7"
                     text:(metrics.requests_attempted||0)+" consultas · "+(metrics.fast_checked||0)+" verificadas na busca rápida · "+
@@ -140,13 +146,33 @@ Dialog {
                 Button {objectName:"downloadSearchLog";text:"Baixar log da busca…";enabled:!root.controller.busy&&!!root.controller.hasSearchLog;onClicked:{logFile.selectedFile=root.controller.searchLogFile();logFile.open()}
                     ToolTip.visible:hovered;ToolTip.delay:600;ToolTip.text:"Texto com as músicas não encontradas, os motivos e o que foi consultado"}
                 Item {Layout.fillWidth:true}
-                Label {visible:Object.keys(root.controller.pins).length>0;text:"Cadastro fixado: "+Object.keys(root.controller.pins).map(k=>root.controller.pins[k].name+" ("+root.controller.pins[k].album+")").join(", ");color:"#8ed7f2";font.pixelSize:12}
+            }
+            Label {objectName:"overLimit";visible:text.length>0;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:"#f3c98a";text:root.controller.overLimit||""}
+            Flow {visible:Object.keys(root.controller.pins).length>0;Layout.fillWidth:true;spacing:8
+                Repeater {model:Object.keys(root.controller.pins)
+                    Row {required property string modelData;spacing:4
+                        Label {anchors.verticalCenter:parent.verticalCenter;textFormat:Text.PlainText;color:"#8ed7f2";font.pixelSize:12;text:"Perfil fixado: "+root.controller.pins[modelData].name+(root.controller.pins[modelData].album?" ("+root.controller.pins[modelData].album+")":"")}
+                        ToolButton {objectName:"unpinProfile";text:"✕";enabled:!root.controller.busy;Accessible.name:"Soltar o perfil "+root.controller.pins[modelData].name;ToolTip.visible:hovered;ToolTip.text:"Soltar este perfil";onClicked:root.controller.unpinArtist(modelData)}
+                    }
+                }
+            }
+            Repeater {model:(root.controller.profileHints||[]).slice(0,3)
+                Rectangle {required property var modelData;objectName:"profileHint";Layout.fillWidth:true;implicitHeight:hintRow.implicitHeight+12;radius:10;color:"#2b2a1c";border.color:"#6b5b2c"
+                    RowLayout {id:hintRow;anchors.fill:parent;anchors.margins:6;spacing:8
+                        Label {Layout.fillWidth:true;Layout.leftMargin:6;wrapMode:Text.WordWrap;textFormat:Text.PlainText;color:"#f3c98a"
+                            text:"Os resultados de "+modelData.artist+" parecem ser do perfil "+modelData.name+" ("+modelData.lines+(modelData.lines===1?" música":" músicas")+" da lista). É o mesmo artista?"}
+                        Button {objectName:"acceptProfile";text:"Sim, fixar nesta lista";enabled:!root.controller.busy;onClicked:root.controller.pinProfile(modelData.artist,modelData.id,modelData.name)}
+                    }
+                }
             }
             ListView {id:review;objectName:"reviewList";Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:8;model:root.reviewRows();cacheBuffer:180
                 delegate: Rectangle {id:reviewCard;required property var modelData;required property int index;readonly property int sourceIndex:modelData.reviewIndex;opacity:modelData.section==="replaced"?0.55:1;readonly property var selectedTrack:modelData.choice>=0&&modelData.choice<modelData.candidates.length?modelData.candidates[modelData.choice]:({title:"",artist:"",album:"",image:""});width:review.width;height:176;color:index%2?"#1b2025":"#20262c";radius:10
                     ColumnLayout {anchors.fill:parent;anchors.margins:10;spacing:6
                         RowLayout {Layout.fillWidth:true
-                            CheckBox {checked:modelData.selected;enabled:!root.controller.syncing&&modelData.choice>=0;onClicked:root.chooseReview(sourceIndex,modelData.choice,checked);Accessible.name:"Incluir "+modelData.title}
+                            CheckBox {id:includeBox;objectName:"reviewInclude";checked:modelData.selected;enabled:!root.controller.syncing&&modelData.choice>=0
+                                onClicked:{if(checked&&root.needsConfirmation(modelData)){checked=Qt.binding(()=>modelData.selected);root.confirmChoice(sourceIndex,modelData)}else root.chooseReview(sourceIndex,modelData.choice,checked)}
+                                Accessible.name:root.needsConfirmation(modelData)?"Confirmar esta gravação (versão alternativa ou ambígua): "+modelData.title:"Incluir "+modelData.title
+                                ToolTip.visible:hovered&&root.needsConfirmation(modelData);ToolTip.delay:400;ToolTip.text:"Confirmar esta gravação (versão alternativa ou ambígua)"}
                             Rectangle {width:56;height:56;radius:8;color:"#303842"
                                 Image {id:reviewArt;anchors.fill:parent;source:reviewCard.selectedTrack.image || "";asynchronous:true;fillMode:Image.PreserveAspectCrop;sourceSize.width:112;sourceSize.height:112}
                                 Label {anchors.centerIn:parent;visible:reviewArt.status!==Image.Ready;text:"♪";font.pixelSize:24;color:"#a8b0b7"}
@@ -157,7 +183,7 @@ Dialog {
                             }
                             ToolButton {text:"↑";enabled:!root.controller.busy&&sourceIndex>0;onClicked:root.controller.move(sourceIndex,-1);ToolTip.text:"Mover para cima";ToolTip.visible:hovered}
                             ToolButton {text:"↓";enabled:!root.controller.busy&&sourceIndex+1<root.controller.rows.length;onClicked:root.controller.move(sourceIndex,1);ToolTip.text:"Mover para baixo";ToolTip.visible:hovered}
-                            Button {text:"Editar busca";enabled:!root.controller.busy;onClicked:{editDialog.row=sourceIndex;editArtist.text=modelData.artist;editTitle.text=modelData.title;editDialog.open()}}
+                            Button {text:"Editar busca";enabled:!root.controller.busy;onClicked:root.openEdit(sourceIndex,modelData)}
                         }
                         RowLayout {Layout.fillWidth:true
                             ColumnLayout {Layout.fillWidth:true;Layout.leftMargin:66
@@ -218,14 +244,16 @@ Dialog {
             Item {Layout.fillWidth:true}
             Button {text:"Voltar";visible:root.step>0&&root.step<3;enabled:!root.controller.busy;onClicked:root.step--}
             Button {objectName:"playlistContinue";text:root.step===0?"Interpretar e buscar":root.step===1?"Personalizar":importTarget.currentIndex>0?"Salvar adições no Tonalify":"Salvar no Tonalify";visible:root.step<3;enabled:!root.controller.busy&&(root.step!==1||root.controller.selectedCount>0)
-                onClicked:{if(root.step===0){if(root.controller.dirty&&root.controller.rows.length>0){root.exitAction="parse";exitDialog.open()}else root.startParse()}else if(root.step===1)root.step=2;else {root.controller.setTargetPlaylist(importTarget.currentIndex>0&&importTarget.currentIndex<=root.playlistTargets.length?root.playlistTargets[importTarget.currentIndex-1].id:"");if(root.controller.saveLocal(playlistName.text,description.text,deduplicate.checked)&&!root.controller.busy)root.step=3}}
+                onClicked:{if(root.step===0){if(root.controller.dirty&&root.controller.rows.length>0){root.exitAction="parse";exitDialog.open()}else root.startParse()}else if(root.step===1)root.step=2;else {root.controller.setTargetPlaylist(importTarget.currentIndex>0&&importTarget.currentIndex<=root.playlistTargets.length?root.playlistTargets[importTarget.currentIndex-1].id:"");if(root.controller.saveLocal(playlistName.text,description.text,deduplicate.checked)){if(!root.controller.busy)root.step=3}else if(root.controller.overLimit){root.filter="selected";root.step=1;review.positionViewAtBeginning()}}}
             }
         }
     }
     Dialog {id:deepDialog;parent:Overlay.overlay;anchors.centerIn:parent;modal:true;title:"Buscar profundamente"
         property int row:-1;property string artist:""
         contentItem:ColumnLayout {
-            Label {Layout.preferredWidth:480;wrapMode:Text.WordWrap;text:"Até 120 consultas novas por investigação. As páginas lidas podem atender outras referências do mesmo artista."}
+            Label {Layout.preferredWidth:480;wrapMode:Text.WordWrap;text:"Comece pelas outras grafias: gasta pouco e resolve a maioria."}
+            Button {objectName:"investigateLight";text:"Tentar outras grafias desta faixa (poucas consultas)";onClicked:{root.controller.investigate(deepDialog.row,false,false);deepDialog.close()}}
+            Label {Layout.preferredWidth:480;wrapMode:Text.WordWrap;text:"Discografia completa: até 120 consultas novas por investigação. As páginas lidas podem atender outras referências do mesmo artista."}
             Button {text:"Investigar esta faixa";onClicked:{root.controller.investigate(deepDialog.row,false);deepDialog.close()}}
             Button {text:"Investigar todos os pendentes deste artista";enabled:!!deepDialog.artist;onClicked:{root.controller.investigate(deepDialog.row,true);deepDialog.close()}}
             Button {text:"Cancelar";onClicked:deepDialog.close()}
@@ -262,9 +290,22 @@ Dialog {
             }
         }
     }
-    Dialog {id:otherArtist;objectName:"otherArtistDialog";property int index:-1;property string detail:"";parent:Overlay.overlay;anchors.centerIn:parent;modal:true;title:"Usar resultado de outro artista?";standardButtons:Dialog.Yes|Dialog.Cancel
-        Label{width:480;wrapMode:Text.WordWrap;text:otherArtist.detail+"\n\nIsso não é a gravação pedida ("+versionDialog.requested+"). Use só se for mesmo a substituição desejada."}
-        onAccepted:{root.chooseReview(versionDialog.row,index,true);versionDialog.close()}
+    Dialog {id:otherArtist;objectName:"otherArtistDialog";property int index:-1;property string detail:"";parent:Overlay.overlay;anchors.centerIn:parent;modal:true;title:"Usar resultado com outro nome de artista?"
+        palette.window:"#151719";palette.windowText:"#f5f5f5";palette.button:"#263440";palette.buttonText:"#f5f5f5"
+        ColumnLayout{spacing:10
+            Label{Layout.preferredWidth:520;wrapMode:Text.WordWrap;text:otherArtist.detail+"\n\nO nome é diferente do pedido ("+versionDialog.requested+"). Se for o mesmo artista com outro nome no Spotify, fixe o perfil para todas as músicas dele nesta lista."}
+            Button{objectName:"otherPinForList";text:"É o mesmo artista: fixar para a lista";onClicked:{const row=versionDialog.row,index=otherArtist.index;root.chooseReview(row,index,true);root.controller.pinArtist(row,index);otherArtist.close();versionDialog.close()}}
+            RowLayout{Button{objectName:"otherOnlyThis";text:"Usar só nesta música";onClicked:{root.chooseReview(versionDialog.row,otherArtist.index,true);otherArtist.close();versionDialog.close()}}
+                Button{text:"Cancelar";onClicked:otherArtist.close()}}
+        }
+    }
+    Dialog {id:confirmUnsafe;objectName:"confirmUnsafeDialog";property int row:-1;property int choice:-1;property string detail:"";parent:Overlay.overlay;anchors.centerIn:parent;modal:true;title:"Confirmar esta gravação?"
+        palette.window:"#151719";palette.windowText:"#f5f5f5";palette.button:"#263440";palette.buttonText:"#f5f5f5"
+        ColumnLayout{spacing:10
+            Label{objectName:"confirmUnsafeText";Layout.preferredWidth:520;wrapMode:Text.WordWrap;textFormat:Text.PlainText;text:confirmUnsafe.detail}
+            RowLayout{Button{objectName:"confirmUnsafeAccept";text:"Confirmar esta gravação";onClicked:{root.chooseReview(confirmUnsafe.row,confirmUnsafe.choice,true);confirmUnsafe.close()}}
+                Button{text:"Cancelar";onClicked:confirmUnsafe.close()}}
+        }
     }
     Dialog {id:pinDialog;objectName:"pinArtistDialog";property int index:-1;property string detail:"";parent:Overlay.overlay;anchors.centerIn:parent;modal:true;title:"Cadastro homônimo no Spotify"
         ColumnLayout{spacing:10
@@ -321,9 +362,68 @@ Dialog {
         Label{width:420;wrapMode:Text.WordWrap;text:"\""+deleteDraftDialog.name+"\" será apagado deste computador. Os outros rascunhos e as playlists já salvas não são afetados."}
         onAccepted:root.controller.deleteDraft(draft)
     }
-    Dialog {id:editDialog;property int row:-1;parent:Overlay.overlay;anchors.centerIn:parent;modal:true;title:"Corrigir busca";standardButtons:Dialog.Ok|Dialog.Cancel
-        ColumnLayout {TextField {id:editArtist;placeholderText:"Artista";maximumLength:300;Layout.preferredWidth:500}TextField {id:editTitle;placeholderText:"Música";maximumLength:300;Layout.preferredWidth:500}}
-        onAccepted:root.controller.edit(row,editArtist.text,editTitle.text)
+    // Sugestões: primeiro o que a lista já carregou; o Spotify só entra com pouca opção, 400 ms depois de digitar (núcleo SearchSuggest).
+    Dialog {id:editDialog;objectName:"editSearchDialog";property int row:-1;property bool collapsed:false;property int current:-1
+        readonly property var options:collapsed?[]:(root.controller.suggestions||[])
+        onOptionsChanged:if(current>=options.length)current=-1
+        parent:Overlay.overlay;anchors.centerIn:parent;modal:true;title:"Corrigir busca";width:Math.min(680,parent.width-32);height:Math.min(620,parent.height-48)
+        palette.window:"#151719";palette.windowText:"#f5f5f5";palette.text:"#f5f5f5";palette.button:"#263440";palette.buttonText:"#f5f5f5";palette.base:"#22262a"
+        background:Rectangle{color:"#151719";radius:18;border.color:"#343a42"}
+        onOpened:{editTitle.forceActiveFocus();editTitle.selectAll()}
+        onClosed:if(root.controller.closeSuggestions)root.controller.closeSuggestions()
+        function typed(artistField,value){collapsed=false;current=-1;if(root.controller.typeSuggestion)root.controller.typeSuggestion(artistField,value)}
+        function pick(option){if(!option)return;
+            if(option.kind==="artist"){editArtist.text=option.title;current=-1;root.controller.useArtistSuggestion(option.id,option.title,editTitle.text);editTitle.forceActiveFocus();return}
+            if(option.caution){suggestionConfirm.option=option;suggestionConfirm.open()}else use(option)}
+        function use(option){const y=review.contentY;if(root.controller.chooseSuggestion(option.uri)){close();Qt.callLater(()=>review.contentY=Math.min(y,Math.max(0,review.contentHeight-review.height)))}}
+        function save(search){if(!editTitle.text.trim())return;const at=row,a=editArtist.text,t=editTitle.text;close();if(search)root.controller.editAndSearch(at,a,t);else root.controller.edit(at,a,t)}
+        function step(delta,event){if(!options.length){event.accepted=false;return}current=Math.max(-1,Math.min(options.length-1,current+delta));if(current>=0)suggestionList.positionViewAtIndex(current,ListView.Contain)}
+        function commit(){if(current>=0)pick(options[current]);else save(true)}
+        function closeList(event){if(options.length){collapsed=true;current=-1}else event.accepted=false}
+        ColumnLayout {anchors.fill:parent;spacing:8
+            TextField {id:editArtist;objectName:"editArtist";placeholderText:"Artista";maximumLength:300;Layout.fillWidth:true;selectByMouse:true;Accessible.name:"Artista"
+                onTextEdited:editDialog.typed(true,text);Keys.onDownPressed:event=>editDialog.step(1,event);Keys.onUpPressed:event=>editDialog.step(-1,event);Keys.onEscapePressed:event=>editDialog.closeList(event);onAccepted:editDialog.commit()}
+            TextField {id:editTitle;objectName:"editTitle";placeholderText:"Música";maximumLength:300;Layout.fillWidth:true;selectByMouse:true;Accessible.name:"Música"
+                onTextEdited:editDialog.typed(false,text);Keys.onDownPressed:event=>editDialog.step(1,event);Keys.onUpPressed:event=>editDialog.step(-1,event);Keys.onEscapePressed:event=>editDialog.closeList(event);onAccepted:editDialog.commit()}
+            RowLayout {Layout.fillWidth:true
+                Label {objectName:"suggestionStatus";Layout.fillWidth:true;wrapMode:Text.WordWrap;textFormat:Text.PlainText;color:"#a8b0b7";font.pixelSize:12;text:root.controller.suggestionStatus||"Escolha uma gravação já carregada ou digite para ver outras."}
+                Button {objectName:"suggestionAsk";text:"Buscar no Spotify";enabled:!root.quota.error&&(editTitle.text.trim().length>1||editArtist.text.trim().length>1);onClicked:{editDialog.collapsed=false;root.controller.askSuggestions()}
+                    ToolTip.visible:hovered;ToolTip.delay:400;ToolTip.text:"Uma consulta com o texto digitado"}
+            }
+            ListView {id:suggestionList;objectName:"suggestionList";Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:4;model:editDialog.options
+                ScrollBar.vertical:ScrollBar {}
+                delegate:Rectangle {required property var modelData;required property int index;width:ListView.view.width;height:58;radius:10
+                    color:index===editDialog.current?"#29424d":suggestionMouse.containsMouse?"#252d34":"#20262c";border.width:index===editDialog.current?1:0;border.color:"#63d5ff"
+                    Accessible.role:Accessible.ListItem;Accessible.name:modelData.title+(modelData.artist?", "+modelData.artist:"")+", "+modelData.detail+(modelData.note?", "+modelData.note:"")
+                    RowLayout {anchors.fill:parent;anchors.margins:8;spacing:10
+                        Rectangle {visible:modelData.kind==="track";width:42;height:42;radius:6;color:"#303842"
+                            Image {id:suggestionArt;anchors.fill:parent;source:modelData.image||"";asynchronous:true;fillMode:Image.PreserveAspectCrop;sourceSize.width:84;sourceSize.height:84}
+                            Label {anchors.centerIn:parent;visible:suggestionArt.status!==Image.Ready;text:"♪";font.pixelSize:18;color:"#a8b0b7"}
+                        }
+                        ColumnLayout {Layout.fillWidth:true;spacing:0
+                            Label {text:modelData.title+(modelData.artist?" · "+modelData.artist:"");textFormat:Text.PlainText;color:"white";font.bold:true;elide:Text.ElideRight;Layout.fillWidth:true}
+                            Label {text:modelData.detail+(modelData.note?" · "+modelData.note:"");textFormat:Text.PlainText;color:modelData.caution?"#f3c98a":"#a8b0b7";font.pixelSize:12;elide:Text.ElideRight;Layout.fillWidth:true}
+                        }
+                    }
+                    MouseArea {id:suggestionMouse;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:editDialog.pick(modelData)}
+                }
+            }
+            Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:"#a8b0b7";font.pixelSize:12;text:"Escolher uma gravação da lista não faz outra busca. Se só corrigir o texto, salve e busque."}
+            RowLayout {Layout.fillWidth:true
+                Button {text:"Cancelar";onClicked:editDialog.close()}
+                Item {Layout.fillWidth:true}
+                Button {objectName:"editSaveOnly";text:"Salvar sem buscar";enabled:editTitle.text.trim().length>0;onClicked:editDialog.save(false)}
+                Button {objectName:"editSaveSearch";text:"Salvar e buscar esta faixa";enabled:editTitle.text.trim().length>0&&!root.quotaLocked;onClicked:editDialog.save(true)}
+            }
+        }
+    }
+    Dialog {id:suggestionConfirm;objectName:"suggestionConfirmDialog";property var option:({});parent:Overlay.overlay;anchors.centerIn:parent;modal:true;title:"Usar esta gravação?"
+        palette.window:"#151719";palette.windowText:"#f5f5f5";palette.button:"#263440";palette.buttonText:"#f5f5f5"
+        ColumnLayout{spacing:10
+            Label{Layout.preferredWidth:480;wrapMode:Text.WordWrap;textFormat:Text.PlainText;text:(suggestionConfirm.option.title||"")+" · "+(suggestionConfirm.option.artist||"")+"\n"+(suggestionConfirm.option.detail||"")+"\n\n"+(suggestionConfirm.option.caution||"")}
+            RowLayout{Button{objectName:"suggestionConfirmUse";text:"Usar esta gravação";onClicked:{const o=suggestionConfirm.option;suggestionConfirm.close();editDialog.use(o)}}
+                Button{text:"Cancelar";onClicked:suggestionConfirm.close()}}
+        }
     }
     Dialog {id:uncertain;parent:Overlay.overlay;anchors.centerIn:parent;modal:true;title:"Você conferiu sua Biblioteca Spotify?";standardButtons:Dialog.Yes|Dialog.No
         Label {text:"A resposta anterior pode ter se perdido depois da criação. Só continue se conferiu a conta e deseja permitir uma nova playlist.";width:480;wrapMode:Text.WordWrap}

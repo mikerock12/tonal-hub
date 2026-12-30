@@ -17,12 +17,12 @@ struct Section {
 constexpr std::array<Section, 14> kSections{{
     {"notFound", "NÃO ENCONTRADAS", "Confira a grafia em Editar busca ou troque por outra música."},
     {"wrongArtist", "SÓ COM OUTROS ARTISTAS",
-     "Existe música com esse título, mas de outro artista. Confira o artista em Editar busca ou troque por outra música."},
+     "Existe música com esse título, mas com outro nome de artista. Se for o mesmo artista, fixe o perfil em Gravações; senão, confira o nome em Editar busca ou troque por outra música."},
     {"unavailable", "INDISPONÍVEIS NA REGIÃO DA CONTA", "O Spotify tem a gravação, mas não a libera para esta conta. Troque por outra gravação ou música."},
     {"alternate", "SÓ EM OUTRA VERSÃO", "Só há ao vivo, remix, acústica ou outra versão. Aceite em Gravações ou troque por outra música."},
     {"ambiguous", "ARTISTA COM MAIS DE UM CADASTRO", "Escolha o cadastro certo em Gravações."},
     {"equivalent", "PARECIDAS, FALTA CONFIRMAR", "Abra Gravações e confirme se é a música pedida."},
-    {"deep", "BUSCA RÁPIDA NÃO ACHOU", "A discografia do artista ainda não foi conferida. Use Buscar profundamente antes de trocar."},
+    {"deep", "BUSCA RÁPIDA NÃO ACHOU", "Só a primeira consulta foi feita. Use Investigar pendências, que tenta outras grafias, antes de trocar."},
     {"error", "BUSCA INCOMPLETA OU COM ERRO", "Não quer dizer que a música não existe. Use Tentar de novo ou Buscar profundamente."},
     {"waiting", "AINDA NÃO BUSCADAS", "Use Buscar pendentes."},
     {"duplicate", "JÁ ESTÃO NA PLAYLIST", "Marque para repetir de propósito."},
@@ -47,6 +47,13 @@ bool pending(const Row &row) {
 bool replaceable(const Row &row) {
     const auto key = sectionKey(row);
     return pending(row) && key != "waiting" && key != "duplicate";
+}
+// O que resolve cada pendência da busca rápida depende da causa: nome do artista ou texto sem resultado.
+std::string_view advice(const Row &row) {
+    if (sectionKey(row) != "deep")
+        return {};
+    return row.candidates.empty() ? "Nada veio na primeira consulta. Investigar pendências tenta outras grafias do artista e do título; Editar busca corrige o texto."
+                                  : "Há resultados com outro nome de artista. Se for o mesmo artista, fixe o perfil em Gravações, sem nova consulta.";
 }
 std::string reference(const Row &row) {
     const auto artist = oneLine(row.artist), title = oneLine(row.title);
@@ -86,6 +93,8 @@ void detail(std::string &out, const Row &row, std::size_t number) {
     line(out, "   Resultado: " + (status.empty() ? std::string("sem resultado") : status) + (code.empty() ? "" : " [" + code + "]"));
     if (!reason.empty())
         line(out, "   Motivo: " + reason);
+    if (const auto tip = advice(row); !tip.empty())
+        line(out, "   O que fazer: " + std::string(tip));
     if (!row.trace.empty()) {
         line(out, "   O que foi consultado:");
         for (const auto &step : row.trace)
@@ -113,10 +122,11 @@ void compact(std::string &out, const Row &row, std::size_t number) {
 
 std::string toText(const Info &info, const std::vector<Row> &rows) {
     std::string out;
-    std::size_t selected = 0, open = 0, ignored = 0, replaced = 0, swap = 0;
+    std::size_t selected = 0, manual = 0, open = 0, ignored = 0, replaced = 0, swap = 0;
     for (const auto &row : rows) {
         const auto key = sectionKey(row);
         selected += key == "selected";
+        manual += key == "selected" && row.manual;
         ignored += key == "ignored";
         replaced += key == "replaced";
         open += pending(row);
@@ -126,7 +136,8 @@ std::string toText(const Info &info, const std::vector<Row> &rows) {
     if (const auto name = oneLine(info.list); !name.empty())
         line(out, "Lista: " + name);
     line(out, "Gerado em " + oneLine(info.createdAt) + " por " + oneLine(info.app));
-    line(out, std::to_string(rows.size() - replaced) + " músicas: " + std::to_string(selected) + " selecionadas, " + std::to_string(open) +
+    line(out, std::to_string(rows.size() - replaced) + " músicas: " + std::to_string(selected) + " selecionadas" +
+                  (manual ? " (" + std::to_string(selected - manual) + " automáticas + " + std::to_string(manual) + " escolhas manuais)" : "") + ", " + std::to_string(open) +
                   " pendentes, " + std::to_string(ignored) + " ignoradas" + (replaced ? ", mais " + std::to_string(replaced) + " substituídas" : ""));
     if (info.requests > 0)
         line(out, "Consultas ao Spotify nesta sessão: " + std::to_string(info.requests) +
