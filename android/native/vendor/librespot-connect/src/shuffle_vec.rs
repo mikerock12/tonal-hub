@@ -151,7 +151,12 @@ mod test {
         const MAX_RANGE: usize = 200;
 
         let (base_vec, seed) = base(0..MAX_RANGE);
-        let rand_first = rand::rng().random_range(0..MAX_RANGE);
+
+        let mut shuffled_without_first = base_vec.clone();
+        shuffled_without_first.shuffle_with_seed(seed, |_| false);
+
+        // An item the shuffle already placed first switches nothing (1 in 200 seeds); see the next test.
+        let rand_first = shuffled_without_first[rand::rng().random_range(1..MAX_RANGE)];
 
         let mut shuffled_with_first = base_vec.clone();
         shuffled_with_first.shuffle_with_seed(seed, |i| i == &rand_first);
@@ -161,9 +166,6 @@ mod test {
             shuffled_with_first.first(),
             "after shuffling the first is expected to be the given item"
         );
-
-        let mut shuffled_without_first = base_vec.clone();
-        shuffled_without_first.shuffle_with_seed(seed, |_| false);
 
         let mut switched_positions = Vec::with_capacity(2);
         for (i, without_first_value) in shuffled_without_first.iter().enumerate() {
@@ -194,5 +196,27 @@ mod test {
             shuffled_without_first[switched_positions[0]],
             "the switched values should be equal"
         )
+    }
+
+    #[test]
+    fn test_shuffle_with_first_already_in_place() {
+        let (base_vec, seed) = base(0..200);
+
+        let mut shuffled_without_first = base_vec.clone();
+        shuffled_without_first.shuffle_with_seed(seed, |_| false);
+        let first = shuffled_without_first[0];
+
+        let mut shuffled_with_first = base_vec.clone();
+        shuffled_with_first.shuffle_with_seed(seed, |i| i == &first);
+        assert_eq!(
+            shuffled_without_first, shuffled_with_first,
+            "nothing moves when the given item is already first"
+        );
+
+        shuffled_with_first.unshuffle();
+        assert_eq!(
+            base_vec, shuffled_with_first,
+            "unshuffle restores the original state"
+        );
     }
 }
