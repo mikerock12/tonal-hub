@@ -39,6 +39,10 @@ final class TextPlaylistWizard {
     private final Runnable autosaveTask=this::autosave, quotaTick=this::updateQuota;
     private final ArrayList<TextView> lookupButtons=new ArrayList<>();
     private JSONArray pool=new JSONArray();
+    // 0.28.0: profiles under another name, discographies already read and the "Corrigir busca" suggestions (memory only).
+    private String[] hints={};private boolean hintsDirty=true;private String replaceBatch="";
+    private final HashSet<String> discographies=new HashSet<>();
+    private long suggest;private boolean suggestFed;private EditDialog editing;private final HashMap<String,JSONObject> known=new HashMap<>();
     private TextView metricView;
     private String stopReason="", spokenQuota="";
     private boolean autosaveScheduled,manualProbe,sawQuota,investigateMode;
@@ -62,7 +66,7 @@ final class TextPlaylistWizard {
     static void show(MainActivity a,SpotifyClient api){new TextPlaylistWizard(a,api).show();}
     static void fromSetlist(MainActivity a,SpotifyClient api,String text,String title,String source){TextPlaylistWizard w=new TextPlaylistWizard(a,api);w.raw=text;w.name=title;w.description=source.substring(0,Math.min(300,source.length()));w.message="Setlist importado do setlist.fm. Revise as gravações antes de salvar.";w.show();}
     static void resume(MainActivity a,SpotifyClient api,String id){TextPlaylistWizard w=new TextPlaylistWizard(a,api);JSONObject p=w.store.playlist(id);if(p.length()==0)return;w.saved=id;w.cover=p.optString("cover");w.name=p.optString("name");w.description=p.optString("description");w.step=3;w.message="Playlist salva neste aparelho. Você pode concluir a cópia para o Spotify.";w.show();}
-    private TextPlaylistWizard(MainActivity a,SpotifyClient client){activity=a;api=client;store=MusicStore.get(a);ui=new Ui(a);artwork=new Artwork(a);fixture=BuildConfig.DEBUG&&a.getIntent().getBooleanExtra("textPlaylistFixture",false);if(fixture){raw="Veruca Salt - Seether\nL7 - Shove\nNirvana - About a Girl";if(a.getIntent().getBooleanExtra("textPlaylistMany",false)){StringBuilder many=new StringBuilder();for(int i=0;i<30;i++){if(i>0)many.append('\n');many.append(i==1?"L7":"Banda "+i).append(" - ").append(i==1?"Shove":"Música "+i);}raw=many.toString();}Bitmap b=Bitmap.createBitmap(48,48,Bitmap.Config.ARGB_8888);b.eraseColor(Ui.BLUE);ByteArrayOutputStream out=new ByteArrayOutputStream();b.compress(Bitmap.CompressFormat.JPEG,80,out);b.recycle();cover="data:image/jpeg;base64,"+Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP);if(a.getIntent().getBooleanExtra("textPlaylistExisting",false))fixtureRemote.add("spotify:track:AAAAAAAAAAAAAAAAAAAAAA");}}
+    private TextPlaylistWizard(MainActivity a,SpotifyClient client){activity=a;api=client;store=MusicStore.get(a);ui=new Ui(a);artwork=new Artwork(a);fixture=BuildConfig.DEBUG&&a.getIntent().getBooleanExtra("textPlaylistFixture",false);if(fixture){raw="Veruca Salt - Seether\nL7 - Shove\nNirvana - About a Girl";if(a.getIntent().getBooleanExtra("textPlaylistMany",false)){StringBuilder many=new StringBuilder();for(int i=0;i<30;i++){if(i>0)many.append('\n');many.append(i==1?"L7":"Banda "+i).append(" - ").append(i==1?"Shove":"Música "+i);}raw=many.toString();}int full=a.getIntent().getIntExtra("textPlaylistRows",0);if(full>0){StringBuilder many=new StringBuilder();for(int i=1;i<=full;i++)many.append(i>full-17?"HANABIE. - Sem resultado":"Banda - Música").append(' ').append(i).append('\n');raw=many.toString();}if(a.getIntent().getBooleanExtra("textPlaylistProfile",false))raw="HANABIE. - ICONIC\nHANABIE. - GIRL'S TALK\nHANABIE. - Perfect Matcha Day\nHANABIE. - Sem resultado\nL7 - Shove";Bitmap b=Bitmap.createBitmap(48,48,Bitmap.Config.ARGB_8888);b.eraseColor(Ui.BLUE);ByteArrayOutputStream out=new ByteArrayOutputStream();b.compress(Bitmap.CompressFormat.JPEG,80,out);b.recycle();cover="data:image/jpeg;base64,"+Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP);if(a.getIntent().getBooleanExtra("textPlaylistExisting",false))fixtureRemote.add("spotify:track:AAAAAAAAAAAAAAAAAAAAAA");}}
     private void show(){
         dialog=new Dialog(activity,android.R.style.Theme_Material_NoActionBar){public void onBackPressed(){requestExit(false);}};dialog.setCancelable(false);LinearLayout root=ui.column();root.setBackgroundColor(Ui.BG);ui.pad(root,16,10);Ui.insets(root);
         LinearLayout header=ui.row();ui.weight(header,ui.title("Text to Tonalify",24));header.addView(ui.icon("close","Fechar",()->requestExit(false)));root.addView(header);
@@ -78,7 +82,7 @@ final class TextPlaylistWizard {
         body=ui.column();root.addView(body,new LinearLayout.LayoutParams(-1,0,1));footer=ui.row();root.addView(footer);dialog.setContentView(root);
         var focus=(android.view.ViewTreeObserver.OnWindowFocusChangeListener) focused->{main.removeCallbacks(quotaTick);if(focused)updateQuota();};
         root.getViewTreeObserver().addOnWindowFocusChangeListener(focus);
-        dialog.setOnDismissListener(d->{closed=true;++generation;freeLookup();clearLookupCache();if(dirty)autosave();main.removeCallbacksAndMessages(null);if(root.getViewTreeObserver().isAlive())root.getViewTreeObserver().removeOnWindowFocusChangeListener(focus);store.flush();artwork.close();});dialog.show();dialog.getWindow().setLayout(-1,-1);dialog.getWindow().setStatusBarColor(Ui.BG);dialog.getWindow().setNavigationBarColor(Ui.BG);render();
+        dialog.setOnDismissListener(d->{closed=true;++generation;freeLookup();clearLookupCache();freeSuggest();if(dirty)autosave();main.removeCallbacksAndMessages(null);if(root.getViewTreeObserver().isAlive())root.getViewTreeObserver().removeOnWindowFocusChangeListener(focus);store.flush();artwork.close();});dialog.show();dialog.getWindow().setLayout(-1,-1);dialog.getWindow().setStatusBarColor(Ui.BG);dialog.getWindow().setNavigationBarColor(Ui.BG);render();
     }
     private void loadTargets(){
         if(targetsRequested||quotaBlock()!=null)return;
@@ -127,13 +131,13 @@ final class TextPlaylistWizard {
         LinearLayout content=ui.column();draftsSection(content);content.addView(ui.title("Uma lista, muitas possibilidades",23));content.addView(ui.text("Cole músicas ou timestamps. O artista global pode ser detectado automaticamente.",14,Ui.MUTED));
         formatInput=spinner(new String[]{"Automático / Artista — Música","Artista — Música","Música — Artista"},format);content.addView(formatInput);artistInput=field("Artista padrão (opcional)",defaultArtist,300,false);content.addView(artistInput);
         sourceInput=field("Nirvana - MTV Unplugged (Full Concert)\n0:00 About a Girl\n3:39 Come as You Are\n\nVeruca Salt - Seether\nL7 - Shove",raw,128*1024,true);sourceInput.setMinLines(10);sourceInput.setGravity(android.view.Gravity.TOP);content.addView(sourceInput);
-        content.addView(ui.text("Até 500 músicas. Nesta etapa nada é criado na conta Spotify.",12,Ui.MUTED));
+        content.addView(ui.text("A revisão aceita até 1.000 músicas; a playlist salva fica com até 500. Nesta etapa nada é criado na conta Spotify.",12,Ui.MUTED));
         // 0.20.0: exportar playlists salvas (pessoais e da conta) em TXT ou CSV.
         TextView export=ui.action("Exportar playlists salvas…",()->PlaylistExportDialog.show(activity,api,""));export.setTag("export-saved-playlists");content.addView(export);scroll(content);
     }
     private void parse(){
         raw=sourceInput.getText().toString();defaultArtist=artistInput.getText().toString().trim();format=formatInput.getSelectedItemPosition();
-        try{String[] parsed=TextPlaylistNative.parse(TextPlaylistNative.utf8(raw),format,TextPlaylistNative.utf8(defaultArtist));freeLookup();rows.clear();clearLookupCache();metrics.clear();families.clear();sawQuota=false;saved="";targetId="";page=0;filter="all";
+        try{String[] parsed=TextPlaylistNative.parse(TextPlaylistNative.utf8(raw),format,TextPlaylistNative.utf8(defaultArtist));freeLookup();rows.clear();clearLookupCache();freeSuggest();replaceBatch="";metrics.clear();families.clear();sawQuota=false;saved="";targetId="";page=0;filter="all";
             draftId=UUID.randomUUID().toString();draftName="";createdAt=now();batches=new JSONArray();pins=new JSONObject();nextBatch=1;JSONArray ids=new JSONArray();ArrayList<String> pairs=new ArrayList<>();
             for(int i=1;i+2<parsed.length;i+=3){Row r=new Row();r.id=++nextId;r.artist=parsed[i];r.title=parsed[i+1];r.original=parsed[i+2];rows.add(r);ids.put(r.id);pairs.add(r.artist);pairs.add(r.title);}
             if(!rows.isEmpty())batches.put(batch("b1","Lista inicial",TextPlaylistNative.fingerprint(pairs.toArray(new String[0])),"add",ids,new JSONArray()));dirty=false;touch();
@@ -166,8 +170,9 @@ final class TextPlaylistWizard {
     private ArrayList<Integer> reviewIndices(){ArrayList<Integer> indices=new ArrayList<>();for(int i=0;i<rows.size();i++)if(inSection(rows.get(i),filter))indices.add(i);return indices;}
     private int indexOf(int id){for(int i=0;i<rows.size();i++)if(rows.get(i).id==id)return i;return -1;}
     private int statusColor(Row r){return r.selected?Ui.BLUE:r.section.equals("error")?0xffffb36b:r.section.equals("wrongArtist")||r.section.equals("notFound")?0xfff3c98a:Ui.MUTED;}
+    private void updateLimit(){TextView warning=reviewContent.findViewWithTag("over-limit");if(warning==null)return;String over=TextPlaylistNative.overLimit(selectedCount());warning.setText(over);warning.setVisibility(over.isEmpty()?View.GONE:View.VISIBLE);}
     private void updateReviewCard(int index){
-        if(reviewContent==null||index<0)return;Row row=rows.get(index);LinearLayout card=reviewContent.findViewWithTag("review-row-"+index);
+        if(reviewContent==null||index<0)return;updateLimit();Row row=rows.get(index);LinearLayout card=reviewContent.findViewWithTag("review-row-"+index);
         if(card!=null){CheckBox include=card.findViewWithTag("review-check-"+index);if(include!=null){include.setChecked(row.selected);include.setEnabled(!syncing&&row.choice>=0);}
             TextView status=card.findViewWithTag("review-status-"+index);if(status!=null){status.setText(row.artist+" • "+row.status);status.setTextColor(statusColor(row));}
             TextView reason=card.findViewWithTag("review-reason-"+index);if(reason!=null){reason.setText(reasonOf(row));reason.setVisibility(reasonOf(row).isEmpty()?View.GONE:View.VISIBLE);}
@@ -180,16 +185,23 @@ final class TextPlaylistWizard {
     private void review(){
         reviewContent=ui.column();reviewContent.addView(ui.title("Confira as gravações",22));LinearLayout controls=ui.row();ui.weight(controls,lookupAction("Buscar pendentes",()->startSearch(new HashSet<>(),investigateMode?REFINE:FAST,true)));TextView stop=ui.action("Interromper",()->{if(!syncing){cancelSearch();state("Busca interrompida. Resultados já obtidos foram mantidos.");render();}});stop.setEnabled(busy&&!syncing);controls.addView(stop);reviewContent.addView(controls);
         Spinner mode=spinner(new String[]{"Busca rápida","Investigar pendências"},investigateMode?1:0);
+        TextView modeHelp=ui.text(modeText(),12,Ui.MUTED);modeHelp.setTag("mode-help");
         mode.setEnabled(!busy);
         mode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
             @Override public void onNothingSelected(AdapterView<?> parent){}
-            @Override public void onItemSelected(AdapterView<?> parent,View view,int position,long id){investigateMode=position==1;}
+            @Override public void onItemSelected(AdapterView<?> parent,View view,int position,long id){investigateMode=position==1;modeHelp.setText(modeText());}
         });
-        reviewContent.addView(mode);metricView=ui.text("",12,Ui.MUTED);reviewContent.addView(metricView);updateMetrics();
+        reviewContent.addView(mode);reviewContent.addView(modeHelp);metricView=ui.text("",12,Ui.MUTED);reviewContent.addView(metricView);updateMetrics();
         int replaced=count("replaced");reviewContent.addView(ui.text((rows.size()-replaced)+" ativas"+(replaced>0?" ("+replaced+" substituídas)":"")+" · "+selectedCount()+" selecionadas · "+count("pending")+" pendentes · "+count("ignored")+" ignoradas · a salvar: "+selectedCount(),14,Ui.TEXT));
+        TextView warning=ui.text("",13,0xfff3c98a);warning.setTag("over-limit");reviewContent.addView(warning);updateLimit();
         LinearLayout more=ui.row();ui.weight(more,action("Adicionar mais músicas",this::addSongsDialog));if(batches.length()>1)ui.weight(more,action("Desfazer última importação",this::undoLastBatch));
         TextView saveDraft=action("Salvar rascunho",()->saveDraft(""));saveDraft.setEnabled(!busy&&dirty);ui.weight(more,saveDraft);reviewContent.addView(more);
-        if(pins.length()>0){StringBuilder b=new StringBuilder("Cadastro fixado: ");for(Iterator<String> it=pins.keys();it.hasNext();){JSONObject p=pins.optJSONObject(it.next());b.append(p.optString("name")).append(" (").append(p.optString("album")).append(") ");}reviewContent.addView(ui.text(b.toString(),12,Ui.BLUE));}
+        for(Iterator<String> it=pins.keys();it.hasNext();){String key=it.next();JSONObject p=pins.optJSONObject(key);LinearLayout line=ui.row();String album=p.optString("album");
+            ui.weight(line,ui.text("Perfil fixado: "+p.optString("name")+(album.isEmpty()?"":" ("+album+")"),12,Ui.BLUE));TextView free=action("Soltar",()->{pins.remove(key);touch();state("Perfil de "+p.optString("name")+" liberado. As escolhas já feitas foram mantidas.");render();});free.setContentDescription("Soltar o perfil "+p.optString("name"));line.addView(free);reviewContent.addView(line);}
+        if(!busy){if(hintsDirty)refreshHints();
+            for(int i=0;i+3<hints.length&&i<12;i+=4){String artist=hints[i],id=hints[i+1],profile=hints[i+2];LinearLayout hint=ui.column();hint.setTag("profile-hint");ui.pad(hint,10,8);ui.rounded(hint,0xff2b2a1c,12);
+                hint.addView(ui.text("Os resultados de "+artist+" parecem ser do perfil "+profile+" ("+hints[i+3]+(hints[i+3].equals("1")?" música":" músicas")+" da lista). É o mesmo artista?",13,0xfff3c98a));
+                hint.addView(action("Sim, fixar nesta lista",()->fixProfile(artist,id,profile,"")));reviewContent.addView(hint);ui.space(reviewContent,6);}}
         boolean pendingOnly=filter.equals("pending");TextView toggle=action(pendingOnly?"Mostrar todas as referências":"Só pendências ("+count("pending")+")",()->{filter=filter.equals("pending")?"all":"pending";page=0;render();});toggle.setEnabled(!busy);
         // Same row as the filter, so the first pending songs stay on screen.
         TextView log=action("Baixar log da busca",this::downloadLog);log.setTag("download-search-log");log.setContentDescription("Baixar log da busca: músicas não encontradas, motivos e consultas");
@@ -201,7 +213,7 @@ final class TextPlaylistWizard {
         ArrayList<Integer> indices=reviewIndices();int pagesCount=Math.max(1,(indices.size()+24)/25);page=Math.max(0,Math.min(page,pagesCount-1));int end=Math.min(indices.size(),page*25+25);
         if(indices.isEmpty())reviewContent.addView(ui.text(filter.equals("pending")?"Nenhuma pendência.":"Nenhuma referência nesta seção.",15,Ui.MUTED));
         for(int n=page*25;n<end;n++){final int index=indices.get(n);Row r=rows.get(index);LinearLayout card=ui.column();card.setTag("review-row-"+index);ui.pad(card,10,8);ui.rounded(card,Ui.CARD,12);LinearLayout heading=ui.row();
-            CheckBox include=new CheckBox(activity);include.setTag("review-check-"+index);include.setChecked(r.selected);include.setEnabled(!syncing&&r.choice>=0);include.setContentDescription("Incluir "+r.title);include.setOnClickListener(v->choose(index,r.choice,include.isChecked()));heading.addView(include);
+            CheckBox include=new CheckBox(activity);include.setTag("review-check-"+index);include.setChecked(r.selected);include.setEnabled(!syncing&&r.choice>=0);include.setContentDescription((unsafe(r)?"Confirmar esta gravação (versão alternativa ou ambígua): ":"Incluir ")+r.title);include.setOnClickListener(v->{if(include.isChecked()&&unsafe(r)){include.setChecked(false);confirmChoice(index);}else choose(index,r.choice,include.isChecked());});heading.addView(include);
             ImageView cover=new ImageView(activity);cover.setTag("review-cover-"+index);cover.setScaleType(ImageView.ScaleType.CENTER_CROP);ui.rounded(cover,Ui.PANEL,6);heading.addView(cover,new LinearLayout.LayoutParams(ui.dp(48),ui.dp(48)));
             LinearLayout labelsColumn=ui.column();ui.pad(labelsColumn,10,0);TextView title=ui.title((index+1)+". "+r.title,16);title.setMaxLines(2);labelsColumn.addView(title);TextView status=ui.text(r.artist+" • "+r.status,13,statusColor(r));status.setTag("review-status-"+index);labelsColumn.addView(status);ui.weight(heading,labelsColumn);card.addView(heading);
             TextView track=ui.text("",13,Ui.TEXT);track.setTag("review-track-"+index);card.addView(track);TextView album=ui.text("",13,Ui.MUTED);album.setTag("review-album-"+index);card.addView(album);
@@ -241,34 +253,127 @@ final class TextPlaylistWizard {
             if(groupOf(t).equals("homonyms"))new AlertDialog.Builder(activity).setTitle("Cadastro homônimo no Spotify").setMessage(t.optString("title")+" · "+t.optString("artist")+" · "+t.optString("album")+"\n\n"+t.optString("reason")+"\n\nUsar este cadastro só para esta música ou para todas as músicas de "+r.artist+" nesta lista?")
                 .setPositiveButton("Fixar para a lista",(x,y)->{choose(n,i,true);pinArtist(n,i);}).setNeutralButton("Só esta música",(x,y)->choose(n,i,true)).setNegativeButton("Cancelar",null).show();
             else if(!groupOf(t).equals("other"))choose(n,i,true);
-            else new AlertDialog.Builder(activity).setTitle("Usar resultado de outro artista?").setMessage(t.optString("title")+" · "+t.optString("artist")+"\n\n"+t.optString("reason")+"\n\nIsso não é a gravação pedida ("+r.artist+"). Use só se for mesmo a substituição desejada.").setNegativeButton("Cancelar",null).setPositiveButton("Usar mesmo assim",(x,y)->choose(n,i,true)).show();
+            else new AlertDialog.Builder(activity).setTitle("Usar resultado com outro nome de artista?").setMessage(t.optString("title")+" · "+t.optString("artist")+"\n\n"+t.optString("reason")+"\n\nO nome é diferente do pedido ("+r.artist+"). Se for o mesmo artista com outro nome no Spotify, fixe o perfil para todas as músicas dele nesta lista.")
+                .setPositiveButton("É o mesmo: fixar",(x,y)->{choose(n,i,true);pinArtist(n,i);}).setNeutralButton("Só nesta música",(x,y)->choose(n,i,true)).setNegativeButton("Cancelar",null).show();
         }).setNegativeButton("Cancelar",null).show();}
     /** UserOverride: kept across "Buscar pendentes" and late results until retry or edit. Allowed during a search. */
     private static String groupOf(JSONObject t){String g=t.optString("group");return !g.isEmpty()?g:t.optBoolean("requestedArtist")?"requested":"other";}
     private void choose(int n,int candidate,boolean on){if(syncing||n<0||n>=rows.size())return;Row r=rows.get(n);if(candidate<0||candidate>=r.candidates.length()||r.replacedBy>0)return;touch();r.choice=candidate;r.selected=on;r.manual=true;r.ignored=!on;JSONObject t=r.candidates.optJSONObject(candidate);r.manualUri=t.optString("uri");r.manualTrack=t;refresh(r);updateReviewCard(n);}
+    private static boolean unsafe(Row r){JSONObject t=r.choice<0?null:r.candidates.optJSONObject(r.choice);return t!=null&&!r.selected&&!r.manual&&!t.optBoolean("safe",true);}
+    /** Alternate version, ambiguous or another artist: the checkbox asks first and shows the reason instead of including it silently. */
+    private void confirmChoice(int n){Row r=rows.get(n);int choice=r.choice;JSONObject t=r.candidates.optJSONObject(choice);if(t==null)return;String album=t.optString("album");
+        new AlertDialog.Builder(activity).setTitle("Confirmar esta gravação?").setMessage(t.optString("title")+" · "+t.optString("artist")+(album.isEmpty()?"":"\n"+album+(t.optInt("year")>0?" ("+t.optInt("year")+")":""))+"\n\n"+t.optString("matchLabel")+(t.optString("reason").isEmpty()?"":": "+t.optString("reason")))
+            .setPositiveButton("Confirmar",(d,w)->choose(n,choice,true)).setNegativeButton("Cancelar",null).show();}
     private void ignore(int n){if(syncing||n<0||n>=rows.size())return;Row r=rows.get(n);touch();r.selected=false;r.manual=true;r.ignored=true;refresh(r);if(busy)updateReviewCard(n);else render();}
     private void retry(int n){if(busy||syncing||quotaLocked()||n<0||n>=rows.size())return;Row r=rows.get(n);if(r.replacedBy>0)return;r.manual=false;r.ignored=false;r.selected=false;r.duplicateOf=0;r.manualUri="";r.manualTrack=null;refresh(r);touch();HashSet<Integer> one=new HashSet<>();one.add(r.id);startSearch(one,FAST,true);}
     private void deepOptions(int index){
         Row row=rows.get(index);
         var options=new AlertDialog.Builder(activity).setTitle("Buscar profundamente")
-            .setMessage("Até 120 consultas novas por investigação. As páginas lidas podem atender outras referências do mesmo artista.")
-            .setPositiveButton("Investigar esta faixa",(d,w)->investigate(row,false))
-            .setNegativeButton("Cancelar",null);
-        if(!row.artist.trim().isEmpty())options.setNeutralButton("Todos os pendentes do artista",(d,w)->investigate(row,true));
-        options.show();
+            .setNegativeButton("Cancelar",null).create();
+        LinearLayout box=ui.column();ui.pad(box,20,8);
+        box.addView(ui.text("Comece pelas outras grafias: gasta pouco e resolve a maioria.",14,Ui.TEXT));
+        box.addView(ui.action("Tentar outras grafias desta faixa (poucas consultas)",()->{options.dismiss();investigate(row,false,REFINE);}));ui.space(box,10);
+        box.addView(ui.text("Discografia completa: até 120 consultas novas. As páginas lidas podem atender outras referências do mesmo artista.",14,Ui.TEXT));
+        box.addView(ui.action("Investigar esta faixa",()->{options.dismiss();investigate(row,false,DEEP);}));
+        if(!row.artist.trim().isEmpty()){ui.space(box,6);box.addView(ui.action("Todos os pendentes do artista",()->{options.dismiss();investigate(row,true,DEEP);}));}
+        options.setView(box);options.show();
     }
-    private void investigate(Row row,boolean artist){
+    private void investigate(Row row,boolean artist,int mode){
         String key=artistKey(row);
         HashSet<Integer> ids=new HashSet<>();
         for(Row current:rows)if(current.replacedBy==0&&!current.manual&&!current.selected&&current.duplicateOf==0&&
             (current==row||artist&&artistKey(current).equals(key)))ids.add(current.id);
-        if(!ids.isEmpty())startSearch(ids,DEEP,true);
+        if(!ids.isEmpty())startSearch(ids,mode,true);
     }
     private static String artistKey(Row row){return TextPlaylistNative.normalize(TextPlaylistNative.utf8(row.artist));}
-    private void edit(int n){Row r=rows.get(n);if(busy)return;LinearLayout content=ui.column();EditText a=field("Artista",r.artist,300,false),t=field("Música",r.title,300,false);content.addView(a);content.addView(t);new AlertDialog.Builder(activity).setTitle("Corrigir busca").setView(content).setNegativeButton("Cancelar",null).setPositiveButton("Salvar",(d,i)->{if(t.getText().toString().trim().isEmpty())return;r.artist=a.getText().toString().trim();r.title=t.getText().toString().trim();r.choice=-1;r.selected=false;r.manual=false;r.ignored=false;r.manualUri="";r.manualTrack=null;r.candidates=new JSONArray();r.trace=new JSONArray();r.match="PENDING";r.reason="";r.lookup="waiting";r.duplicateOf=0;refresh(r);touch();render();}).show();}
+    private String modeText(){return investigateMode?"Tenta outras grafias do artista e do título; só depois confere a discografia. Resolve \"Aguardando investigação\".":"Uma consulta por música. O que não aparecer fica em \"Aguardando investigação\".";}
+    private void edit(int n){if(!busy&&!syncing&&rows.get(n).replacedBy==0)editing=new EditDialog(n);}
+    private void saveEdit(int n,String artist,String title,boolean search){Row r=rows.get(n);if(busy||title.trim().isEmpty())return;r.artist=artist.trim();r.title=title.trim();r.choice=-1;r.selected=false;r.manual=false;r.ignored=false;r.manualUri="";r.manualTrack=null;r.candidates=new JSONArray();r.trace=new JSONArray();r.match="PENDING";r.reason="";r.lookup="waiting";r.duplicateOf=0;refresh(r);touch();
+        if(!search){state("Correção salva. Use Buscar pendentes quando quiser.");render();return;}
+        HashSet<Integer> one=new HashSet<>();one.add(r.id);startSearch(one,FAST,true);if(!busy){state("Correção salva, sem buscar: o Spotify está em pausa por limite de consultas.");render();}}
+    // ---- 0.28.0: suggestions in "Corrigir busca" ---------------------------------------------------------
+    private long suggestion(){if(suggest==0)suggest=TextPlaylistNative.suggestCreate();return suggest;}
+    private void freeSuggest(){if(editing!=null)editing.finish();if(suggest!=0){TextPlaylistNative.suggestFree(suggest);suggest=0;}suggestFed=false;known.clear();}
+    private static String packed(JSONArray values,char separator){StringBuilder b=new StringBuilder();if(values!=null)for(int i=0;i<values.length();i++){if(i>0)b.append(separator);b.append(clean(values.optString(i)));}return b.toString();}
+    /** Every recording the list already loaded can be suggested without asking Spotify again. */
+    private void suggestFields(ArrayList<String> out,JSONObject t,String asked){
+        String uri=t.optString("uri");if(!uri.startsWith("spotify:track:"))return;if(known.size()<6000)known.putIfAbsent(uri,t);
+        JSONArray names=t.optJSONArray("artists");
+        Collections.addAll(out,uri,t.optString("title"),t.optString("album"),t.optString("albumType"),t.optInt("year")>0?t.optString("year"):"",names==null?clean(t.optString("artist")):packed(names,'\u001f'),packed(t.optJSONArray("artistIds"),'\u001f'),t.optBoolean("playable",true)?"-1":"0",asked);
+    }
+    private void feedSuggest(ArrayList<String> fields,ArrayList<String> artists){
+        String[] none={};for(int i=0;i<fields.size();i+=9*900)TextPlaylistNative.suggestAdd(suggestion(),fields.subList(i,Math.min(fields.size(),i+9*900)).toArray(none),none);
+        if(!artists.isEmpty())TextPlaylistNative.suggestAdd(suggestion(),none,artists.toArray(none));
+    }
+    private JSONObject trackOf(JSONObject item,String[] album){
+        JSONArray names=new JSONArray(),ids=new JSONArray();for(Object a:MusicStore.values(MusicStore.array(item,"artists"))){names.put(((JSONObject)a).optString("name"));ids.put(((JSONObject)a).optString("id"));}
+        JSONObject own=MusicStore.object(item,"album"),t=MusicStore.spotifyTrack(item);MusicStore.put(t,"artists",names);MusicStore.put(t,"artistIds",ids);MusicStore.put(t,"albumType",own.length()>0?own.optString("album_type"):album[2]);
+        if(t.optString("album").isEmpty())MusicStore.put(t,"album",album[1]);if(t.optString("image").isEmpty()&&!album[4].isEmpty())MusicStore.put(t,"image",album[4]);
+        MusicStore.put(t,"playable",item.optBoolean("is_playable",true));MusicStore.put(t,"restriction",MusicStore.object(item,"restrictions").optString("reason"));return t;
+    }
+    private final class EditDialog {
+        final int row;final EditText artist,title;final TextView status,ask;final LinearLayout list;final AlertDialog window;boolean open=true;
+        final Runnable pump=this::pump;
+        EditDialog(int n){
+            row=n;Row r=rows.get(n);long s=suggestion();int size=TextPlaylistNative.suggestEpoch(s,api.catalogEpoch());
+            if(!suggestFed||size==0){ArrayList<String> fields=new ArrayList<>();for(Row o:rows)for(Object c:MusicStore.values(o.candidates))suggestFields(fields,(JSONObject)c,o.artist+" "+o.title);feedSuggest(fields,new ArrayList<>());suggestFed=true;}
+            JSONObject pin=pins.optJSONObject(artistKey(r));TextPlaylistNative.suggestOpen(s,TextPlaylistNative.utf8(r.artist),TextPlaylistNative.utf8(r.title),TextPlaylistNative.utf8(pin==null?"":pin.optString("id")));
+            LinearLayout box=ui.column();ui.pad(box,20,4);artist=field("Artista",r.artist,300,false);artist.setTag("edit-artist");title=field("Música",r.title,300,false);title.setTag("edit-title");box.addView(artist);box.addView(title);
+            LinearLayout line=ui.row();status=ui.text("",12,Ui.MUTED);status.setTag("suggest-status");status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);ui.weight(line,status);
+            ask=ui.action("Buscar no Spotify",()->{TextPlaylistNative.suggestAsk(suggestion(),SystemClock.elapsedRealtime());pump();});ask.setTag("suggest-ask");line.addView(ask);box.addView(line);
+            list=ui.column();list.setTag("suggest-list");box.addView(list);ScrollView scroll=new ScrollView(activity);scroll.addView(box);
+            window=new AlertDialog.Builder(activity).setTitle("Corrigir busca").setView(scroll).setNegativeButton("Cancelar",null).setNeutralButton("Só salvar",(d,i)->save(false)).setPositiveButton("Salvar e buscar",(d,i)->save(true)).create();
+            window.setOnDismissListener(d->finish());window.show();
+            if(window.getWindow()!=null)window.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            // Listeners come after the first text: filling the fields is not typing.
+            watch(artist,true);watch(title,false);draw();
+        }
+        private void watch(EditText field,boolean artistField){field.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){}
+            public void afterTextChanged(android.text.Editable value){if(!open||quiet)return;TextPlaylistNative.suggestType(suggestion(),artistField,TextPlaylistNative.utf8(value.toString()),SystemClock.elapsedRealtime());draw();main.removeCallbacks(pump);main.postDelayed(pump,400);}});}
+        private boolean quiet;
+        private void save(boolean search){String a=artist.getText().toString(),t=title.getText().toString();finish();saveEdit(row,a,t,search);}
+        void finish(){if(!open)return;open=false;main.removeCallbacks(pump);if(suggest!=0)TextPlaylistNative.suggestClose(suggest);if(editing==this)editing=null;}
+        void draw(){
+            if(!open)return;String[] v=TextPlaylistNative.suggestList(suggestion(),SystemClock.elapsedRealtime(),quotaBlock()!=null);if(v==null)return;
+            status.setText(v[0].isEmpty()?"Escolha uma gravação já carregada ou digite para ver outras.":v[0]);ask.setEnabled(quotaBlock()==null);list.removeAllViews();
+            for(int i=1;i+3<v.length;i+=4){String id=v[i+1],note=v[i+2],caution=v[i+3];
+                if(v[i].equals("artist")){TextView name=ui.action(note,()->{quiet=true;artist.setText(note);quiet=false;TextPlaylistNative.suggestUseArtist(suggestion(),TextPlaylistNative.utf8(id),TextPlaylistNative.utf8(note),TextPlaylistNative.utf8(title.getText().toString()));main.removeCallbacks(pump);draw();title.requestFocus();});
+                    name.setTag("suggest-artist");name.setContentDescription("Usar o artista "+note);list.addView(name);ui.space(list,4);continue;}
+                JSONObject t=known.get(id);if(t==null)continue;LinearLayout card=ui.row();card.setTag("suggest-track");ui.pad(card,8,6);ui.rounded(card,Ui.CARD,10);card.setMinimumHeight(ui.dp(56));
+                ImageView cover=new ImageView(activity);cover.setScaleType(ImageView.ScaleType.CENTER_CROP);ui.rounded(cover,Ui.PANEL,6);artwork.load(cover,t.optString("image"));card.addView(cover,new LinearLayout.LayoutParams(ui.dp(44),ui.dp(44)));
+                LinearLayout labels=ui.column();ui.pad(labels,10,0);TextView name=ui.text(t.optString("title")+" · "+t.optString("artist"),14,Ui.TEXT);name.setMaxLines(2);labels.addView(name);
+                TextView detail=ui.text(t.optString("album")+(t.optInt("year")>0?" ("+t.optInt("year")+")":"")+(note.isEmpty()?"":" · "+note),12,caution.isEmpty()?Ui.MUTED:0xfff3c98a);detail.setMaxLines(2);labels.addView(detail);ui.weight(card,labels);
+                ui.clickable(card,()->{if(caution.isEmpty())use(t);else new AlertDialog.Builder(activity).setTitle("Usar esta gravação?").setMessage(t.optString("title")+" · "+t.optString("artist")+"\n"+t.optString("album")+"\n\n"+caution).setPositiveButton("Usar",(d,w)->use(t)).setNegativeButton("Cancelar",null).show();});
+                list.addView(card);ui.space(list,4);}
+        }
+        /** The whole recording is already loaded: it becomes the manual choice of this line, without another search. */
+        private void use(JSONObject track){
+            if(!open||busy||syncing)return;Row r=rows.get(row);String uri=track.optString("uri");TextPlaylistNative.suggestSelected(suggestion(),TextPlaylistNative.utf8(uri));finish();window.dismiss();
+            try{JSONObject chosen=new JSONObject(track.toString());int at=-1;for(int i=0;i<r.candidates.length();i++)if(uri.equals(r.candidates.optJSONObject(i).optString("uri"))){at=i;chosen=r.candidates.optJSONObject(i);}
+                String[] d=reviewed(r,new JSONArray().put(chosen));String why="";if(d!=null&&d.length>=12){chosen.put("match",d[6]).put("matchLabel",d[7]).put("safe",d[8].equals("1")).put("requestedArtist",d[10].equals("1")).put("group",d[11]);why="; "+d[9];}
+                chosen.put("reason","Escolhida por sugestão ao digitar"+why);
+                if(at<0){JSONArray next=new JSONArray().put(chosen);for(Object c:MusicStore.values(r.candidates))next.put(c);r.candidates=next;at=0;}
+                int y=reviewScroll==null?0:reviewScroll.getScrollY();choose(row,at,true);render();if(reviewScroll!=null){ScrollView target=reviewScroll;target.post(()->target.scrollTo(0,y));}
+            }catch(JSONException impossible){throw new AssertionError(impossible);}
+        }
+        private void pump(){
+            if(!open)return;main.removeCallbacks(pump);String[] next=TextPlaylistNative.suggestNext(suggestion(),SystemClock.elapsedRealtime(),quotaBlock()!=null);draw();
+            if(next[0].equals("wait")){main.postDelayed(pump,Long.parseLong(next[1]));return;}if(!next[0].equals("fetch"))return;
+            long session=suggest,ticket=Long.parseLong(next[1]);boolean names=next[3].equals("artist");
+            String path="search?q="+SpotifyClient.encode(next[2])+"&type="+next[3]+"&limit=5"+(names?"":"&market=from_token");
+            // The answer always returns to the session, even with the dialog closed; the native side decides what still matters.
+            java.util.function.Consumer<JSONObject> result=body->{if(closed||suggest!=session)return;ArrayList<String> items=new ArrayList<>(),pairs=new ArrayList<>();
+                for(Object v:MusicStore.values(MusicStore.array(MusicStore.object(body,names?"artists":"tracks"),"items"))){JSONObject o=(JSONObject)v;if(names){pairs.add(o.optString("id"));pairs.add(o.optString("name"));}else suggestFields(items,trackOf(o,new String[]{"","","","",""}),"");}
+                TextPlaylistNative.suggestAccept(session,ticket,items.toArray(new String[0]),pairs.toArray(new String[0]),SystemClock.elapsedRealtime());if(open){draw();main.removeCallbacks(pump);main.post(pump);}};
+            if(fixture){TextPlaylistNative.suggestSent(session);main.postDelayed(()->result.accept(fixtureSuggestion(names,artist.getText().toString())),120);return;}
+            api.importLookup(path,result,error->{if(closed||suggest!=session)return;TextPlaylistNative.suggestFail(session,ticket);draw();if(open&&quotaBlock()==null)status.setText("O Spotify não respondeu agora: só sugestões já carregadas");},
+                ()->!closed,()->main.post(()->{if(!closed&&suggest==session)TextPlaylistNative.suggestSent(session);}),false);
+        }
+    }
     private void move(int index,int delta){if(busy||index+delta<0||index+delta>=rows.size())return;Collections.swap(rows,index,index+delta);touch();render();}
     private void clearLookupCache(){
-        responses.clear();artistCache.clear();cacheBytes=0;
+        responses.clear();artistCache.clear();discographies.clear();cacheBytes=0;
         if(albumTitles!=0){TextPlaylistNative.albumTitleIndexFree(albumTitles);albumTitles=0;}
     }
     private void increment(String metric){metrics.merge(metric,1,Integer::sum);}
@@ -303,7 +408,11 @@ final class TextPlaylistWizard {
     }
     private void freeLookup(){if(lookup!=0){TextPlaylistNative.lookupFree(lookup);lookup=0;}lookupId=-1;pool=new JSONArray();}
     private void cancelSearch(){++generation;if(lookup!=0){int index=indexOf(lookupId);if(index>=0){rows.get(index).lookup="waiting";refresh(rows.get(index));}}freeLookup();busy=false;searchOrder.clear();}
-    private void finishSearch(String text){busy=false;searchOrder.clear();state(!text.isEmpty()?text:"Revisão pronta • "+selectedCount()+" selecionadas, "+count("pending")+" pendentes, "+count("ignored")+" ignoradas de "+rows.size()+". Homônimos de outros artistas ficam separados.");render();}
+    private void finishSearch(String text){busy=false;searchOrder.clear();hintsDirty=true;int deep=count("deep");
+        String summary=!text.isEmpty()?text:"Revisão pronta • "+selectedCount()+" selecionadas, "+count("pending")+" pendentes, "+count("ignored")+" ignoradas de "+rows.size()+". Homônimos de outros artistas ficam separados."+(deep>0?" "+deep+" só passaram pela busca rápida: use Investigar pendências ou escolha em Gravações.":"");
+        if(!replaceBatch.isEmpty()){int open=0,all=0;for(Row r:rows)if(r.batchId.equals(replaceBatch)&&r.replacedBy==0){all++;if(!r.selected&&!r.ignored)open++;}
+            summary+=open>0?" Da substituição, "+open+" de "+all+" ainda precisam de Investigar pendências ou de escolha manual.":" As "+all+" músicas da substituição foram resolvidas.";replaceBatch="";}
+        state(summary);render();}
     private void nextRow(int cursor){
         for(;cursor<searchOrder.size();cursor++){
             Row row=rows.get(searchOrder.get(cursor));
@@ -317,7 +426,7 @@ final class TextPlaylistWizard {
             TextPlaylistNative.utf8(row.original==null?"":row.original),pass,pass==REFINE?24:120,albumTitles);lookupId=row.id;
         String key=artistKey(row);ArtistPage cached=artistCache.get(key);
         if(cached!=null&&cached.expires>SystemClock.elapsedRealtime())TextPlaylistNative.lookupArtists(lookup,cached.artists,true);
-        JSONObject pin=pins.optJSONObject(key);if(pin!=null)TextPlaylistNative.lookupSetPreferred(lookup,TextPlaylistNative.utf8(pin.optString("id")),TextPlaylistNative.utf8("cadastro fixado por você para "+row.artist+" nesta lista"));
+        prefer(lookup,row);if(pass!=FAST&&discographies.contains(key))TextPlaylistNative.lookupPeek(lookup);
         row.lookup="searching";refresh(row);state("Buscando "+(cursor+1)+" / "+searchOrder.size()+" • "+row.artist+" — "+row.title);updateReviewCard(index);step();
     }
     private void step(){
@@ -329,8 +438,9 @@ final class TextPlaylistWizard {
         ResponsePage cached=responses.get(key);
         if(cached!=null&&cached.expires>SystemClock.elapsedRealtime()){
             increment("cache_hits");
-            main.post(()->{if(lookupCurrent(serial,id))acceptLookup(kind,album,cached.body,null);});return;
+            main.post(()->{if(lookupCurrent(serial,id)){TextPlaylistNative.lookupReused(lookup);acceptLookup(kind,album,cached.body,null);}});return;
         }
+        if(TextPlaylistNative.lookupMiss(lookup)){step();return;}   // page not read yet: back to the usual order, no request
         String artist=artistKey(row);
         boolean disco=kind.equals("albums")||kind.equals("albumTracks");
         if(pass!=FAST&&(batchCalls>=(pass==REFINE?80:120)||disco&&artistCalls.getOrDefault(artist,0)>=(pass==REFINE?24:120))){
@@ -344,7 +454,7 @@ final class TextPlaylistWizard {
         }
         boolean[] sent={false};
         api.importLookup(path,result->{
-            if(lookupCurrent(serial,id)){recordResponse(kind,key,result,sent[0],null);acceptLookup(kind,album,result,null);}
+            if(lookupCurrent(serial,id)){recordResponse(kind,key,result,sent[0],null);if(!sent[0])TextPlaylistNative.lookupReused(lookup);acceptLookup(kind,album,result,null);}
         },error->{
             if(lookupCurrent(serial,id)){recordResponse(kind,key,null,sent[0],error);acceptLookup(kind,album,null,error);}
         },()->!closed&&generation==serial&&lookupId==id,()->main.post(()->{
@@ -392,34 +502,36 @@ final class TextPlaylistWizard {
             TextPlaylistNative.lookupFail(lookup,status,TextPlaylistNative.utf8(status==429?"O Spotify pausou esta consulta (HTTP 429)":message));
             if(TextPlaylistNative.lookupFinished(lookup)&&(status==401||status==403||status==429||status==0))stopReason=message;
         }
-        else if(kind.equals("artists")){ArrayList<String> pairs=new ArrayList<>();for(Object v:MusicStore.values(MusicStore.array(MusicStore.object(result,"artists"),"items"))){JSONObject a=(JSONObject)v;pairs.add(a.optString("id"));pairs.add(a.optString("name"));if(pairs.size()>=100)break;}TextPlaylistNative.lookupArtists(lookup,pairs.toArray(new String[0]),false);}
-        else if(kind.equals("albums")){ArrayList<String> fields=new ArrayList<>();for(Object v:MusicStore.values(MusicStore.array(result,"items"))){JSONObject a=(JSONObject)v;JSONArray images=MusicStore.array(a,"images");fields.add(a.optString("id"));fields.add(a.optString("name"));fields.add(a.optString("album_type"));fields.add(a.optString("release_date"));fields.add(images.length()>0?images.optJSONObject(0).optString("url"):"");if(fields.size()>=250)break;}TextPlaylistNative.lookupAlbums(lookup,fields.toArray(new String[0]),result.has("total")?result.optInt("total",-1):-1);}
+        else if(kind.equals("artists")){ArrayList<String> pairs=new ArrayList<>();for(Object v:MusicStore.values(MusicStore.array(MusicStore.object(result,"artists"),"items"))){JSONObject a=(JSONObject)v;pairs.add(a.optString("id"));pairs.add(a.optString("name"));if(pairs.size()>=100)break;}TextPlaylistNative.lookupArtists(lookup,pairs.toArray(new String[0]),false);feedSuggest(new ArrayList<>(),pairs);}
+        else if(kind.equals("albums")){discographies.add(artistKey(rows.get(indexOf(lookupId))));ArrayList<String> fields=new ArrayList<>();for(Object v:MusicStore.values(MusicStore.array(result,"items"))){JSONObject a=(JSONObject)v;JSONArray images=MusicStore.array(a,"images");fields.add(a.optString("id"));fields.add(a.optString("name"));fields.add(a.optString("album_type"));fields.add(a.optString("release_date"));fields.add(images.length()>0?images.optJSONObject(0).optString("url"):"");if(fields.size()>=250)break;}TextPlaylistNative.lookupAlbums(lookup,fields.toArray(new String[0]),result.has("total")?result.optInt("total",-1):-1);}
         else{JSONArray items=kind.equals("albumTracks")?MusicStore.array(result,"items"):MusicStore.array(MusicStore.object(result,"tracks"),"items");ArrayList<String> fields=new ArrayList<>();ArrayList<JSONObject> maps=new ArrayList<>();
             for(Object v:MusicStore.values(items)){JSONObject item=(JSONObject)v;if(!item.optString("uri").startsWith("spotify:track:")||maps.size()>=60)continue;JSONObject albumObject=MusicStore.object(item,"album");ArrayList<String> names=new ArrayList<>(),ids=new ArrayList<>();
                 for(Object a:MusicStore.values(MusicStore.array(item,"artists"))){names.add(((JSONObject)a).optString("name"));ids.add(((JSONObject)a).optString("id"));}
                 fields.add(item.optString("id"));fields.add(item.optString("uri"));fields.add(item.optString("name"));fields.add(albumObject.length()>0?albumObject.optString("name"):album[1]);fields.add(albumObject.length()>0?albumObject.optString("album_type"):album[2]);fields.add(albumObject.length()>0?albumObject.optString("release_date"):album[3]);
                 fields.add(join(names));fields.add(join(ids));fields.add(String.valueOf(item.optInt("popularity",-1)));fields.add(String.valueOf(item.optInt("duration_ms",0)));fields.add(item.has("is_playable")?(item.optBoolean("is_playable")?"1":"0"):"-1");
                 fields.add(MusicStore.object(item,"restrictions").optString("reason"));fields.add(MusicStore.object(item,"linked_from").optString("uri"));
-                JSONObject t=MusicStore.spotifyTrack(item);MusicStore.put(t,"artists",new JSONArray(names));MusicStore.put(t,"artistIds",new JSONArray(ids));if(t.optString("album").isEmpty())MusicStore.put(t,"album",album[1]);if(t.optString("image").isEmpty()&&!album[4].isEmpty())MusicStore.put(t,"image",album[4]);MusicStore.put(t,"playable",!"0".equals(fields.get(fields.size()-3)));maps.add(t);}
+                maps.add(trackOf(item,album));}
             int total=kind.equals("albumTracks")&&result.has("total")?result.optInt("total",-1):-1;
-            int[] map=TextPlaylistNative.lookupTracks(lookup,fields.toArray(new String[0]),total);if(map!=null)for(int i=0;i<map.length;i++)if(map[i]==pool.length())pool.put(maps.get(i));}
+            int[] map=TextPlaylistNative.lookupTracks(lookup,fields.toArray(new String[0]),total);if(map!=null)for(int i=0;i<map.length;i++)if(map[i]==pool.length())pool.put(maps.get(i));
+            // An album lists every song of the artist, so all of them feed the suggestions, not only the ones that fit this line.
+            Row asked=rows.get(indexOf(lookupId));ArrayList<String> loaded=new ArrayList<>();for(JSONObject t:maps)suggestFields(loaded,t,asked.artist+" "+asked.title);feedSuggest(loaded,new ArrayList<>());}
         if(TextPlaylistNative.lookupFinished(lookup)){completeRow();return;}
         // Transient failure: the native lookup asks for a backoff before repeating the same request (+ jitter).
         int backoff=TextPlaylistNative.lookupBackoff(lookup);int id=lookupId,serial=generation;
         main.postDelayed(()->{if(!closed&&generation==serial&&lookupId==id)step();},fixture?0:backoff>0?backoff+(long)(Math.random()*250):350);
     }
-    private void applyDecision(Row row){
+    private void applyDecision(Row row,long lookup,JSONArray pool,JSONArray before){
         String[] d=TextPlaylistNative.lookupDecision(lookup);if(d==null||d.length<5)return;row.match=d[0];row.reason=d[4];JSONArray ordered=new JSONArray();
         for(int i=5;i+6<d.length;i+=7){JSONObject source=pool.optJSONObject(Integer.parseInt(d[i]));if(source==null)continue;try{JSONObject c=new JSONObject(source.toString());c.put("match",d[i+1]).put("matchLabel",d[i+2]).put("safe",d[i+3].equals("1")).put("reason",d[i+4]).put("requestedArtist",d[i+5].equals("1")).put("group",d[i+6]);ordered.put(c);}catch(JSONException ignored){}}
         row.discography=TextPlaylistNative.lookupDiscographyComplete(lookup);
-        String[] trace=TextPlaylistNative.lookupTrace(lookup);row.trace=trace==null?new JSONArray():new JSONArray(Arrays.asList(trace));
+        String[] trace=before==null?TextPlaylistNative.lookupTrace(lookup):null;row.trace=before!=null?before:trace==null?new JSONArray():new JSONArray(Arrays.asList(trace));
         row.lookup=row.match.equals("LOOKUP_ERROR")?"error":"done";
         if(row.manual){int found=-1;for(int i=0;i<ordered.length()&&!row.manualUri.isEmpty();i++)if(row.manualUri.equals(ordered.optJSONObject(i).optString("uri"))){found=i;break;}if(found<0&&row.manualTrack!=null){ordered.put(row.manualTrack);found=ordered.length()-1;}row.choice=found;}
         else{row.choice=Integer.parseInt(d[2]);row.selected=d[3].equals("1");}
         row.candidates=ordered;refresh(row);markDuplicate(row);
     }
     private void completeRow(){
-        if(lookup==0)return;int index=indexOf(lookupId);Row row=index>=0?rows.get(index):null;if(row!=null)applyDecision(row);
+        if(lookup==0)return;int index=indexOf(lookupId);Row row=index>=0?rows.get(index):null;if(row!=null)applyDecision(row,lookup,pool,null);
         if(row!=null&&row.selected&&!row.manual)increment("matches_safe");
         String[] resolved=TextPlaylistNative.lookupResolvedArtists(lookup);
         if(row!=null&&!row.match.equals("LOOKUP_ERROR")&&resolved!=null&&resolved.length>0&&resolved[0].equals("1")){
@@ -436,7 +548,7 @@ final class TextPlaylistWizard {
     }
     // ---- V3.1: exit question, drafts, more songs, pinned profile ----------------------------------------
     private static String now(){java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'",Locale.ROOT);f.setTimeZone(TimeZone.getTimeZone("UTC"));return f.format(new Date());}
-    private void touch(){if(rows.isEmpty()||!saved.isEmpty())return;dirty=true;if(!autosaveScheduled){autosaveScheduled=true;main.postDelayed(autosaveTask,3000);}}
+    private void touch(){hintsDirty=true;if(rows.isEmpty()||!saved.isEmpty())return;dirty=true;if(!autosaveScheduled){autosaveScheduled=true;main.postDelayed(autosaveTask,3000);}}
     private File draftDir(){File d=new File(activity.getFilesDir(),"text-drafts");d.mkdirs();return d;}
     private static JSONObject batch(String id,String label,String print,String mode,JSONArray ids,JSONArray replaced){JSONObject b=new JSONObject();MusicStore.put(b,"batchId",id);MusicStore.put(b,"createdAt",now());MusicStore.put(b,"label",label);MusicStore.put(b,"fingerprint",print);MusicStore.put(b,"mode",mode);MusicStore.put(b,"rows",ids);MusicStore.put(b,"replaced",replaced);return b;}
     /** V3.1 13.1: exactly three actions; outside taps and BACK on this question never discard. */
@@ -511,7 +623,7 @@ final class TextPlaylistWizard {
             if(o.optInt("schemaVersion")!=1||o.optString("draftId").isEmpty())throw new IOException("schema");
             ArrayList<Row> list=new ArrayList<>();int maxId=0;for(Object v:MusicStore.values(MusicStore.array(o,"rows"))){Row r=rowFrom((JSONObject)v);if(r.id<=0||r.title.isEmpty())throw new IOException("row");refresh(r);list.add(r);maxId=Math.max(maxId,r.id);}
             freeLookup();rows.clear();rows.addAll(list);draftId=o.optString("draftId");draftName=o.optString("name");createdAt=o.optString("createdAt");format=o.optInt("format");defaultArtist=o.optString("defaultArtist");cover=o.optString("cover");
-            nextId=Math.max(maxId,o.optInt("nextId"));nextBatch=o.optInt("nextBatch",1);pins=o.optJSONObject("pins")==null?new JSONObject():o.optJSONObject("pins");batches=MusicStore.array(o,"batches");saved="";targetId="";clearLookupCache();metrics.clear();families.clear();sawQuota=false;
+            nextId=Math.max(maxId,o.optInt("nextId"));nextBatch=o.optInt("nextBatch",1);pins=o.optJSONObject("pins")==null?new JSONObject():o.optJSONObject("pins");batches=MusicStore.array(o,"batches");saved="";targetId="";clearLookupCache();freeSuggest();hintsDirty=true;replaceBatch="";metrics.clear();families.clear();sawQuota=false;
             dirty=id.endsWith(".autosave");step=1;page=0;filter="all";state("Rascunho aberto: "+(draftName.isEmpty()?"sem nome":draftName)+" • "+rows.size()+" músicas. Escolhas manuais preservadas; use Buscar pendentes para rever o que faltou.");render();return true;
         }catch(Exception e){state("O rascunho está corrompido ou é de uma versão incompatível; ele foi mantido sem alterações.");return false;}
     }
@@ -547,7 +659,7 @@ final class TextPlaylistWizard {
             boolean repeated=false;String print=TextPlaylistNative.fingerprint(pairs.toArray(new String[0]));for(Object b:MusicStore.values(batches))repeated|=((JSONObject)b).optString("fingerprint").equals(print);
             preview.setText(total+" referência(s) reconhecida(s) · "+(total-dups)+" nova(s) · "+dups+" já está(ão) na lista"+(repeated?" · esta mesma lista já foi adicionada":"")+(dups>0?"\nJá na lista: "+dupText:""));
             include.setVisibility(dups>0||repeated?View.VISIBLE:View.GONE);
-            if(mode.getSelectedItemPosition()==1){int n=0;for(Row r:rows){String sec=section(r);if(sec.equals("selected")||sec.equals("replaced"))continue;CheckBox c=new CheckBox(activity);c.setText(r.artist+" - "+r.title+" ("+sec+")");c.setTextColor(Ui.TEXT);c.setTag(r.id);c.setChecked(n++<total-dups);pendingChecks.add(c);pending.addView(c);}}
+            if(mode.getSelectedItemPosition()==1){int n=0;for(Row r:rows){String sec=section(r);if(sec.equals("selected")||sec.equals("replaced"))continue;CheckBox c=new CheckBox(activity);c.setText(r.artist+" - "+r.title+" ("+SECTION_LABELS[Arrays.asList(SECTIONS).indexOf(sec)]+")");c.setTextColor(Ui.TEXT);c.setTag(r.id);c.setChecked(n++<total-dups);pendingChecks.add(c);pending.addView(c);}}
         });
         ScrollView scroll=new ScrollView(activity);scroll.addView(box);
         AlertDialog d=new AlertDialog.Builder(activity).setTitle("Adicionar mais músicas a esta playlist").setView(scroll).setNegativeButton("Cancelar",null).setPositiveButton("Adicionar à playlist atual",null).create();
@@ -565,10 +677,13 @@ final class TextPlaylistWizard {
         String print=TextPlaylistNative.fingerprint(pairs.toArray(new String[0]));boolean repeated=false;for(Object b:MusicStore.values(batches))repeated|=((JSONObject)b).optString("fingerprint").equals(print);
         if(repeated&&!includeDuplicates){state("Esta mesma lista já foi adicionada. Marque \"Adicionar mesmo assim\" para repetir.");return false;}
         if(mode.equals("replace")&&targets.isEmpty())for(Row r:rows){String sec=section(r);if(!sec.equals("selected")&&!sec.equals("replaced"))targets.add(r.id);}
+        // The 500 limit is checked when saving, because not every song is found. A line that replaces another does not grow the review.
+        int fresh=0,open=0;for(int i=0;i+1<pairs.size();i+=2)if(includeDuplicates||!existing.contains(TextPlaylistNative.referenceKey(TextPlaylistNative.utf8(pairs.get(i)),TextPlaylistNative.utf8(pairs.get(i+1)))))fresh++;
+        if(mode.equals("replace"))for(int target:targets){int at=indexOf(target);if(at<0)continue;String sec=section(rows.get(at));if(!sec.equals("selected")&&!sec.equals("replaced"))open++;}
+        String problem=TextPlaylistNative.addProblem(rows.size()-count("replaced")-Math.min(open,fresh),rows.size(),fresh);if(!problem.isEmpty()){state(problem);return false;}
         String id="b"+(++nextBatch);JSONArray ids=new JSONArray(),replaced=new JSONArray();HashSet<Integer> created=new HashSet<>();int skipped=0;
         for(int i=1;i+2<parsed.length;i+=3){
             if(!includeDuplicates&&existing.contains(TextPlaylistNative.referenceKey(TextPlaylistNative.utf8(parsed[i]),TextPlaylistNative.utf8(parsed[i+1])))){skipped++;continue;}
-            if(rows.size()>=500+count("replaced")){state("Limite de 500 músicas por playlist do Text to Tonalify.");break;}
             Row r=new Row();r.id=++nextId;r.artist=parsed[i];r.title=parsed[i+1];r.original=parsed[i+2];r.batchId=id;refresh(r);int position=rows.size();
             while(mode.equals("replace")&&!targets.isEmpty()){int at=indexOf(targets.remove(0));if(at<0)continue;Row old=rows.get(at);String sec=section(old);if(sec.equals("selected")||sec.equals("replaced"))continue;
                 // The original stays as "Substituída" for audit and undo; the new line takes its position.
@@ -577,13 +692,13 @@ final class TextPlaylistWizard {
         }
         batches.put(batch(id,"Lote "+(batches.length()+1),print,mode,ids,replaced));touch();filter="batch";page=0;
         state(ids.length()+" música(s) adicionada(s)"+(replaced.length()>0?", "+replaced.length()+" substituindo pendentes":"")+(skipped>0?"; "+skipped+" duplicada(s) ignorada(s)":"")+". Buscando só as novas…");
-        startSearch(created);return true;
+        replaceBatch=replaced.length()>0?id:"";startSearch(created);return true;
     }
     private void undoLastBatch(){
         if(busy||syncing||batches.length()<2)return;JSONObject b=(JSONObject)batches.remove(batches.length()-1);HashSet<Integer> ids=new HashSet<>();for(Object v:MusicStore.values(MusicStore.array(b,"rows")))ids.add(((Number)v).intValue());
         for(int i=rows.size()-1;i>=0;i--)if(ids.contains(rows.get(i).id))rows.remove(i);
         for(Object v:MusicStore.values(MusicStore.array(b,"replaced"))){int at=indexOf(((JSONObject)v).optInt("old"));if(at>=0){rows.get(at).replacedBy=0;refresh(rows.get(at));}}
-        touch();filter="all";state("Última importação desfeita ("+ids.size()+" música(s)). As escolhas dos lotes anteriores foram mantidas.");render();
+        replaceBatch="";touch();filter="all";state("Última importação desfeita ("+ids.size()+" música(s)). As escolhas dos lotes anteriores foram mantidas.");render();
     }
     /** Same track URI already selected on an earlier line from another batch: not selected twice by accident (V3.1 14.3). */
     private void markDuplicate(Row row){
@@ -594,19 +709,53 @@ final class TextPlaylistWizard {
     }
     /** V3 section 3: the user fixes one Spotify profile for every line of that artist in this list. */
     private void pinArtist(int n,int candidate){
-        Row r=rows.get(n);JSONObject t=r.candidates.optJSONObject(candidate);if(t==null)return;JSONArray names=t.optJSONArray("artists"),ids=t.optJSONArray("artistIds");if(names==null||ids==null)return;
+        Row r=rows.get(n);JSONObject t=r.candidates.optJSONObject(candidate);if(t==null)return;JSONArray names=MusicStore.array(t,"artists"),ids=MusicStore.array(t,"artistIds");
         String id="",name="";for(int i=0;i<names.length()&&i<ids.length();i++)if(TextPlaylistNative.normalize(TextPlaylistNative.utf8(names.optString(i))).equals(TextPlaylistNative.normalize(TextPlaylistNative.utf8(r.artist)))){id=ids.optString(i);name=names.optString(i);break;}
-        if(!id.matches("[A-Za-z0-9]{22}"))return;String key=TextPlaylistNative.normalize(TextPlaylistNative.utf8(r.artist));JSONObject pin=new JSONObject();MusicStore.put(pin,"id",id);MusicStore.put(pin,"name",name);MusicStore.put(pin,"album",t.optString("album"));MusicStore.put(pins,key,pin);
-        HashSet<Integer> again=new HashSet<>();for(Row o:rows)if(o.replacedBy==0&&!o.manual&&!o.selected&&TextPlaylistNative.normalize(TextPlaylistNative.utf8(o.artist)).equals(key))again.add(o.id);
-        touch();state("Cadastro de "+name+" fixado para esta lista (álbum "+t.optString("album")+").");if(!again.isEmpty()&&!busy)startSearch(again);else render();
+        // Without the requested name, the main artist of the chosen recording ("花冷え。" for "HANABIE.").
+        if(id.isEmpty()&&ids.length()>0){id=ids.optString(0);name=names.optString(0,t.optString("artist"));}
+        if(!id.matches("[A-Za-z0-9]{22}")){state("Esta gravação não traz o identificador do artista no Spotify. Use Tentar de novo nesta música e fixe o perfil em seguida.");return;}
+        if(artistKey(r).isEmpty()){state("Esta linha não tem artista. Corrija em Editar busca antes de fixar um perfil.");return;}
+        fixProfile(r.artist,id,name,t.optString("album"));
+    }
+    private void prefer(long handle,Row row){
+        JSONObject pin=pins.optJSONObject(artistKey(row));if(pin!=null)TextPlaylistNative.lookupSetPreferred(handle,TextPlaylistNative.utf8(pin.optString("id")),TextPlaylistNative.utf8("cadastro fixado por você para "+row.artist+" nesta lista"),TextPlaylistNative.utf8(pin.optString("name")));
+    }
+    /** Native decision over recordings already loaded, without any request. */
+    private long reviewLookup(Row r,JSONArray list){
+        long handle=TextPlaylistNative.lookupCreate(TextPlaylistNative.utf8(r.artist),TextPlaylistNative.utf8(r.title),TextPlaylistNative.utf8(r.original==null?"":r.original),REFINE,24,0);prefer(handle,r);
+        ArrayList<String> fields=new ArrayList<>();for(int i=0;i<list.length()&&i<200;i++){JSONObject t=list.optJSONObject(i);JSONArray names=t.optJSONArray("artists");String uri=t.optString("uri");
+            Collections.addAll(fields,uri.substring(uri.lastIndexOf(':')+1),uri,t.optString("title"),t.optString("album"),t.optString("albumType"),t.optInt("year")>0?t.optString("year"):"",names==null?clean(t.optString("artist")):packed(names,'\u001f'),packed(t.optJSONArray("artistIds"),'\u001f'),"-1",String.valueOf(t.optInt("durationMs")),t.optBoolean("playable",true)?"-1":"0",t.optString("restriction"),"");}
+        TextPlaylistNative.lookupReview(handle,fields.toArray(new String[0]));return handle;
+    }
+    private String[] reviewed(Row r,JSONArray list){long handle=reviewLookup(r,list);try{return TextPlaylistNative.lookupDecision(handle);}finally{TextPlaylistNative.lookupFree(handle);}}
+    private void fixProfile(String artist,String id,String name,String album){
+        String key=TextPlaylistNative.normalize(TextPlaylistNative.utf8(artist));JSONObject pin=new JSONObject();MusicStore.put(pin,"id",id);MusicStore.put(pin,"name",name);MusicStore.put(pin,"album",album);MusicStore.put(pins,key,pin);
+        // First the recordings this list already loaded; only a line without anything of that profile goes back to Spotify.
+        HashSet<Integer> again=new HashSet<>();int solved=0;
+        for(Row o:rows){if(o.replacedBy>0||o.manual||o.selected||!artistKey(o).equals(key)||busy&&o.id==lookupId)continue;
+            long handle=o.candidates.length()==0?0:reviewLookup(o,o.candidates);
+            try{String[] d=handle==0?null:TextPlaylistNative.lookupDecision(handle);if(d==null||d.length<12||!d[10].equals("1")){again.add(o.id);continue;}
+                JSONArray before=new JSONArray();for(Object step:MusicStore.values(o.trace))before.put(step);before.put("Perfil "+name+" fixado por você: "+o.candidates.length()+" gravação(ões) já carregadas conferidas de novo, sem consulta");
+                applyDecision(o,handle,o.candidates,before);if(o.selected)solved++;
+            }finally{if(handle!=0)TextPlaylistNative.lookupFree(handle);}}
+        touch();state("Perfil "+name+" fixado como o artista de "+artist+" nesta lista"+(album.isEmpty()?"":" (álbum "+album+")")+". "+solved+" música(s) resolvida(s) com o que já estava carregado.");
+        if(!again.isEmpty()&&!busy)startSearch(again);if(!busy)render();
+    }
+    private void refreshHints(){
+        hintsDirty=false;ArrayList<String> evidence=new ArrayList<>();
+        for(Row r:rows){if(r.selected||r.manual||r.replacedBy>0||r.duplicateOf>0||r.candidates.length()==0||pins.has(artistKey(r)))continue;
+            StringBuilder b=new StringBuilder();for(Object v:MusicStore.values(r.candidates)){JSONObject t=(JSONObject)v;if(b.length()>60*1024)break;if(b.length()>0)b.append('\u001e');
+                b.append(clean(t.optString("uri"))).append('\u001f').append(clean(t.optString("title"))).append('\u001f').append(clean(t.optString("album"))).append('\u001f').append(t.optBoolean("playable",true)?"-1":"0").append('\u001f').append(packed(t.optJSONArray("artists"),'\u001d')).append('\u001f').append(packed(t.optJSONArray("artistIds"),'\u001d'));}
+            Collections.addAll(evidence,r.artist,r.title,b.toString());}
+        String[] found=evidence.isEmpty()?null:TextPlaylistNative.profileHints(evidence.toArray(new String[0]));hints=found==null?new String[0]:found;
     }
     // ---- 0.27.0: search log ----------------------------------------------------------------------------
-    private static String clean(String value){return value.replace('\u001f',' ').replace('\u001e',' ');}
+    private static String clean(String value){return value.replace('\u001f',' ').replace('\u001e',' ').replace('\u001d',' ');}
     /** Same text as Windows: this only hands the review over to the shared C++ core. */
     private byte[] searchLog(){
         int limited=0;for(String key:new String[]{"429_quota","429_rate","429_endpoint","429_unknown"})limited+=metrics.getOrDefault(key,0);
         String[] info={draftName,"Tonalify "+BuildConfig.VERSION_NAME+" (Android)",new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.ROOT).format(new Date()),
-            String.valueOf(metrics.getOrDefault("requests_attempted",0)),String.valueOf(limited)};
+            String.valueOf(metrics.getOrDefault("requests_attempted",0)+(suggest==0?0:TextPlaylistNative.suggestCounts(suggest)[0])),String.valueOf(limited)};
         ArrayList<String> fields=new ArrayList<>(rows.size()*TextPlaylistNative.LOG_FIELDS);
         for(Row r:rows){
             StringBuilder trace=new StringBuilder(),found=new StringBuilder();
@@ -616,7 +765,7 @@ final class TextPlaylistWizard {
                 JSONObject c=r.candidates.optJSONObject(n);if(c==null||n>=3&&n!=r.choice)continue;
                 String[] parts={c.optString("title"),c.optString("artist"),c.optString("album"),c.optInt("year")>0?c.optString("year"):"",c.optString("uri"),c.optString("matchLabel"),c.optString("reason")};
                 for(int i=0;i<parts.length;i++){if(i>0)found.append('\u001f');found.append(clean(parts[i]));}}
-            Collections.addAll(fields,r.artist,r.title,r.original==null?"":r.original,section(r),r.match,r.status,r.reason==null?"":r.reason,trace.toString(),String.valueOf(r.choice),found.toString());
+            Collections.addAll(fields,r.artist,r.title,r.original==null?"":r.original,section(r),r.match,r.status,r.reason==null?"":r.reason,trace.toString(),String.valueOf(r.choice),found.toString(),r.manual?"1":"0");
         }
         return TextPlaylistNative.searchLog(info,fields.toArray(new String[0]));
     }
@@ -671,6 +820,8 @@ final class TextPlaylistWizard {
             MusicStore.put(entry,"manual",row.manual);
             audit.put(entry);
         }
+        String over=TextPlaylistNative.overLimit(selected.length());
+        if(!over.isEmpty()){step=1;page=0;filter="selected";state(over);render();return;}
         try{
             boolean partial=count("pending")>0;
             String importId=draftId;
@@ -717,7 +868,14 @@ final class TextPlaylistWizard {
     private void call(String method,String path,String payload,String mime,java.util.function.Consumer<JSONObject> result,java.util.function.BiConsumer<Integer,String> failure){int serial=generation;Runnable send=()->{if(closed||generation!=serial)return;if(fixture){main.postDelayed(()->{if(!closed&&generation==serial)fixtureCall(method,path,payload,mime,result,error->failure.accept(0,error));},30);return;}api.importCall(method,path,payload,mime,result,failure,()->!closed&&generation==serial);};if(method.equals("GET"))send.run();else store.persist(ok->{if(closed||generation!=serial)return;if(ok)send.run();else finish("Não foi possível confirmar a gravação local. O envio foi interrompido. Confira o espaço em disco e faça backup.");});}
     private static String fixtureArtistId(String artist){return String.format(Locale.ROOT,"%022d",Math.abs((long)artist.hashCode()));}
     private JSONObject fixtureTrack(String artist,String title)throws Exception{return new JSONObject().put("uri","spotify:track:"+String.format(Locale.ROOT,"%022d",Math.abs((long)(artist+"|"+title).hashCode()))).put("name",title).put("artists",new JSONArray().put(new JSONObject().put("name",artist).put("id",fixtureArtistId(artist)))).put("album",new JSONObject().put("name","Coleção de teste nativo"));}
+    private JSONObject fixtureSuggestion(boolean names,String artist){try{
+        if(names)return new JSONObject().put("artists",new JSONObject().put("items",new JSONArray().put(new JSONObject().put("id",fixtureArtistId("花冷え。")).put("name","花冷え。"))));
+        return new JSONObject().put("tracks",new JSONObject().put("items",new JSONArray().put(fixtureTrack(artist,"Sugestão do Spotify"))));
+    }catch(Exception impossible){throw new AssertionError(impossible);}}
     private JSONObject fixtureLookup(String kind,String path,Row row){try{
+        // Same artist under another name, as in the real log: the artist search finds nothing, the songs come credited to "花冷え。".
+        if(row.artist.equals("HANABIE.")){JSONArray none=new JSONArray();if(kind.equals("artists"))return new JSONObject().put("artists",new JSONObject().put("items",none));
+            if(kind.equals("tracks"))return new JSONObject().put("tracks",new JSONObject().put("items",row.title.startsWith("Sem resultado")?none:none.put(fixtureTrack("花冷え。",row.title.equals("Perfect Matcha Day")?"抹茶日和":row.title))));}
         if(kind.equals("artists"))return new JSONObject().put("artists",new JSONObject().put("items",new JSONArray().put(new JSONObject().put("id",fixtureArtistId(row.artist)).put("name",row.artist))));
         if(kind.equals("albums")||kind.equals("albumTracks"))return new JSONObject().put("items",new JSONArray());
         if(activity.getIntent().getBooleanExtra("textPlaylistMissing",false)&&row.title.equals("Shove"))return new JSONObject().put("tracks",new JSONObject().put("items",new JSONArray()));

@@ -21,6 +21,7 @@ struct Row {
     std::vector<std::string> trace;        // consultas feitas (Lookup::trace); vazio em rascunhos antigos
     std::vector<Candidate> candidates;     // na ordem da revisão
     int choice = -1;                       // índice em candidates; -1 = nenhuma
+    bool manual = false;                   // escolhida ou ignorada pela pessoa (UserOverride)
 };
 
 struct Info {

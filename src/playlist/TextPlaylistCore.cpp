@@ -66,9 +66,27 @@ int distance(const std::string &a,const std::string &b) {
     for(size_t i=1;i<=a.size();++i){int diag=row[0];row[0]=int(i);for(size_t j=1;j<=b.size();++j){int up=row[j];row[j]=std::min({row[j]+1,row[j-1]+1,diag+(a[i-1]==b[j-1]?0:1)});diag=up;}}
     return row[b.size()];
 }
+// 0.28.0: só para nomes de artista. "花冷え。" = "花冷え" (ponto final não distingue) e o "?" isolado no começo é
+// lido como "question mark" ("? & The Mysterians"). Pontuação interna e "?uestlove" ficam como estão.
 std::string artistName(const std::string &s) {
     static const std::regex article(R"(^(?:the|a|an|o|os|as) )");
-    return std::regex_replace(normalize(s),article,"");
+    std::string raw=trim(s);
+    for(const std::string mark:{"?","？"})if(raw.starts_with(mark)&&(raw.size()==mark.size()||raw[mark.size()]==' ')){raw="question mark"+raw.substr(mark.size());break;}
+    std::string n=normalize(raw);
+    for(const std::string stop:{"。","｡"})while(n.ends_with(stop)&&n.size()>stop.size())n=trim(n.substr(0,n.size()-stop.size()));
+    return std::regex_replace(n,article,"");
+}
+char32_t codePoint(const std::string &s,size_t &i) {
+    const unsigned char c=static_cast<unsigned char>(s[i++]);const int extra=c>=0xf0?3:c>=0xe0?2:c>=0xc0?1:0;
+    char32_t cp=extra?char32_t(c&((1<<(6-extra))-1)):char32_t(c);
+    for(int n=0;n<extra&&i<s.size();++n)cp=(cp<<6)|(static_cast<unsigned char>(s[i++])&63);
+    return cp;
+}
+// Letras fora do alfabeto latino: grego, cirílico, hebraico, árabe..., kana, kanji e hangul.
+bool otherAlphabet(const std::string &s) {
+    for(size_t i=0;i<s.size();){const auto cp=codePoint(s,i);
+        if((cp>=0x370&&cp<0x1e00)||(cp>=0x1f00&&cp<0x2000)||(cp>=0x3040&&cp<=0x9fff)||(cp>=0xac00&&cp<=0xd7a3)||(cp>=0xff66&&cp<=0xff9f))return true;}
+    return false;
 }
 std::string escaped(std::string v){v.erase(std::remove(v.begin(),v.end(),'"'),v.end());return trim(v);}
 bool validId(const std::string &id){return id.size()==22&&std::all_of(id.begin(),id.end(),[](unsigned char c){return std::isalnum(c)!=0;});}
@@ -137,15 +155,29 @@ TitleFit titleFit(const Title &req,const Title &cand) {
     if(cand.core.size()>req.core.size()&&cand.core.starts_with(req.core+" ")&&(a.size()>=2||req.core.size()>=6))return TitleFit::Prefix;
     return similarity(req.core,cand.core)>=.5?TitleFit::Partial:TitleFit::Different;
 }
-enum class ArtistFit { Unknown, ById, Primary, Featured, Homonym, Fuzzy, Different };
+enum class ArtistFit { Unknown, ById, Primary, Featured, Homonym, Fuzzy, Combined, Uncredited, Different };
+std::vector<std::string> creditParts(const std::string &credit) {
+    std::vector<std::string> out;std::string part;std::istringstream in(credit);while(std::getline(in,part,','))if(!trim(part).empty())out.push_back(trim(part));return out;
+}
+// 0.28.0: crédito em um nome só com vírgula ("BAND-MAID,The Warning"). Com um ID por nome, o par é refeito. Sem isso não
+// há como distinguir de "Tyler, The Creator": o nome fica inteiro e artistFit pede confirmação ou usa o ID.
 std::vector<std::string> names(const Candidate &c) {
-    if(!c.artists.empty())return c.artists;
-    std::vector<std::string> out;std::string s=c.artist(),part;std::istringstream in(s);while(std::getline(in,part,','))if(!trim(part).empty())out.push_back(trim(part));return out;
+    if(c.artists.size()==1&&c.artistIds.size()>1){auto parts=creditParts(c.artists.front());if(parts.size()==c.artistIds.size())return parts;}
+    return c.artists;
 }
 struct ArtistMatch { ArtistFit fit=ArtistFit::Different; std::string id, credited; };
-ArtistMatch artistFit(const std::string &requested,const Candidate &c,const std::vector<ArtistHit> &hits,bool resolved) {
+ArtistMatch artistFit(const std::string &requested,const Candidate &c,const std::vector<ArtistHit> &hits,bool resolved,const Context &ctx={}) {
     ArtistMatch m;if(trim(requested).empty()){m.fit=ArtistFit::Unknown;return m;}
-    const auto list=names(c);m.credited=c.artist();if(list.empty())return m;m.credited=list.front();
+    const auto list=names(c);m.credited=list.empty()?c.artist():list.front();
+    // O perfil fixado pelo usuário (ou provado como o mesmo artista) decide pelo ID, mesmo com o nome em outra grafia.
+    for(size_t k=0;k<c.artistIds.size();++k){const auto &id=c.artistIds[k];
+        if(!validId(id)||(id!=ctx.preferredId&&!ctx.sameArtistIds.count(id)))continue;
+        m.id=id;m.credited=k<list.size()?list[k]:m.credited;m.fit=k==0?ArtistFit::ById:ArtistFit::Featured;return m;}
+    if(list.empty()){
+        if(!c.artistIds.empty()&&std::any_of(hits.begin(),hits.end(),[&](const ArtistHit &h){return h.id==c.artistIds.front();})){m.id=c.artistIds.front();m.fit=ArtistFit::ById;}
+        else m.fit=ArtistFit::Uncredited;
+        return m;
+    }
     int idx=-1;for(size_t k=0;k<list.size()&&idx<0;++k)if(sameArtist(requested,list[k]))idx=int(k);
     if(idx<0){
         // "A feat. B" / "A, B" / "A x B" requested: the first named performer must be credited.
@@ -159,6 +191,13 @@ ArtistMatch artistFit(const std::string &requested,const Candidate &c,const std:
         const bool byId=!m.id.empty()&&std::any_of(hits.begin(),hits.end(),[&](const ArtistHit &h){return h.id==m.id;});
         if(resolved&&!hits.empty()&&!m.id.empty()&&!byId){m.fit=ArtistFit::Homonym;return m;}
         m.fit=idx>0?ArtistFit::Featured:byId?ArtistFit::ById:ArtistFit::Primary;return m;
+    }
+    if(list.size()==1){const auto parts=creditParts(list.front());
+        if(parts.size()>1&&std::any_of(parts.begin(),parts.end(),[&](const std::string &p){return sameArtist(requested,p);})){
+            const std::string id=c.artistIds.size()==1?c.artistIds.front():std::string();
+            const bool byId=!id.empty()&&std::any_of(hits.begin(),hits.end(),[&](const ArtistHit &h){return h.id==id;});
+            if(byId)m.id=id;
+            m.fit=byId?ArtistFit::ById:ArtistFit::Combined;return m;}
     }
     double best=0;for(const auto &n:list){const auto a=compact(artistName(requested)),b=compact(artistName(n));const size_t len=std::min(a.size(),b.size());
         const int d=distance(a,b);if((len>=8&&d<=2)||(len>=4&&d<=1))best=1;best=std::max(best,similarity(artistName(requested),artistName(n)));}
@@ -186,20 +225,50 @@ std::string canonicalNumbers(const std::string &core) {
     }
     return out;
 }
+// ---- version from the album name ------------------------------------------------------------
+// 0.28.0: "Suck You Dry" em "Live At El Sol" é ao vivo, embora o título da faixa não diga. Só expressões claras contam:
+// "Live Through This" (Hole) é disco de estúdio e "Alive" (Pearl Jam) é nome de música.
+Version albumVersion(const Candidate &c,const std::string &trackCore) {
+    if(c.album.empty())return Version::Studio;
+    const Title t=title(c.album);
+    if(t.core==trackCore)return Version::Studio;   // single com o nome da música
+    static const std::regex live(R"(\b(live|ao vivo|en vivo|en directo|in concert|concert)\b)"),acoustic(R"(\b(acoustic|acustic[oa]|unplugged)\b)"),remix(R"(\b(remix|remixes|remixed)\b)"),
+        liveName(R"(\b(ao vivo|en vivo|en directo|in concert|recorded live)\b)"),acousticName(R"(\b(unplugged|acustico)\b|^acoustic$|\bacoustic (version|versions|session|sessions|album|ep|live)\b)"),
+        remixName(R"(\b(the remixes|remixes|remixed|remix (album|ep))\b)"),feeling(R"(^(the |my |your |our )?(moment|fear|love|peace|hope|dreams?|light|darkness|past|now)\b)");
+    for(const auto &q:t.qualifiers){const auto n=normalize(q);if(has(n,live))return Version::Live;if(has(n,acoustic))return Version::Acoustic;if(has(n,remix))return Version::Remix;}
+    if(has(t.core,liveName)||t.core=="live")return Version::Live;
+    const auto w=words(t.core);
+    static const std::set<std::string> verb={"i","we","you","they","to","who","that","people","all","dont","cant","cannot","can","must","let","still","could","would","will","should","how","where","us","and"};
+    for(size_t i=0;i+2<w.size();++i)if(w[i]=="live"&&(w[i+1]=="at"||w[i+1]=="from"||w[i+1]=="in")&&(i==0||!verb.count(w[i-1]))){
+        std::string rest;for(size_t k=i+2;k<w.size();++k)rest+=(rest.empty()?"":" ")+w[k];
+        if(w[i+1]!="in"||!has(rest,feeling))return Version::Live;}
+    if(has(t.core,acousticName))return Version::Acoustic;
+    if(has(t.core,remixName))return Version::Remix;
+    // Discos ao vivo cujo nome não diz isso. Só entram aqui casos conferidos, com o artista junto.
+    static const std::pair<const char *,const char *> known[]={{"Ramones","its alive"},{"Ramones","its alive ii"},{"Ramones","loco live"},{"KISS","alive"},{"KISS","alive ii"},{"KISS","alive iii"}};
+    const auto credits=names(c);
+    for(const auto &[artist,album]:known)if(t.core==album&&!credits.empty()&&sameArtist(artist,credits.front()))return Version::Live;
+    return Version::Studio;
+}
 struct Scored { Evaluation e; std::string artistId, album; };
 Scored evaluate(const Song &song,const Title &req,const Candidate &c,int index,const std::vector<ArtistHit> &hits,bool resolved,const Context &ctx) {
-    Scored out;auto &e=out.e;e.index=index;out.album=c.album;const Title cand=title(c.title);auto artist=artistFit(song.artist,c,hits,resolved);out.artistId=artist.id;
+    Scored out;auto &e=out.e;e.index=index;out.album=c.album;const Title cand=title(c.title);auto artist=artistFit(song.artist,c,hits,resolved,ctx);out.artistId=artist.id;
     // Identity evidence beyond one search: profiles proven to be the same act, or the profile pinned for this list.
     const bool known=!artist.id.empty()&&(ctx.sameArtistIds.count(artist.id)||artist.id==ctx.preferredId);
     if(known&&(artist.fit==ArtistFit::Homonym||artist.fit==ArtistFit::Primary))artist.fit=ArtistFit::ById;
     const bool otherProfile=!ctx.preferredId.empty()&&!artist.id.empty()&&!known&&(artist.fit==ArtistFit::ById||artist.fit==ArtistFit::Primary||artist.fit==ArtistFit::Homonym);
     const auto fit=titleFit(req,cand);
+    const Version albumSays=cand.version==Version::Studio?albumVersion(c,cand.core):Version::Studio;
+    // Um disco "Unplugged" é ao vivo e acústico: serve aos dois pedidos.
+    static const std::regex unplugged(R"(\bunplugged\b)");
+    const bool both=(req.version==Version::Live||req.version==Version::Acoustic)&&(cand.version==Version::Studio||cand.version==Version::Live||cand.version==Version::Acoustic)&&has(normalize(c.album),unplugged);
+    const Version recorded=both?req.version:albumSays!=Version::Studio?albumSays:cand.version;
     double artistScore=0;switch(artist.fit){case ArtistFit::ById:artistScore=1;break;case ArtistFit::Primary:artistScore=.95;break;case ArtistFit::Featured:artistScore=.6;break;
-        case ArtistFit::Unknown:case ArtistFit::Fuzzy:artistScore=.5;break;case ArtistFit::Homonym:artistScore=.2;break;default:artistScore=.1*similarity(song.artist,c.artist());}
+        case ArtistFit::Unknown:case ArtistFit::Fuzzy:case ArtistFit::Combined:case ArtistFit::Uncredited:artistScore=.5;break;case ArtistFit::Homonym:artistScore=.2;break;default:artistScore=.1*similarity(song.artist,c.artist());}
     double titleScore=0;switch(fit){case TitleFit::Same:titleScore=1;break;case TitleFit::Plural:titleScore=.96;break;case TitleFit::Typo:titleScore=.9;break;case TitleFit::Prefix:titleScore=.8;break;
         default:titleScore=.5*similarity(req.core,cand.core);}
     const int y=year(c.releaseDate);
-    e.score=artistScore+titleScore+(cand.version==req.version?.1:0)+(cand.version==Version::Studio?.02:0)+(c.playable==1?.01:0)+
+    e.score=artistScore+titleScore+(recorded==req.version?.1:0)+(recorded==Version::Studio?.02:0)+(c.playable==1?.01:0)+
         (c.albumType=="album"?.03:c.albumType=="single"?.025:0)+std::clamp(c.popularity,0,100)*.0002+
         (!artist.id.empty()&&artist.id==ctx.preferredId?.05:0)+(y?(2100-y)*.00004:0);   // pinned/main profile, then the original (earliest) release
     const bool titleOk=fit==TitleFit::Same||fit==TitleFit::Plural||fit==TitleFit::Typo||fit==TitleFit::Prefix;
@@ -216,16 +285,26 @@ Scored evaluate(const Song &song,const Title &req,const Candidate &c,int index,c
         return finish(Match::WrongArtist,false,std::string(fit==TitleFit::Same?"Mesmo título, ":titleOk?"Título parecido, ":"")+"artista não corresponde ("+who+")");
     case ArtistFit::Featured:
         return finish(titleOk?Match::Ambiguous:Match::WrongSong,false,"O artista pedido aparece só como participação (principal: "+c.artist()+")");
+    case ArtistFit::Combined:
+        return finish(titleOk?Match::Ambiguous:Match::WrongSong,false,"O Spotify juntou os artistas em um crédito só ("+c.artist()+"), que inclui "+song.artist+"; confirme a gravação");
+    case ArtistFit::Uncredited:
+        return finish(titleOk?Match::Ambiguous:Match::WrongSong,false,"O Spotify não informou o artista desta gravação; confirme");
     default:break;
     }
+    const bool pinned=!artist.id.empty()&&artist.id==ctx.preferredId;
     std::string confirmed=artist.fit==ArtistFit::ById?"Artista confirmado (ID Spotify)":"Artista confirmado pelo nome";
     if(!artist.id.empty()&&artist.id==ctx.preferredId&&!ctx.preferredReason.empty())confirmed+=" — "+ctx.preferredReason;
     if(!artist.id.empty()&&ctx.sameArtistIds.count(artist.id)&&!ctx.sameArtistNote.empty())confirmed+="; "+ctx.sameArtistNote;
+    // O título oficial pode estar em outro alfabeto. Não há tradução aqui: a gravação aparece para o usuário confirmar.
+    if(!titleOk&&pinned&&otherAlphabet(c.title)!=otherAlphabet(song.title)){
+        e.score+=c.source.starts_with("busca estruturada")?.1:0;
+        return finish(Match::Ambiguous,false,"Mesmo artista (perfil fixado), título em outro idioma: "+c.title+(c.album.empty()?std::string():" (álbum "+c.album+")")+"; confirme");
+    }
     if(!titleOk)return finish(Match::WrongSong,false,"Mesmo artista, outra música ("+c.title+")");
     if(cand.coverMarker&&!req.coverMarker)return finish(Match::Cover,false,"Karaokê/cover no título; não é a gravação pedida");
     Match m;bool safe;std::string reason;
-    if(cand.version!=req.version){
-        m=Match::Alternate;safe=false;reason=confirmed+"; versão "+versionName(cand.version)+" (pedido: "+versionName(req.version)+")";
+    if(recorded!=req.version){
+        m=Match::Alternate;safe=false;reason=confirmed+"; versão "+versionName(recorded)+(albumSays!=Version::Studio?", pelo nome do álbum "+c.album:std::string())+" (pedido: "+versionName(req.version)+")";
     } else if(fit==TitleFit::Same){
         const bool exact=req.normalized==cand.normalized||(req.qualifiers.empty()&&cand.qualifiers.empty()&&canonicalNumbers(req.normalized)==canonicalNumbers(cand.normalized));
         m=exact?Match::Exact:Match::Equivalent;safe=true;
@@ -259,7 +338,7 @@ std::string normalize(const std::string &s) {
         if(cp<128) {
             if(std::isalnum(static_cast<unsigned char>(cp))){result+=char(std::tolower(static_cast<unsigned char>(cp)));space=false;}
             else if(!space){result+=' ';space=true;}
-        } else if(cp<0x2000 || (cp>=0x2e80&&cp<=0x9fff)){result.append(s,start,i-start);space=false;}
+        } else if(cp<0x2000 || (cp>=0x2e80&&cp<=0x9fff) || (cp>=0xac00&&cp<=0xd7a3)){result.append(s,start,i-start);space=false;}
         else if(!space){result+=' ';space=true;}
     }
     return trim(result);
@@ -338,9 +417,42 @@ Decision decide(const Song &song,const std::vector<Candidate> &candidates,const 
         d.match=Match::NotFound;d.choice=-1;
         d.reason=song.artist.empty()?"Nenhuma correspondência confiável":"Nenhuma gravação de "+song.artist+" com esse título";
         if(others)d.reason+="; "+std::to_string(others)+" resultado(s) de outros artistas separados";
+        if(const auto hints=suggestProfiles({{song,candidates}});!hints.empty())
+            d.reason+="; título encontrado no perfil "+hints.front().name+" ("+std::to_string(hints.front().recordings)+(hints.front().recordings==1?" gravação":" gravações")+"): se for o mesmo artista, fixe esse perfil para a lista";
         return d;
     }
     d.match=best.match;d.choice=0;d.reason=best.reason;return d;
+}
+// Um mesmo perfil que aparece no lugar do artista pedido. Só sugere: quem confirma que é o mesmo artista é o usuário.
+std::vector<ProfileHint> suggestProfiles(const std::vector<ProfileEvidence> &rows) {
+    struct Tally { std::string name; int same=0, other=0, recordings=0; };
+    std::map<std::string,std::map<std::string,Tally>> byArtist;std::map<std::string,std::string> shown;std::vector<std::string> order;
+    for(const auto &row:rows){
+        if(trim(row.song.artist).empty())continue;
+        const auto key=artistName(row.song.artist);const Title req=title(row.song.title);
+        if(shown.emplace(key,row.song.artist).second)order.push_back(key);
+        std::map<std::string,std::pair<bool,int>> seen;   // perfil -> mesmo título, gravações
+        for(const auto &c:row.candidates){
+            const auto list=names(c);if(list.empty()||c.artistIds.empty()||!validId(c.artistIds.front())||sameArtist(row.song.artist,list.front())||coverArtist(c))continue;
+            const Title t=title(c.title);const auto fit=titleFit(req,t);const bool same=(fit==TitleFit::Same||fit==TitleFit::Plural)&&!t.coverMarker;
+            const bool foreign=otherAlphabet(list.front())!=otherAlphabet(row.song.artist)&&otherAlphabet(c.title)!=otherAlphabet(row.song.title);
+            if(!same&&!foreign)continue;
+            auto &entry=seen[c.artistIds.front()];entry.first|=same;++entry.second;byArtist[key][c.artistIds.front()].name=list.front();
+        }
+        for(const auto &[id,entry]:seen){auto &t=byArtist[key][id];(entry.first?t.same:t.other)++;t.recordings+=entry.second;}
+    }
+    std::vector<ProfileHint> out;
+    for(const auto &key:order){
+        const auto found=byArtist.find(key);if(found==byArtist.end())continue;
+        const Tally *best=nullptr;std::string id;bool tie=false;
+        for(const auto &[candidate,t]:found->second){const int score=t.same*2+t.other,top=best?best->same*2+best->other:-1;
+            if(score>top){best=&t;id=candidate;tie=false;}else if(score==top)tie=true;}
+        if(!best||tie)continue;
+        // Mesmo título em duas linhas da lista, ou nome em outro alfabeto. Um único título igual é só homônimo.
+        const bool foreign=otherAlphabet(best->name)!=otherAlphabet(shown[key]);
+        if(best->same>=2||(foreign&&(best->same>=1||best->other>=2)))out.push_back({shown[key],id,best->name,best->same+best->other,best->recordings});
+    }
+    return out;
 }
 Parsed parse(const std::string &text,int format,const std::string &defaultArtist) {
     if(text.size()>128*1024)throw std::length_error("Texto acima de 128 KiB");
@@ -356,7 +468,7 @@ Parsed parse(const std::string &text,int format,const std::string &defaultArtist
         if(lines.empty()&&out.detectedArtist.empty()) {
             auto dash=line.find(" - ");if(dash!=std::string::npos&&showTitle(line.substr(dash+3))){out.detectedArtist=clean(line.substr(0,dash));continue;}
         }
-        lines.push_back(line);if(lines.size()>500)throw std::length_error("Limite de 500 músicas por importação");
+        lines.push_back(line);if(lines.size()>size_t(kReviewMax))throw std::length_error("Limite de "+std::to_string(kReviewMax)+" músicas por lista em revisão");
     }
     if(out.detectedArtist.empty()&&lines.size()>1) {
         bool timestamps=false;for(const auto &s:lines)timestamps|=strip(s).second;
@@ -412,6 +524,16 @@ const Title &AlbumTitleIndex::get(const std::string &raw){
     return titles_.emplace(raw,title(raw)).first->second;
 }
 void AlbumTitleIndex::clear(){titles_.clear();expires_={};}
+std::string overLimit(int selected) {
+    if(selected<=kPlaylistMax)return {};
+    const int extra=selected-kPlaylistMax;
+    return "A playlist aceita até "+std::to_string(kPlaylistMax)+" músicas e há "+std::to_string(selected)+" selecionadas. Desmarque "+std::to_string(extra)+(extra==1?" música":" músicas")+" para salvar.";
+}
+std::string addProblem(int active,int stored,int added) {
+    if(added<=0)return "Nenhuma música nova: todas já estão na lista. Marque a opção de adicionar mesmo assim para repetir.";
+    if(active+added<=kReviewMax&&stored+added<=kReviewStored)return {};
+    return "Nada foi adicionado: a revisão aceita até "+std::to_string(kReviewMax)+" músicas e ficaria com "+std::to_string(active+added)+".";
+}
 std::string fingerprint(const std::vector<Song> &songs){
     // FNV-1a over the ordered reference keys: identical pasted lists give the same value.
     unsigned long long h=1469598103934665603ull;
@@ -431,10 +553,29 @@ Request Lookup::make(Request::Kind kind,std::string path,std::vector<std::pair<s
     if(!market_.empty()&&kind!=Request::Artists)r.query.emplace_back("market",market_);
     ++used_;(kind==Request::Albums||kind==Request::AlbumTracks?discoUsed_:searchUsed_)++;attempts_=0;current_=r;return r;
 }
+// Resposta já baixada nesta lista: não gasta o orçamento de consultas novas. Os limites de páginas, lançamentos e
+// gravações continuam valendo, então uma discografia toda em cache também termina.
+void Lookup::reused(){
+    if(current_.kind==Request::None)return;
+    auto &spent=current_.kind==Request::Albums||current_.kind==Request::AlbumTracks?discoUsed_:searchUsed_;if(spent>0)--spent;++reused_;
+}
+void Lookup::miss(){if(!peeking())return;peek_=false;--used_;--discoUsed_;current_=Request{};stage_=2;}
+void Lookup::setContext(const Context &c){
+    context_=c;safeKey_=-1;
+    if(!validId(c.preferredId)||trim(c.preferredName).empty()||trim(song_.artist).empty())return;
+    // Perfil fixado: o cadastro já é conhecido, sem outra busca de artista.
+    artists_.erase(std::remove_if(artists_.begin(),artists_.end(),[&](const ArtistHit &a){return a.id==c.preferredId;}),artists_.end());
+    artists_.insert(artists_.begin(),ArtistHit{c.preferredId,c.preferredName});resolved_=true;
+    if(!sameArtist(song_.artist,c.preferredName)){const auto q=escaped(c.preferredName)+" "+escaped(song_.title);
+        if(std::find(text_.begin(),text_.end(),q)==text_.end())text_.insert(text_.begin()+(text_.empty()?0:1),q);}
+}
+void Lookup::review(const std::vector<Candidate> &known){
+    acceptTracks(known);note("Gravações já carregadas conferidas de novo: "+std::to_string(known.size()));finished_=true;
+}
 void Lookup::note(const std::string &text){if(notes_.size()<48)notes_.push_back(text);}
 std::vector<std::string> Lookup::trace() const {
     const char *names[]={"Busca rápida","Investigação de pendências","Busca profunda"};
-    std::vector<std::string> out{std::string(names[int(pass_)])+", "+std::to_string(used_)+(used_==1?" consulta":" consultas")+" (inclui respostas reaproveitadas da mesma lista)"};
+    std::vector<std::string> out{std::string(names[int(pass_)])+", "+std::to_string(used_)+(used_==1?" consulta (":" consultas (")+std::to_string(used_-std::min(used_,reused_))+" ao Spotify, "+std::to_string(std::min(used_,reused_))+" reaproveitada(s) da lista)"};
     out.insert(out.end(),notes_.begin(),notes_.end());
     for(const auto &l:listings_)out.push_back(l.label+": "+std::to_string(l.releases)+" lançamento(s) em "+std::to_string(l.pages)+" página(s)");
     if(discoStarted_){
@@ -477,7 +618,7 @@ Decision Lookup::evaluated() const {
     auto d=decide(song_,pool_,artists_,resolved_,effectiveContext());
     if(pass_==Pass::Deep||!d.autoSelect)return d;
     const auto &candidate=pool_[d.ordered[d.choice].index];
-    const auto identity=artistFit(song_.artist,candidate,artists_,resolved_);
+    const auto identity=artistFit(song_.artist,candidate,artists_,resolved_,effectiveContext());
     if(identity.fit==ArtistFit::ById||
         (!identity.id.empty()&&identity.id==context_.preferredId))return d;
     d.autoSelect=false;
@@ -502,10 +643,19 @@ Request Lookup::next() {
             return make(Request::Tracks,"/search",{{"q",text_[0]},{"type","track"},{"limit","10"}},"busca estruturada (artista + música)");
         case 1:stage_=2;if(resolved_)continue;
             return make(Request::Artists,"/search",{{"q","artist:\""+escaped(song_.artist)+"\""},{"type","artist"},{"limit","10"}},"busca do artista");
-        case 2:
-            if(pass_==Pass::Refine){stage_=trim(song_.artist).empty()?7:3;continue;}
-            if(textIndex_<text_.size()){const auto q=text_[textIndex_++];return make(Request::Tracks,"/search",{{"q",q},{"type","track"},{"limit","10"}},"busca textual: "+q);}
+        case 2: {
+            // O filtro artist:"…" pode não achar nomes com &, ? ou pontuação: uma tentativa em texto simples.
+            if(!plainArtist_&&artists_.empty()&&current_.kind==Request::Artists){plainArtist_=true;
+                std::string q=escaped(song_.artist);for(const std::string stop:{"。","."})while(q.ends_with(stop)&&q.size()>stop.size())q=trim(q.substr(0,q.size()-stop.size()));
+                return make(Request::Artists,"/search",{{"q",q},{"type","artist"},{"limit","10"}},"busca do artista em texto simples");}
+            // Título já ligado pelo Spotify ao perfil fixado, em outro idioma: a discografia não acrescenta nada.
+            if(foreignTitle_){stage_=7;continue;}
+            if(peek_&&!peeked_&&!artists_.empty()){peeked_=true;stage_=3;continue;}
+            // Investigação: poucas buscas textuais antes da discografia, que custa dezenas de consultas.
+            const size_t last=pass_==Pass::Refine&&!trim(song_.artist).empty()?std::min<size_t>(text_.size(),artists_.empty()?2:4):text_.size();
+            if(textIndex_<last){const auto q=text_[textIndex_++];return make(Request::Tracks,"/search",{{"q",q},{"type","track"},{"limit","10"}},"busca textual: "+q);}
             stage_=trim(song_.artist).empty()?7:3;continue;
+        }
         case 3: {
             if(!discoStarted_){
                 discoStarted_=true;
@@ -528,16 +678,25 @@ Request Lookup::next() {
         }
         case 4:
             if(!albumsOrdered_){
-                const auto core=title(song_.title).core;
-                auto rank=[&](const AlbumHit &x){const auto n=title(x.name).core;if(n==core)return 0;if(n.find(core)!=std::string::npos)return 1;if(x.appearsOn)return 6;
+                const Title req=title(song_.title);const auto &core=req.core;
+                // Pedido de estúdio: discos ao vivo, acústicos e de remixes ficam para depois. Pedido ao vivo: eles vêm antes.
+                auto rank=[&](const AlbumHit &x){
+                    const auto n=title(x.name).core;if(n==core)return 0;
+                    Candidate c;c.album=x.name;c.artists={song_.artist};const auto kind=albumVersion(c,core);
+                    if(kind!=req.version&&kind!=Version::Studio)return x.appearsOn?8:7;
+                    if(n.find(core)!=std::string::npos||(kind==req.version&&kind!=Version::Studio))return 1;
+                    if(x.appearsOn)return 6;
                     return x.type=="album"?2:x.type=="single"?3:4;};
-                std::stable_sort(albums_.begin(),albums_.end(),[&](const AlbumHit &a,const AlbumHit &b){return rank(a)<rank(b);});
+                std::vector<std::pair<int,AlbumHit>> ranked;for(auto &a:albums_)ranked.emplace_back(rank(a),std::move(a));
+                std::stable_sort(ranked.begin(),ranked.end(),[](const auto &a,const auto &b){return a.first<b.first;});
+                albums_.clear();for(auto &a:ranked)albums_.push_back(std::move(a.second));
                 albumsOrdered_=true;
             }
             if(albumIndex_<albums_.size()){const auto a=albums_[albumIndex_];
                 auto r=make(Request::AlbumTracks,"/albums/"+a.id+"/tracks",{{"limit","50"},{"offset",std::to_string(trackOffset_)}},"faixas de "+a.name);r.album=a;current_.album=a;return r;}
-            exhausted_=!discoCut_&&pass_==Pass::Deep;stage_=6;continue;
-        case 6:stage_=7;if(pass_==Pass::Refine||hasRequestedArtistTrack()||searchUsed_>=budget_)continue;
+            exhausted_=!discoCut_&&pass_==Pass::Deep&&!discoIds_.empty();stage_=6;continue;
+        case 6:if(peek_&&discoCut_){peek_=false;stage_=2;continue;}   // só parte da discografia estava carregada
+            stage_=7;if(pass_==Pass::Refine||hasRequestedArtistTrack()||searchUsed_>=budget_)continue;
             return make(Request::Tracks,"/search",{{"q","track:\""+escaped(song_.title)+"\""},{"type","track"},{"limit","10"}},"busca só pelo título (homônimos ficam separados)");
         default:finished_=true;break;
         }
@@ -561,6 +720,11 @@ std::vector<int> Lookup::acceptTracks(const std::vector<Candidate> &input,int to
         if(found!=pool_.end()){if(found->playable<0)found->playable=c.playable;
             if(album&&found->album.empty()){found->album=current_.album.name;found->albumType=current_.album.type;found->releaseDate=current_.album.releaseDate;}
             map.push_back(int(found-pool_.begin()));continue;}
+        // Forma do crédito recebido, para o log: nome único com vírgula ou quantidade de nomes diferente da de perfis.
+        if(!oddCredit_&&(c.artists.empty()||(c.artists.size()!=c.artistIds.size()&&!c.artistIds.empty())||(c.artists.size()==1&&c.artists.front().find(',')!=std::string::npos))){
+            oddCredit_=true;note("Crédito fora do padrão em "+c.title+": "+std::to_string(c.artists.size())+" nome(s) ("+c.artist()+") e "+std::to_string(c.artistIds.size())+" perfil(is)");}
+        if(current_.kind==Request::Tracks&&!text_.empty()&&!current_.query.empty()&&current_.query.front().second==text_[0]&&!c.artistIds.empty()&&!context_.preferredId.empty()&&
+            c.artistIds.front()==context_.preferredId&&otherAlphabet(c.title)!=otherAlphabet(song_.title))foreignTitle_=true;
         if(pool_.size()>=200){map.push_back(-1);continue;}
         if(album){if(c.album.empty())c.album=current_.album.name;if(c.albumType.empty())c.albumType=current_.album.type;if(c.releaseDate.empty())c.releaseDate=current_.album.releaseDate;}
         if(c.source.empty())c.source=current_.label;
@@ -575,7 +739,7 @@ std::vector<int> Lookup::acceptTracks(const std::vector<Candidate> &input,int to
     return map;
 }
 void Lookup::acceptArtists(const std::vector<ArtistHit> &hits) {
-    for(const auto &h:hits)if(validId(h.id)&&sameArtist(song_.artist,h.name)&&artists_.size()<5&&
+    for(const auto &h:hits)if(validId(h.id)&&(sameArtist(song_.artist,h.name)||h.id==context_.preferredId||context_.sameArtistIds.count(h.id))&&artists_.size()<5&&
         std::none_of(artists_.begin(),artists_.end(),[&](const ArtistHit &a){return a.id==h.id;}))artists_.push_back(h);
     resolved_=true;
     if(current_.kind!=Request::Artists)return;
@@ -624,14 +788,14 @@ Decision Lookup::decision() const {
     if(pass_==Pass::Fast){d.match=Match::PendingDeep;d.reason+="; a busca rápida não percorre a discografia";return d;}
     if(pass_==Pass::Refine){d.match=Match::Incomplete;d.reason+="; investigação limitada, use Buscar profundamente";return d;}
     std::string who;for(const auto &id:discoIds_)for(const auto &a:artists_)if(a.id==id)who=a.name;
-    if(discoStarted_&&!exhausted_){
+    if(discoStarted_&&!discoIds_.empty()&&!exhausted_){
         d.match=Match::Incomplete;
         d.reason+="; busca incompleta: discografia de "+who+" cortada pelo limite de consultas ("+std::to_string(releasesChecked_)+" de "+std::to_string(albums_.size())+" lançamentos conferidos); use Tentar de novo";
     } else if(exhausted_){
         // Only now the "discography checked" claim is true: every page of releases and of their tracks was read.
         d.reason+="; discografia completa conferida ("+std::to_string(releasesChecked_)+" lançamentos de "+who+", inclusive coletâneas e participações) no catálogo disponível para esta conta; pode estar indisponível na sua região";
     } else if(incomplete_){d.match=Match::Incomplete;d.reason+="; limite de consultas atingido";}
-    else if(resolved_&&artists_.empty()&&!trim(song_.artist).empty())d.reason+="; nenhum artista com esse nome no catálogo disponível para esta conta (buscas pelo título concluídas)";
+    else if(resolved_&&artists_.empty()&&!trim(song_.artist).empty())d.reason+="; nenhum perfil chamado "+song_.artist+" confirmado no Spotify, por isso não houve discografia para conferir. Confira se o nome lá é outro ou fixe o perfil certo";
     return d;
 }
 }

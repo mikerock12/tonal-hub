@@ -43,6 +43,7 @@ Item {
         function addBatch(text,format,artist,mode,ids,dup){const lines=text.split("\n").filter(l=>l.trim().length);let updated=rows.slice();for(const l of lines)updated.push({requestId:updated.length+1,artist:l.split(" - ")[0],title:l.split(" - ")[1],status:"Encontrada",match:"EXACT_MATCH",section:"selected",batchId:"b2",choice:0,selected:true,manual:false,ignored:false,candidates:[{title:l.split(" - ")[1],artist:l.split(" - ")[0],album:"Novo",image:"",requestedArtist:true,group:"requested"}]});
             rows=updated;selectedCount=updated.filter(r=>r.selected).length;batches=[{batchId:"b1"},{batchId:"b2"}];dirty=true;lastMode=mode;return true}
         property string lastMode:""
+        property string overLimit:""
         function undoLastBatch(){rows=rows.filter(r=>r.batchId!=="b2");batches=[{batchId:"b1"}];return true}
         function pinArtist(row,c){pins={"scrawl":{id:"x",name:"Scrawl",album:"Smallmouth"}};return true}
         function setTargetPlaylist(id){targetId=id;return true}
@@ -61,11 +62,38 @@ Item {
         function choose(row,candidate,on){dirty=true;update(row,{choice:candidate,selected:on,manual:true,ignored:!on,status:on?"Escolha manual":"Ignorada"})}
         function ignore(row){update(row,{selected:false,manual:true,ignored:true,status:"Ignorada"})}
         function retry(row){retries++;update(row,{manual:false,ignored:false})}
-        function edit(row,artist,title){}
+        function edit(row,artist,title){edited={row:row,artist:artist,title:title,search:false}}
+        // 0.28.0: sugestões, perfil com outro nome e confirmação de versões não seguras.
+        property var edited:null
+        property var suggestions:[]
+        property string suggestionStatus:""
+        property var profileHints:[]
+        property var typed:[]
+        property int asks:0
+        property int opens:0
+        property int closes:0
+        property string chosenUri:""
+        property string usedArtist:""
+        property var investigated:null
+        property var pinnedProfile:null
+        function editAndSearch(row,artist,title){edited={row:row,artist:artist,title:title,search:true};return true}
+        function openSuggestions(row){opens++;typed=[];suggestions=[songOption("a","GIRL'S TALK","花冷え。","HOT TOPIC (2026)","mais 1 edição","")]}
+        function songOption(id,title,artist,detail,note,caution){return {kind:"track",uri:"spotify:track:"+id,title:title,artist:artist,image:"",detail:detail,note:note,caution:caution}}
+        function typeSuggestion(artistField,text){typed=typed.concat([[artistField,text]])
+            suggestions=artistField?[{kind:"artist",id:"HANAHANAHANAHANAHANA01",title:"花冷え。",detail:"Nome do artista no Spotify",note:"",caution:""}]
+                :[songOption("a","GIRL'S TALK","花冷え。","HOT TOPIC (2026)","",""),songOption("b","GIRL'S TALK - Live","花冷え。","Live (2025)","Outra versão","Esta é outra versão (ao vivo, acústica, remix ou alternativa).")]
+            suggestionStatus="Sugestões do que já foi carregado, sem consultar o Spotify"}
+        function askSuggestions(){asks++}
+        function useArtistSuggestion(id,name,title){usedArtist=name;suggestions=[]}
+        function chooseSuggestion(uri){chosenUri=uri;return true}
+        function closeSuggestions(){closes++;suggestions=[]}
+        function investigate(row,artist,deep){investigated=[row,artist,deep]}
+        function pinProfile(artist,id,name){pinnedProfile=[artist,id,name];profileHints=[];return true}
+        function unpinArtist(key){pins=({})}
         function move(row,direction){}
         function clearCover(){cover=""}
         function setCover(url){return true}
-        function saveLocal(name,description,dedup){savedId="local-fixture";details={name:name,description:description,cover:"",tracks:["uri"],appendMode:targetId.length>0,spotifyId:targetId};status="Playlist salva no Tonalify. Deseja salvar também no Spotify?";return true}
+        function saveLocal(name,description,dedup){if(overLimit)return false;savedId="local-fixture";details={name:name,description:description,cover:"",tracks:["uri"],appendMode:targetId.length>0,spotifyId:targetId};status="Playlist salva no Tonalify. Deseja salvar também no Spotify?";return true}
         function sync(pub){spotifyWrites++;status="Playlist salva no Tonalify e no Spotify."}
     }
     // 0.20.0: fontes sintéticas do diálogo de exportação (biblioteca pessoal + conta Spotify).
@@ -98,6 +126,59 @@ Item {
     TestCase {
         name:"TextPlaylistScreen";when:windowShown
         function init(){mock.dirty=false;mock.rows=[];mock.drafts=[];mock.batches=[];mock.selectedCount=0;mock.quota={};mock.quotaReads=0}
+        function openReview(){mock.parse("",0,"");wizard.fresh();wizard.step=1;wizard.filter="all";tryCompare(wizard,"opened",true);tryCompare(findChild(host,"reviewList"),"count",30)}
+        function openEditor(){openReview();wizard.openEdit(3,mock.rows[3]);const dialog=findChild(host,"editSearchDialog");tryCompare(dialog,"opened",true);tryVerify(()=>findChild(host,"editTitle").activeFocus);return dialog}
+        function closeAll(){mock.dirty=false;wizard.close();tryCompare(wizard,"opened",false)}
+        function test_suggestions_open_without_typing_and_keyboard_choice_is_final(){
+            mock.edited=null;mock.chosenUri="";const dialog=openEditor(),list=findChild(host,"suggestionList")
+            compare(mock.typed.length,0);compare(list.count,1)   // preencher os campos não conta como digitação
+            keyClick(Qt.Key_G);compare(mock.typed.length,1);compare(mock.typed[0][0],false);compare(list.count,2)
+            grabImage(host).save("suggestions.png")
+            keyClick(Qt.Key_Down);compare(dialog.current,0);keyClick(Qt.Key_Down);compare(dialog.current,1);keyClick(Qt.Key_Down);compare(dialog.current,1);keyClick(Qt.Key_Up);compare(dialog.current,0)
+            keyClick(Qt.Key_Return);tryCompare(dialog,"opened",false);compare(mock.chosenUri,"spotify:track:a");compare(mock.edited,null);verify(mock.closes>0)
+            closeAll()
+        }
+        function test_suggestion_escape_closes_the_list_first(){
+            const dialog=openEditor(),list=findChild(host,"suggestionList");keyClick(Qt.Key_G);compare(list.count,2)
+            keyClick(Qt.Key_Escape);compare(list.count,0);verify(dialog.opened)
+            keyClick(Qt.Key_Escape);tryCompare(dialog,"opened",false);verify(wizard.opened);verify(!findChild(host,"exitDraftDialog").opened)
+            closeAll()
+        }
+        function test_other_version_needs_confirmation(){
+            mock.chosenUri="";const dialog=openEditor(),confirm=findChild(host,"suggestionConfirmDialog");keyClick(Qt.Key_G);keyClick(Qt.Key_Down);keyClick(Qt.Key_Down);keyClick(Qt.Key_Return)
+            tryCompare(confirm,"opened",true);compare(mock.chosenUri,"");mouseClick(findChild(host,"suggestionConfirmUse"));tryCompare(dialog,"opened",false);compare(mock.chosenUri,"spotify:track:b")
+            closeAll()
+        }
+        function test_artist_suggestion_and_explicit_saving(){
+            mock.edited=null;mock.asks=0;let dialog=openEditor();const artist=findChild(host,"editArtist")
+            artist.forceActiveFocus();artist.selectAll();keyClick(Qt.Key_H);compare(mock.typed[0][0],true);keyClick(Qt.Key_Down);keyClick(Qt.Key_Return)
+            compare(artist.text,"花冷え。");compare(mock.usedArtist,"花冷え。");verify(dialog.opened)
+            mouseClick(findChild(host,"suggestionAsk"));compare(mock.asks,1)
+            mouseClick(findChild(host,"editSaveSearch"));tryCompare(dialog,"opened",false);compare(mock.edited.search,true);compare(mock.edited.row,3);compare(mock.edited.artist,"花冷え。")
+            closeAll();dialog=openEditor();mouseClick(findChild(host,"editSaveOnly"));tryCompare(dialog,"opened",false);compare(mock.edited.search,false)
+            closeAll()
+            mock.quota={error:{message:"Pausa"},retry_allowed:false};dialog=openEditor();verify(!findChild(host,"editSaveSearch").enabled);verify(findChild(host,"editSaveOnly").enabled);verify(!findChild(host,"suggestionAsk").enabled)
+            dialog.close();mock.quota={};closeAll()
+        }
+        function test_unsafe_checkbox_asks_first_and_shows_the_reason(){
+            openReview();const rows=mock.rows.slice();const own=Object.assign({},rows[14].candidates[0],{safe:false});rows[14]=Object.assign({},rows[14],{candidates:[own]});mock.rows=rows
+            wizard.filter="alternate";const list=findChild(host,"reviewList");tryCompare(list,"count",1)
+            const box=findChild(list.itemAtIndex(0),"reviewInclude"),confirm=findChild(host,"confirmUnsafeDialog");verify(box.Accessible.name.indexOf("Confirmar esta gravação")===0)
+            mouseClick(box);tryCompare(confirm,"opened",true);compare(mock.rows[14].selected,false);compare(box.checked,false);verify(findChild(host,"confirmUnsafeText").text.indexOf("versão ao vivo")>0)
+            mouseClick(findChild(host,"confirmUnsafeAccept"));tryCompare(confirm,"opened",false);compare(mock.rows[14].selected,true);compare(mock.rows[14].manual,true)
+            closeAll()
+        }
+        function test_limit_is_checked_when_saving(){
+            openReview();mock.overLimit="A playlist aceita até 500 músicas e há 517 selecionadas. Desmarque 17 para salvar.";compare(findChild(host,"overLimit").text,mock.overLimit);verify(findChild(host,"addMoreSongs").enabled)
+            const next=findChild(host,"playlistContinue");mouseClick(next);tryCompare(wizard,"step",2);mouseClick(next);tryCompare(wizard,"step",1);compare(wizard.filter,"selected")
+            mock.overLimit="";closeAll()
+        }
+        function test_profile_hint_and_light_investigation(){
+            mock.profileHints=[{artist:"HANABIE.",id:"HANAHANAHANAHANAHANA01",name:"花冷え。",lines:9,recordings:14}];openReview()
+            const accept=findChild(wizard.contentItem,"acceptProfile");verify(accept!==null);tryCompare(accept,"enabled",true);wait(50);grabImage(host).save("profile-hint.png");mouseClick(accept);compare(mock.pinnedProfile[0],"HANABIE.");compare(mock.pinnedProfile[2],"花冷え。")
+            const help=findChild(host,"modeHelp").text;findChild(host,"searchMode").currentIndex=1;verify(findChild(host,"modeHelp").text!==help);findChild(host,"searchMode").currentIndex=0
+            closeAll()
+        }
         function test_quota_blocks_only_search_and_stops_timer_on_close(){
             mock.quota={error:{message:"Quota de consultas do Spotify esgotada. Novas tentativas em 17 h 36 min 07 s."},
                         spoken:"Quota de consultas do Spotify esgotada. Novas tentativas em 17 horas, 36 minutos e 7 segundos.",

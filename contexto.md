@@ -1,6 +1,8 @@
 # Contexto do Tonal Hub
 
-Atualizado em **29/12/2026**. Versão de trabalho **Windows 0.27.0 e Android 0.27.0**, versionCode 78.
+Atualizado em **30/12/2026**. Versão de trabalho **Windows 0.28.0 e Android 0.28.0**, versionCode 79.
+
+0.28.0 (30/12): Text to Tonalify com sugestões ao digitar, perfil fixado por ID, versão pelo álbum e limite de 500 só ao salvar (revisão até 1.000). Ver [TEXT_SEARCH_IDENTITY_AUTOCOMPLETE_0280.md](docs/TEXT_SEARCH_IDENTITY_AUTOCOMPLETE_0280.md).
 
 O Text to Tonalify baixa um log da busca em TXT: o que não foi encontrado, por que, o que foi consultado e os resultados próximos. O formato fica em `src/playlist/SearchLog`, no núcleo das duas plataformas, e as consultas de cada música vêm de `Lookup::trace()`. Ver [docs/TEXT_SEARCH_LOG_0270.md](docs/TEXT_SEARCH_LOG_0270.md).
 

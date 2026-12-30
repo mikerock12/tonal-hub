@@ -29,7 +29,7 @@ qt_add_resources(TonalCompanionChecks "rules" PREFIX "/companion" BASE "${ROOT}"
 enable_testing()
 add_test(NAME personal_library COMMAND TonalCompanionChecks)
 add_executable(TonalTextPlaylistChecks ../playlist/ImportChecks.cpp
-    "${ROOT}/src/playlist/TextPlaylistCore.cpp" "${ROOT}/src/playlist/TextPlaylistImport.cpp"
+    "${ROOT}/src/playlist/TextPlaylistCore.cpp" "${ROOT}/src/playlist/SearchSuggest.cpp" "${ROOT}/src/playlist/TextPlaylistImport.cpp"
     "${ROOT}/src/playlist/TextPlaylistImport.hpp"
     "${ROOT}/src/playlist/PlaylistExport.cpp" "${ROOT}/src/playlist/SearchLog.cpp" "${ROOT}/src/playlist/PlaylistDetails.cpp" "${ROOT}/src/playlist/PlaylistFiles.h" "${ROOT}/src/playlist/PlaylistFiles.cpp"
     "${ROOT}/src/LyricsProviders.cpp" "${ROOT}/src/lyrics/LyricsEngine.cpp" "${ROOT}/src/lyrics/LyricsTranslation.cpp" "${ROOT}/src/lyrics/LyricsService.cpp" "${ROOT}/src/TokenStore.cpp" "${ROOT}/src/companion/GenreNormalizer.cpp" "${ROOT}/src/companion/RepertoireReport.cpp"

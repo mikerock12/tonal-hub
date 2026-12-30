@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.28.0 — 30/12/2026
+
+- **Text to Tonalify: playlist cheia aceita trocas.** Num rascunho de 500 músicas, as novas não entravam no lugar das que faltavam. O limite de 500 agora vale só ao salvar; se passar, o app diz quantas desmarcar.
+- **Sugestões ao digitar.** Em Editar busca, o app sugere gravações já carregadas e consulta o Spotify só quando falta resultado. Tocar numa sugestão resolve a música.
+- **Artista com outro nome no Spotify.** A revisão percebe quando os resultados são de um mesmo perfil (HANABIE. e 花冷え。) e pergunta se é o mesmo artista.
+- **Versão certa.** Faixas de álbuns ao vivo ou acústicos não entram sozinhas quando o pedido é de estúdio, e escolhas duvidosas pedem confirmação.
+- **Menos consultas na investigação.** Buscas por texto vêm antes da discografia. [Regras, consultas e testes](docs/TEXT_SEARCH_IDENTITY_AUTOCOMPLETE_0280.md).
+
 ## 0.27.0 — 29/12/2026
 
 - **Text to Tonalify: baixar o log da busca.** Na revisão, um arquivo TXT mostra as músicas não encontradas, o motivo, o que foi consultado e os resultados mais próximos, com links.

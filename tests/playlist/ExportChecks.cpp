@@ -214,6 +214,16 @@ void searchLog() {
     for (std::size_t i = 0; i < text.size(); ++i)
         if (text[i] == '\n')
             expect(i && text[i - 1] == '\r', "todas as linhas em CRLF");
+    // 0.28.0: escolhas manuais à parte e orientação conforme a causa.
+    auto mixed = rows;
+    mixed[3] = {"HANABIE.", "ICONIC", "", "deep", "PENDING_DEEP_SEARCH", "Aguardando investigação", "", {}, {other}, -1};
+    mixed[4] = {"L7", "Shove", "", "selected", "ALTERNATE_VERSION", "Escolha manual", "", {}, {exact}, 0, true};
+    mixed.push_back({"King Gizzard", "Robot Stop", "", "deep", "PENDING_DEEP_SEARCH", "Aguardando investigação", "", {}, {}, -1});
+    const auto split = sl::toText({}, mixed);
+    expect(has(split, "2 selecionadas (1 automáticas + 1 escolhas manuais), 4 pendentes"), "automáticas e manuais separadas");
+    expect(has(split, "HANABIE. - ICONIC\r\n   Resultado: Aguardando investigação [PENDING_DEEP_SEARCH]\r\n   O que fazer: Há resultados com outro nome de artista."), "perfil com outro nome");
+    expect(has(split, "King Gizzard - Robot Stop\r\n   Resultado: Aguardando investigação [PENDING_DEEP_SEARCH]\r\n   O que fazer: Nada veio na primeira consulta."), "consulta vazia");
+    expect(!has(text, "escolhas manuais"), "sem escolha manual o cabeçalho não muda");
     const auto complete = sl::toText({"", "Tonalify", "agora", 0, 0}, {rows[0]});
     expect(has(complete, "Nenhuma música precisa de troca.") && !has(complete, "Lista:") && !has(complete, "Consultas ao Spotify"), "lista completa sem linhas vazias");
     rows[0].choice = 9;   // índice inválido de um rascunho danificado não pode derrubar o app
