@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 26/12/2026, Windows 0.26.4 e Android 0.26.4, versionCode 77. Para Living Sound 3D, Repertório V2, letras e traduções, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
+Estado atual: 29/12/2026, Windows 0.27.0 e Android 0.27.0, versionCode 78. Para Living Sound 3D, Repertório V2, letras e traduções, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -1068,3 +1068,11 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
 - Registro da Jam: linhas `Tonal pedido` (`selection::describe`), sem nomes, contas ou aparelhos. Android compartilha pelo seletor do sistema; nunca enviar sozinho.
 - Sem Jam real entre duas contas, Spotify autenticado ou aparelho físico. A causa exata da Jam relatada não está confirmada.
 - Entrega 0.26.4 (26/12/2026): PR123 merge `5823195d82dbbcf201a5ec47522d4cd2e52574e1` (CI 4/4), código de produto `ba4350d`, release v0.26.4 com Windows, ZIP, APKs (versionCode 77) e `SHA256SUMS.txt` (digests remotos iguais). Portal PR176 merge `f98bb10`, Worker `03a4e8f9-0631-4256-915f-979622b408d4` (npm run verify local 74/74; produção conferida). Backup privado pelo Drive Desktop: pastas `1yeQaIR5HjoGmcLmRB1InLtspa5t9tXWY` (16 arquivos) e `1b6IAmyJ9wDoCvETLTF9VsguQbauKAuxv` (4 arquivos). Evidências: docs/release-0264-tests.json e docs/artifacts-0264.json. Commits documentais posteriores não significam rebuild.
+
+## Log da busca do Text to Tonalify — 0.27.0
+
+- Ler docs/TEXT_SEARCH_LOG_0270.md. Texto e nome do arquivo só em `src/playlist/SearchLog` (Windows direto, Android por JNI). Não duplicar o formato em QML ou Java.
+- `Lookup::trace()` explica o que foi consultado: ao criar uma etapa nova na busca, registrar também a consulta e a falha. Máximo de 48 linhas por música; discografia resumida por cadastro.
+- Falha técnica ou busca incompleta nunca aparece como "não encontrada". Seções do log usam as mesmas chaves da tela de revisão.
+- O log não leva conta, token, aparelho ou identificador do rascunho, e só sai do app pelo seletor de arquivos. Logs reais do usuário não entram no Git.
+- Smoke `tests/android/text_log_smoke.py` salva de verdade pelo seletor do sistema na AVD.

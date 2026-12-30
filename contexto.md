@@ -1,6 +1,8 @@
 # Contexto do Tonal Hub
 
-Atualizado em **26/12/2026**. Versão de trabalho **Windows 0.26.4 e Android 0.26.4**, versionCode 77.
+Atualizado em **29/12/2026**. Versão de trabalho **Windows 0.27.0 e Android 0.27.0**, versionCode 78.
+
+O Text to Tonalify baixa um log da busca em TXT: o que não foi encontrado, por que, o que foi consultado e os resultados próximos. O formato fica em `src/playlist/SearchLog`, no núcleo das duas plataformas, e as consultas de cada música vêm de `Lookup::trace()`. Ver [docs/TEXT_SEARCH_LOG_0270.md](docs/TEXT_SEARCH_LOG_0270.md).
 
 Na Jam, a escolha de um convidado toca a música pedida, também quando chega como transferência da sessão inteira, e a fila preserva as adições de todos. As regras ficam no motor compartilhado pelas duas plataformas. Ver [0.26.4](docs/JAM_GUEST_SELECTION_0264.md) e [0.26.3](docs/JAM_GUEST_SELECTION_0263.md). Falta confirmar numa Jam real; o registro da Jam no Android serve para isso.
 

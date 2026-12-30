@@ -57,6 +57,8 @@ std::string spotifyUrl(std::string_view uri);
 // Nome de arquivo seguro no Windows e no Android, com a extensão do formato. Sem separadores de
 // pasta, caracteres reservados, nomes reservados do Windows ou pontos/espaços no fim; até 80 bytes.
 std::string fileName(std::string_view playlistName, Format format);
+// Uma linha só, sem quebras nem controles, até kMaxFieldBytes.
+std::string oneLine(std::string_view value);
 // Corta em até maxBytes sem partir um caractere UTF-8 ao meio.
 std::string utf8Prefix(std::string_view value, std::size_t maxBytes);
 

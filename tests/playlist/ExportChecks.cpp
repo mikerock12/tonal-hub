@@ -2,6 +2,7 @@
 #include "playback/QueueLimit.hpp"
 #include "playlist/PlaylistDetails.hpp"
 #include "playlist/PlaylistExport.hpp"
+#include "playlist/SearchLog.hpp"
 #include "playlist/TextPlaylistCore.hpp"
 
 #include <iostream>
@@ -178,6 +179,52 @@ void playlistDetails() {
     expect(dt::cleanLine(accents, 100) == accents.substr(0, 200), "limite conta caracteres, não bytes");
     same(dt::cleanLine("&#0;&#xD800;ok", 20), "ok", "pontos de código inválidos descartados");
 }
+
+bool has(const std::string &text, const std::string &part) { return text.find(part) != std::string::npos; }
+
+// 0.27.0: log da busca. O arquivo precisa dizer o que não foi achado, por que e o que foi consultado.
+void searchLog() {
+    namespace sl = tonal::playlist::searchlog;
+    const sl::Candidate other{"Dream City", "Balcony Sunrise", "Sunrise", "2014", "spotify:track:AAAAAAAAAAAAAAAAAAAAAA", "Artista errado", "Mesmo título, artista não corresponde"};
+    const sl::Candidate exact{"Seether", "Veruca Salt", "American Thighs", "1994", "spotify:track:BBBBBBBBBBBBBBBBBBBBBB", "Encontrada", "Artista confirmado; título idêntico"};
+    std::vector<sl::Row> rows{
+        {"Veruca Salt", "Seether", "Veruca Salt - Seether", "selected", "EXACT_MATCH", "Encontrada", "", {"Busca rápida, 1 consulta"}, {exact}, 0},
+        {"Free Energy", "Dream City", "2. Free Energy \xE2\x80\x94 Dream City", "wrongArtist", "WRONG_ARTIST", "Artista errado", "Nenhuma gravação\ndo artista pedido",
+         {"Busca profunda, 9 consultas", "Artista Free Energy: 5 cadastro(s), 0 com esse nome"}, {other, other, other, other}, -1},
+        {"Scrawl", "Charles", "Scrawl - Charles", "notFound", "NOT_FOUND", "Não encontrada", "Discografia completa sem esse título", {}, {}, -1},
+        {"L7", "Shove", "L7 - Shove", "waiting", "PENDING", "Aguardando", "", {}, {}, -1},
+        {"L7", "Shitlist", "L7 - Shitlist", "ignored", "NOT_FOUND", "Ignorada", "Ignorada por você", {}, {}, -1},
+        {"Hole", "Violet", "Hole - Violet", "replaced", "NOT_FOUND", "Substituída", "", {}, {}, -1},
+    };
+    const auto text = sl::toText({"Rock & Roll", "Tonalify 0.27.0 (Android)", "29/12/2026 10:00", 42, 3}, rows);
+    expect(has(text, "TEXT TO TONALIFY - LOG DA BUSCA\r\nLista: Rock & Roll\r\nGerado em 29/12/2026 10:00 por Tonalify 0.27.0 (Android)\r\n"), "cabeçalho do log");
+    expect(has(text, "5 músicas: 1 selecionadas, 3 pendentes, 1 ignoradas, mais 1 substituídas"), "totais iguais aos da tela");
+    expect(has(text, "42 (3 recusadas por limite, HTTP 429)"), "consultas e limites");
+    const auto swap = text.find("=== PARA TROCAR OU REVISAR (2) ==="), notFound = text.find("=== NÃO ENCONTRADAS (1) ==="), wrong = text.find("=== SÓ COM OUTROS ARTISTAS (1) ==="),
+               selected = text.find("=== ENCONTRADAS E SELECIONADAS (1) ===");
+    expect(swap < notFound && notFound < wrong && wrong < selected && selected != std::string::npos, "o que falta trocar vem primeiro");
+    const auto list = text.substr(swap, notFound - swap);
+    expect(has(list, "\r\nFree Energy - Dream City\r\nScrawl - Charles\r\n") && !has(list, "Shove") && !has(list, "Violet"), "lista simples só com as que podem precisar de troca");
+    expect(has(text, "2. Free Energy - Dream City\r\n   Linha colada: 2. Free Energy \xE2\x80\x94 Dream City\r\n   Resultado: Artista errado [WRONG_ARTIST]\r\n   Motivo: Nenhuma gravação do artista pedido\r\n"), "motivo em uma linha");
+    expect(has(text, "     - Artista Free Energy: 5 cadastro(s), 0 com esse nome\r\n"), "consultas feitas");
+    expect(has(text, "     - Balcony Sunrise - Dream City (Sunrise, 2014)\r\n       Artista errado: Mesmo título, artista não corresponde\r\n       https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA\r\n"), "resultado próximo com motivo e link");
+    expect(has(text, "(mais 1 em Gravações)"), "no máximo três resultados por música");
+    expect(has(text, "3. Scrawl - Charles\r\n") && has(text, "sem registro (busca feita antes da versão 0.27.0)"), "rascunho antigo sem consultas é identificado");
+    expect(has(text, "1. Veruca Salt - Seether => Veruca Salt - Seether (American Thighs, 1994)\r\n   Encontrada [EXACT_MATCH]: Artista confirmado; título idêntico"), "selecionadas em formato curto");
+    for (std::size_t i = 0; i < text.size(); ++i)
+        if (text[i] == '\n')
+            expect(i && text[i - 1] == '\r', "todas as linhas em CRLF");
+    const auto complete = sl::toText({"", "Tonalify", "agora", 0, 0}, {rows[0]});
+    expect(has(complete, "Nenhuma música precisa de troca.") && !has(complete, "Lista:") && !has(complete, "Consultas ao Spotify"), "lista completa sem linhas vazias");
+    rows[0].choice = 9;   // índice inválido de um rascunho danificado não pode derrubar o app
+    expect(has(sl::toText({}, rows), "1. Veruca Salt - Seether\r\n"), "escolha fora da faixa ignorada");
+    expect(has(sl::toText({}, {}), "0 músicas"), "lista vazia");
+    same(sl::fileName("Show: Ohio/2026", "2026-12-29 10h00").find_first_of("\\/:*?\"<>|") == std::string::npos ? "ok" : "proibido", "ok", "nome sem caracteres proibidos");
+    same(sl::fileName("", "2026-12-29 10h00"), "log-busca - 2026-12-29 10h00.txt", "nome sem lista");
+    std::string longName;
+    for (int i = 0; i < 200; ++i) longName += "\xC3\xA9";
+    expect(has(sl::fileName(longName, "2026-12-29 10h00"), "2026-12-29 10h00.txt"), "nome longo mantém a data");
+}
 } // namespace
 
 int main() {
@@ -187,6 +234,7 @@ int main() {
         cellsAndNames();
         queueLimit();
         playlistDetails();
+        searchLog();
         std::cout << "PLAYLIST_EXPORT_QUEUE_PASS " << checks << " checagens (TXT reimportável, CSV RFC 4180, teto 500)\n";
         return 0;
     } catch (const std::exception &e) {

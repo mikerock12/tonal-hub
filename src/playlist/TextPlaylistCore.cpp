@@ -431,6 +431,19 @@ Request Lookup::make(Request::Kind kind,std::string path,std::vector<std::pair<s
     if(!market_.empty()&&kind!=Request::Artists)r.query.emplace_back("market",market_);
     ++used_;(kind==Request::Albums||kind==Request::AlbumTracks?discoUsed_:searchUsed_)++;attempts_=0;current_=r;return r;
 }
+void Lookup::note(const std::string &text){if(notes_.size()<48)notes_.push_back(text);}
+std::vector<std::string> Lookup::trace() const {
+    const char *names[]={"Busca rápida","Investigação de pendências","Busca profunda"};
+    std::vector<std::string> out{std::string(names[int(pass_)])+", "+std::to_string(used_)+(used_==1?" consulta":" consultas")+" (inclui respostas reaproveitadas da mesma lista)"};
+    out.insert(out.end(),notes_.begin(),notes_.end());
+    for(const auto &l:listings_)out.push_back(l.label+": "+std::to_string(l.releases)+" lançamento(s) em "+std::to_string(l.pages)+" página(s)");
+    if(discoStarted_){
+        if(discoIds_.empty())out.push_back("Discografia não consultada: nenhum cadastro com esse nome");
+        else out.push_back("Faixas conferidas em "+std::to_string(releasesChecked_)+" de "+std::to_string(albums_.size())+" lançamento(s)"+(exhausted_?", discografia completa":""));
+    }
+    if(requestBudgetCut_)out.push_back("Parou no limite de consultas desta investigação");
+    return out;
+}
 bool Lookup::hasRequestedArtistTrack() const {
     for(const auto &c:pool_)for(const auto &n:names(c))if(sameArtist(song_.artist,n))return true;return false;
 }
@@ -533,6 +546,7 @@ Request Lookup::next() {
 }
 std::vector<int> Lookup::acceptTracks(const std::vector<Candidate> &input,int total) {
     safeKey_=-1;
+    if(current_.kind==Request::Tracks&&!current_.query.empty())note("Músicas para "+current_.query.front().second+": "+std::to_string(input.size())+" resultado(s)");
     std::vector<int> map;const Title req=title(song_.title);const bool album=current_.kind==Request::AlbumTracks;
     for(auto c:input) {
         const auto key=c.uri.empty()?c.id:c.uri;
@@ -564,18 +578,33 @@ void Lookup::acceptArtists(const std::vector<ArtistHit> &hits) {
     for(const auto &h:hits)if(validId(h.id)&&sameArtist(song_.artist,h.name)&&artists_.size()<5&&
         std::none_of(artists_.begin(),artists_.end(),[&](const ArtistHit &a){return a.id==h.id;}))artists_.push_back(h);
     resolved_=true;
+    if(current_.kind!=Request::Artists)return;
+    std::string text="Artista "+song_.artist+": "+std::to_string(hits.size())+" cadastro(s), "+std::to_string(artists_.size())+" com esse nome";
+    // Without a match, the closest names help to spot a spelling mistake in the pasted line.
+    if(artists_.empty()){std::string close;for(size_t i=0;i<hits.size()&&i<3;++i)close+=(close.empty()?"":", ")+hits[i].name;if(!close.empty())text+="; mais próximos: "+close;}
+    note(text);
 }
-void Lookup::seedArtists(const std::vector<ArtistHit> &hits){artists_.clear();resolved_=false;acceptArtists(hits);}
+void Lookup::seedArtists(const std::vector<ArtistHit> &hits){
+    artists_.clear();resolved_=false;acceptArtists(hits);
+    note("Artista "+song_.artist+": "+std::to_string(artists_.size())+" cadastro(s) com esse nome, já consultado nesta lista");
+}
 void Lookup::acceptAlbums(const std::vector<AlbumHit> &hits,int total) {
     const std::string owner=discoArtist_<discoIds_.size()?discoIds_[discoArtist_]:std::string();
     for(auto h:hits){
         if(!validId(h.id)||albums_.size()>=400||std::any_of(albums_.begin(),albums_.end(),[&](const AlbumHit &a){return a.id==h.id;}))continue;
         h.artistId=owner;h.appearsOn=listAppears_;albums_.push_back(h);if(!listAppears_)++releasesById_[owner];
     }
+    if(!owner.empty()){
+        std::string name;for(const auto &a:artists_)if(a.id==owner)name=a.name;
+        const std::string label=(listAppears_?"Participações de ":"Discografia de ")+name+" (cadastro "+std::to_string(discoArtist_+1)+")";
+        if(listings_.empty()||listings_.back().label!=label)listings_.push_back({label});
+        ++listings_.back().pages;listings_.back().releases+=int(hits.size());
+    }
     listOffset_+=10;
     if(total>=0)listTotal_=total;else if(hits.size()<10)listTotal_=listOffset_;
 }
 void Lookup::fail(int status,const std::string &message) {
+    note("Falha em "+(current_.label.empty()?std::string("consulta"):current_.label)+": "+(message.empty()?"rede ou API":message)+(status>0&&message.find("HTTP")==std::string::npos?" (HTTP "+std::to_string(status)+")":""));
     // Continue past an unusable catalog page without claiming a complete discography.
     if(current_.kind==Request::AlbumTracks&&(status==400||status==404)){discoCut_=true;trackOffset_=0;++albumIndex_;return;}
     if(current_.kind==Request::Albums&&(status==400||status==404)){discoCut_=true;listTotal_=listOffset_;return;}

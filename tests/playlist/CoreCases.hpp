@@ -247,6 +247,20 @@ inline void playlistCoreCases(){
         expectCore(lookupKey({"Scrawl","Song Part II",{}})==lookupKey({"Scrawl","Song, Pt. 2",{}})&&
                    lookupKey({"Scrawl","Song",{}})!=lookupKey({"Scrawl","Song - Live",{}}),"deduplicates intentions with the same edition");
     }
+    {   // 0.27.0: the trace says what was consulted and what came back, without one line per discography page.
+        const auto has=[](const std::vector<std::string> &t,const std::string &part){return std::any_of(t.begin(),t.end(),[&](const std::string &s){return s.find(part)!=std::string::npos;});};
+        Lookup fast({"Free Energy","Dream City",{}},"from_token",18,24,Pass::Fast);fast.next();fast.acceptTracks({track("Dream City",{"Balcony Sunrise"})});fast.next();
+        auto t=fast.trace();expectCore(t.size()==2&&has(t,"Busca rápida, 1 consulta (")&&has(t,"Músicas para ")&&has(t,": 1 resultado(s)"),"trace of the fast pass");
+        Lookup look({"Free Energi","Dream City",{}});Request r;while((r=look.next()).kind!=Request::None){if(r.kind==Request::Artists)look.acceptArtists({{"AAAAAAAAAAAAAAAAAAAAA1","Free Energy Band"}});else look.acceptTracks({});}
+        t=look.trace();expectCore(has(t,"0 com esse nome; mais próximos: Free Energy Band")&&has(t,"Discografia não consultada: nenhum cadastro com esse nome"),"trace helps to spot a misspelled artist");
+        Lookup deep({"Free Energy","Hope Child",{}});deep.seedArtists({{"AAAAAAAAAAAAAAAAAAAAA1","Free Energy"}});int pages=0;
+        while((r=deep.next()).kind!=Request::None){
+            if(r.kind==Request::Albums){++pages;std::vector<AlbumHit> hits;if(r.path.find("AAAAAAAAAAAAAAAAAAAAA1")!=std::string::npos&&pages<=2)for(int i=0;i<10;++i)hits.push_back({"EEEEEEEEEEEEEEEEEEE"+std::to_string(pages)+std::to_string(i)+"A","Disco "+std::to_string(pages*10+i),"album","2011",""});deep.acceptAlbums(hits,20);}
+            else if(r.kind==Request::AlbumTracks)deep.fail(404,"não encontrado");else deep.acceptTracks({});}
+        t=deep.trace();expectCore(has(t,"já consultado nesta lista")&&has(t,"Discografia de Free Energy (cadastro 1): ")&&has(t," lançamento(s)")&&has(t,"(HTTP 404)")&&t.size()<60,"trace sums up the discography and keeps failures");
+        Lookup down({"Free Energy","Dream City",{}});for(int i=0;i<3;++i){down.next();down.fail(503,"Spotify HTTP 503");}
+        t=down.trace();expectCore(has(t,"Spotify HTTP 503")&&!has(t,"(HTTP 503)"),"the HTTP code is not repeated");
+    }
     {   // Budget exhaustion is reported as incomplete, not as absence.
         Lookup look({"Free Energy","Hope Child",{}},"from_token",2);Request r;while((r=look.next()).kind!=Request::None){if(r.kind==Request::Artists)look.acceptArtists({});else look.acceptTracks({});}
         expectCore(look.decision().match==Match::Incomplete,"budget exhaustion is SEARCH_INCOMPLETE");

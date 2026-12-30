@@ -1,6 +1,8 @@
 #include "TextPlaylistImport.hpp"
 #include "companion/MusicCompanion.h"
+#include "playlist/SearchLog.hpp"
 #include <QBuffer>
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
@@ -14,6 +16,7 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
+#include <QStandardPaths>
 #include <QUuid>
 #include <algorithm>
 
@@ -309,6 +312,8 @@ void TextPlaylistImport::applyDecision(int row){
     item["match"]=QString(tp::code(d.match));item["reason"]=text(d.reason);item["requests"]=m_lookup->requests();
     item["discographyComplete"]=m_lookup->discographyComplete();item["releasesChecked"]=m_lookup->releasesChecked();
     item["lookup"]=d.match==tp::Match::LookupError?"error":"done";
+    QStringList trace;for(const auto &step:m_lookup->trace())trace<<text(step);
+    item["trace"]=trace;
     if(item["manual"].toBool()){
         // UserOverride: a late automatic result never replaces the user's decision.
         const auto uri=item["manualUri"].toString();int index=-1;
@@ -370,7 +375,7 @@ void TextPlaylistImport::edit(int row,const QString &artist,const QString &title
     if(m_busy||!m_saved.isEmpty()||row<0||row>=m_rows.size()||title.trimmed().isEmpty())return;
     auto item=m_rows[row].toMap();item["artist"]=artist.trimmed().left(300);item["title"]=title.trimmed().left(300);item["choice"]=-1;item["selected"]=false;
     item["manual"]=false;item["ignored"]=false;item.remove("manualUri");item.remove("manualTrack");item.remove("duplicateOf");item["candidates"]=QVariantList{};
-    item["match"]=QString(tp::code(tp::Match::Pending));item["reason"]=QString();item["lookup"]="waiting";m_rows[row]=refreshed(item);touch();emit changed();
+    item["match"]=QString(tp::code(tp::Match::Pending));item["reason"]=QString();item["lookup"]="waiting";item.remove("trace");m_rows[row]=refreshed(item);touch();emit changed();
 }
 void TextPlaylistImport::move(int row,int direction){if(m_busy||!m_saved.isEmpty())return;int other=row+direction;if(row<0||row>=m_rows.size()||other<0||other>=m_rows.size())return;m_rows.swapItemsAt(row,other);touch();emit changed();}
 QVariantList TextPlaylistImport::selectedTracks(bool deduplicate,QVariantList *audit) const{
@@ -536,6 +541,38 @@ bool TextPlaylistImport::pinArtist(int row,int candidate){
     touch();m_status=QString("Cadastro de %1 fixado para esta lista (álbum %2).").arg(name,c["album"].toString());emit changed();
     if(!again.isEmpty()&&!m_busy)startSearch(again);
     return true;
+}
+QString TextPlaylistImport::searchLog() const{
+    namespace sl=tp::searchlog;
+    sl::Info info;info.list=utf8(m_draftName);
+    info.app=utf8(QStringLiteral("Tonalify %1 (Windows)").arg(QCoreApplication::applicationVersion()));
+    info.createdAt=utf8(QDateTime::currentDateTime().toString("dd/MM/yyyy HH:mm"));
+    info.requests=m_searchMetrics.value("requests_attempted").toInt();
+    for(const auto *key:{"429_quota","429_rate","429_endpoint","429_unknown"})info.limited+=m_searchMetrics.value(key).toInt();
+    std::vector<sl::Row> rows;
+    for(const auto &value:m_rows){
+        const auto item=value.toMap();sl::Row row;
+        row.artist=utf8(item["artist"].toString());row.title=utf8(item["title"].toString());row.original=utf8(item["original"].toString());
+        row.section=utf8(sectionOf(item));row.code=utf8(item["match"].toString());row.status=utf8(statusText(item));row.reason=utf8(item["reason"].toString());
+        row.choice=item["choice"].toInt();
+        for(const auto &step:item["trace"].toStringList())row.trace.push_back(utf8(step));
+        for(const auto &c:item["candidates"].toList()){const auto m=c.toMap();
+            row.candidates.push_back({utf8(m["title"].toString()),utf8(m["artist"].toString()),utf8(m["album"].toString()),utf8(m["year"].toString()),
+                utf8(m["uri"].toString()),utf8(m["matchLabel"].toString()),utf8(m["reason"].toString())});}
+        rows.push_back(std::move(row));
+    }
+    return text(sl::toText(info,rows));
+}
+QUrl TextPlaylistImport::searchLogFile() const{
+    const auto name=text(tp::searchlog::fileName(utf8(m_draftName),utf8(QDateTime::currentDateTime().toString("yyyy-MM-dd HH'h'mm"))));
+    return QUrl::fromLocalFile(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)+"/"+name);
+}
+bool TextPlaylistImport::saveSearchLog(const QUrl &file){
+    if(!hasSearchLog()||!file.isLocalFile())return false;
+    const bool saved=writeAtomically(file.toLocalFile(),searchLog().toUtf8());
+    m_status=saved?QStringLiteral("Log da busca salvo em %1").arg(QDir::toNativeSeparators(file.toLocalFile()))
+        :QStringLiteral("Não foi possível salvar o log da busca. Escolha outra pasta e tente novamente.");
+    emit changed();return saved;
 }
 void TextPlaylistImport::unpinArtist(const QString &artist){if(m_pins.remove(norm(artist))){touch();emit changed();}}
 bool TextPlaylistImport::setCover(const QUrl &url){

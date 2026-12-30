@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.27.0 — 29/12/2026
+
+- **Text to Tonalify: baixar o log da busca.** Na revisão, um arquivo TXT mostra as músicas não encontradas, o motivo, o que foi consultado e os resultados mais próximos, com links.
+- **Lista pronta para trocar.** O log começa com as músicas que faltam, em texto simples, para fechar a playlist.
+- **Fica no aparelho.** A pessoa escolhe onde salvar no Android e no Windows; não há dados de conta no arquivo. [Conteúdo, regras e testes](docs/TEXT_SEARCH_LOG_0270.md).
+
 ## 0.26.4 — 26/12/2026
 
 - **Jam: corrige a escolha do convidado que chegava como atualização da sessão.** A música pedida não é mais confundida com outra da fila do anfitrião.

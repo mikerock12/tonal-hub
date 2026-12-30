@@ -28,4 +28,10 @@ final class TextPlaylistNative {
     static native int lookupBackoff(long handle);
     static native String[] lookupDecision(long handle);
     static native String[] lookupResolvedArtists(long handle);
+    /** What this lookup consulted and what came back, in plain text (Lookup::trace). */
+    static native String[] lookupTrace(long handle);
+    /** Search log in UTF-8 (SearchLog.cpp). info: list, app, date, requests, HTTP 429; rows: LOG_FIELDS values each. */
+    static final int LOG_FIELDS=10;
+    static native byte[] searchLog(String[] info,String[] rows);
+    static native String searchLogName(String list,String stamp);
 }

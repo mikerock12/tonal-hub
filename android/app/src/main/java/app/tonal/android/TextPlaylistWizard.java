@@ -17,8 +17,10 @@ import java.util.*;
 
 /** Native views and existing Spotify transport; business rules execute in C++. */
 final class TextPlaylistWizard {
-    static final int COVER_REQUEST=184;
+    static final int COVER_REQUEST=184,LOG_REQUEST=187;
     private static WeakReference<TextPlaylistWizard> pendingCover=new WeakReference<>(null);
+    /** Bytes waiting for the folder picker: written even if the review was closed meanwhile. */
+    private static byte[] pendingLog;private static WeakReference<TextPlaylistWizard> pendingLogOwner=new WeakReference<>(null);
     private final MainActivity activity;private final SpotifyClient api;private final MusicStore store;private final Ui ui;private final Artwork artwork;
     private final Handler main=new Handler(Looper.getMainLooper());private Dialog dialog;private LinearLayout body,footer;
     private TextView notice;private ProgressBar progress;private EditText sourceInput,artistInput,nameInput,descriptionInput;private Spinner formatInput,visibilityInput,destinationInput;private CheckBox deduplicateInput;
@@ -56,7 +58,7 @@ final class TextPlaylistWizard {
     private boolean targetsRequested;
     private final boolean fixture;
     private int fixtureCreates,fixtureWrites,fixturePuts,fixtureVisibilityPuts;private boolean fixtureDropped,fixturePublic;private String fixtureMime="";private final ArrayList<String> fixtureRemote=new ArrayList<>();
-    private static final class Row {int id,replacementOf,replacedBy,duplicateOf;String artist,title,original="",status="Aguardando",match="PENDING",reason="",section="waiting",lookup="waiting",manualUri="",batchId="b1";JSONArray candidates=new JSONArray();JSONObject manualTrack;int choice=-1;boolean selected,manual,ignored,discography;}
+    private static final class Row {int id,replacementOf,replacedBy,duplicateOf;String artist,title,original="",status="Aguardando",match="PENDING",reason="",section="waiting",lookup="waiting",manualUri="",batchId="b1";JSONArray candidates=new JSONArray(),trace=new JSONArray();JSONObject manualTrack;int choice=-1;boolean selected,manual,ignored,discography;}
     static void show(MainActivity a,SpotifyClient api){new TextPlaylistWizard(a,api).show();}
     static void fromSetlist(MainActivity a,SpotifyClient api,String text,String title,String source){TextPlaylistWizard w=new TextPlaylistWizard(a,api);w.raw=text;w.name=title;w.description=source.substring(0,Math.min(300,source.length()));w.message="Setlist importado do setlist.fm. Revise as gravações antes de salvar.";w.show();}
     static void resume(MainActivity a,SpotifyClient api,String id){TextPlaylistWizard w=new TextPlaylistWizard(a,api);JSONObject p=w.store.playlist(id);if(p.length()==0)return;w.saved=id;w.cover=p.optString("cover");w.name=p.optString("name");w.description=p.optString("description");w.step=3;w.message="Playlist salva neste aparelho. Você pode concluir a cópia para o Spotify.";w.show();}
@@ -188,7 +190,10 @@ final class TextPlaylistWizard {
         LinearLayout more=ui.row();ui.weight(more,action("Adicionar mais músicas",this::addSongsDialog));if(batches.length()>1)ui.weight(more,action("Desfazer última importação",this::undoLastBatch));
         TextView saveDraft=action("Salvar rascunho",()->saveDraft(""));saveDraft.setEnabled(!busy&&dirty);ui.weight(more,saveDraft);reviewContent.addView(more);
         if(pins.length()>0){StringBuilder b=new StringBuilder("Cadastro fixado: ");for(Iterator<String> it=pins.keys();it.hasNext();){JSONObject p=pins.optJSONObject(it.next());b.append(p.optString("name")).append(" (").append(p.optString("album")).append(") ");}reviewContent.addView(ui.text(b.toString(),12,Ui.BLUE));}
-        boolean pendingOnly=filter.equals("pending");TextView toggle=action(pendingOnly?"Mostrar todas as referências":"Só pendências ("+count("pending")+")",()->{filter=filter.equals("pending")?"all":"pending";page=0;render();});toggle.setEnabled(!busy);reviewContent.addView(toggle);
+        boolean pendingOnly=filter.equals("pending");TextView toggle=action(pendingOnly?"Mostrar todas as referências":"Só pendências ("+count("pending")+")",()->{filter=filter.equals("pending")?"all":"pending";page=0;render();});toggle.setEnabled(!busy);
+        // Same row as the filter, so the first pending songs stay on screen.
+        TextView log=action("Baixar log da busca",this::downloadLog);log.setTag("download-search-log");log.setContentDescription("Baixar log da busca: músicas não encontradas, motivos e consultas");
+        LinearLayout filters=ui.row();ui.weight(filters,toggle);ui.weight(filters,log);reviewContent.addView(filters);
         ArrayList<String> labels=new ArrayList<>();int current=0;for(int i=0;i<SECTIONS.length;i++){labels.add(SECTION_LABELS[i]+" ("+count(SECTIONS[i])+")");if(SECTIONS[i].equals(filter))current=i;}
         Spinner sections=spinner(labels.toArray(new String[0]),current);sections.setTag("review-sections");sections.setEnabled(!busy);final int selectedSection=current;
         sections.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> p){}public void onItemSelected(android.widget.AdapterView<?> p,View v,int n,long id){if(n!=selectedSection){filter=SECTIONS[n];page=0;render();}}});reviewContent.addView(sections);
@@ -260,7 +265,7 @@ final class TextPlaylistWizard {
         if(!ids.isEmpty())startSearch(ids,DEEP,true);
     }
     private static String artistKey(Row row){return TextPlaylistNative.normalize(TextPlaylistNative.utf8(row.artist));}
-    private void edit(int n){Row r=rows.get(n);if(busy)return;LinearLayout content=ui.column();EditText a=field("Artista",r.artist,300,false),t=field("Música",r.title,300,false);content.addView(a);content.addView(t);new AlertDialog.Builder(activity).setTitle("Corrigir busca").setView(content).setNegativeButton("Cancelar",null).setPositiveButton("Salvar",(d,i)->{if(t.getText().toString().trim().isEmpty())return;r.artist=a.getText().toString().trim();r.title=t.getText().toString().trim();r.choice=-1;r.selected=false;r.manual=false;r.ignored=false;r.manualUri="";r.manualTrack=null;r.candidates=new JSONArray();r.match="PENDING";r.reason="";r.lookup="waiting";r.duplicateOf=0;refresh(r);touch();render();}).show();}
+    private void edit(int n){Row r=rows.get(n);if(busy)return;LinearLayout content=ui.column();EditText a=field("Artista",r.artist,300,false),t=field("Música",r.title,300,false);content.addView(a);content.addView(t);new AlertDialog.Builder(activity).setTitle("Corrigir busca").setView(content).setNegativeButton("Cancelar",null).setPositiveButton("Salvar",(d,i)->{if(t.getText().toString().trim().isEmpty())return;r.artist=a.getText().toString().trim();r.title=t.getText().toString().trim();r.choice=-1;r.selected=false;r.manual=false;r.ignored=false;r.manualUri="";r.manualTrack=null;r.candidates=new JSONArray();r.trace=new JSONArray();r.match="PENDING";r.reason="";r.lookup="waiting";r.duplicateOf=0;refresh(r);touch();render();}).show();}
     private void move(int index,int delta){if(busy||index+delta<0||index+delta>=rows.size())return;Collections.swap(rows,index,index+delta);touch();render();}
     private void clearLookupCache(){
         responses.clear();artistCache.clear();cacheBytes=0;
@@ -407,6 +412,7 @@ final class TextPlaylistWizard {
         String[] d=TextPlaylistNative.lookupDecision(lookup);if(d==null||d.length<5)return;row.match=d[0];row.reason=d[4];JSONArray ordered=new JSONArray();
         for(int i=5;i+6<d.length;i+=7){JSONObject source=pool.optJSONObject(Integer.parseInt(d[i]));if(source==null)continue;try{JSONObject c=new JSONObject(source.toString());c.put("match",d[i+1]).put("matchLabel",d[i+2]).put("safe",d[i+3].equals("1")).put("reason",d[i+4]).put("requestedArtist",d[i+5].equals("1")).put("group",d[i+6]);ordered.put(c);}catch(JSONException ignored){}}
         row.discography=TextPlaylistNative.lookupDiscographyComplete(lookup);
+        String[] trace=TextPlaylistNative.lookupTrace(lookup);row.trace=trace==null?new JSONArray():new JSONArray(Arrays.asList(trace));
         row.lookup=row.match.equals("LOOKUP_ERROR")?"error":"done";
         if(row.manual){int found=-1;for(int i=0;i<ordered.length()&&!row.manualUri.isEmpty();i++)if(row.manualUri.equals(ordered.optJSONObject(i).optString("uri"))){found=i;break;}if(found<0&&row.manualTrack!=null){ordered.put(row.manualTrack);found=ordered.length()-1;}row.choice=found;}
         else{row.choice=Integer.parseInt(d[2]);row.selected=d[3].equals("1");}
@@ -452,12 +458,12 @@ final class TextPlaylistWizard {
         MusicStore.put(o,"requestId",r.id);MusicStore.put(o,"artist",r.artist);MusicStore.put(o,"title",r.title);MusicStore.put(o,"original",r.original);MusicStore.put(o,"batchId",r.batchId);
         MusicStore.put(o,"match",r.match);MusicStore.put(o,"reason",r.reason);MusicStore.put(o,"candidates",kept);MusicStore.put(o,"choice",choice);MusicStore.put(o,"selected",r.selected);
         MusicStore.put(o,"manual",r.manual);MusicStore.put(o,"ignored",r.ignored);MusicStore.put(o,"manualUri",r.manualUri);if(r.manualTrack!=null)MusicStore.put(o,"manualTrack",r.manualTrack);
-        MusicStore.put(o,"replacementOf",r.replacementOf);MusicStore.put(o,"replacedBy",r.replacedBy);MusicStore.put(o,"duplicateOf",r.duplicateOf);MusicStore.put(o,"discographyComplete",r.discography);return o;
+        MusicStore.put(o,"replacementOf",r.replacementOf);MusicStore.put(o,"replacedBy",r.replacedBy);MusicStore.put(o,"duplicateOf",r.duplicateOf);MusicStore.put(o,"discographyComplete",r.discography);MusicStore.put(o,"trace",r.trace);return o;
     }
     private static Row rowFrom(JSONObject o){Row r=new Row();r.id=o.optInt("requestId");r.artist=o.optString("artist");r.title=o.optString("title");r.original=o.optString("original");r.batchId=o.optString("batchId","b1");
         r.match=o.optString("match","PENDING");r.reason=o.optString("reason");r.candidates=o.optJSONArray("candidates")==null?new JSONArray():o.optJSONArray("candidates");r.choice=o.optInt("choice",-1);r.selected=o.optBoolean("selected");
         r.manual=o.optBoolean("manual");r.ignored=o.optBoolean("ignored");r.manualUri=o.optString("manualUri");r.manualTrack=o.optJSONObject("manualTrack");r.replacementOf=o.optInt("replacementOf");r.replacedBy=o.optInt("replacedBy");
-        r.duplicateOf=o.optInt("duplicateOf");r.discography=o.optBoolean("discographyComplete");
+        r.duplicateOf=o.optInt("duplicateOf");r.discography=o.optBoolean("discographyComplete");r.trace=MusicStore.array(o,"trace");
         r.lookup=r.match.equals("PENDING")?"waiting":r.match.equals("LOOKUP_ERROR")?"error":"done";return r;}
     private JSONObject draftJson(){
         JSONObject o=new JSONObject();JSONArray list=new JSONArray();for(Row r:rows)list.put(rowJson(r));
@@ -593,6 +599,51 @@ final class TextPlaylistWizard {
         if(!id.matches("[A-Za-z0-9]{22}"))return;String key=TextPlaylistNative.normalize(TextPlaylistNative.utf8(r.artist));JSONObject pin=new JSONObject();MusicStore.put(pin,"id",id);MusicStore.put(pin,"name",name);MusicStore.put(pin,"album",t.optString("album"));MusicStore.put(pins,key,pin);
         HashSet<Integer> again=new HashSet<>();for(Row o:rows)if(o.replacedBy==0&&!o.manual&&!o.selected&&TextPlaylistNative.normalize(TextPlaylistNative.utf8(o.artist)).equals(key))again.add(o.id);
         touch();state("Cadastro de "+name+" fixado para esta lista (álbum "+t.optString("album")+").");if(!again.isEmpty()&&!busy)startSearch(again);else render();
+    }
+    // ---- 0.27.0: search log ----------------------------------------------------------------------------
+    private static String clean(String value){return value.replace('\u001f',' ').replace('\u001e',' ');}
+    /** Same text as Windows: this only hands the review over to the shared C++ core. */
+    private byte[] searchLog(){
+        int limited=0;for(String key:new String[]{"429_quota","429_rate","429_endpoint","429_unknown"})limited+=metrics.getOrDefault(key,0);
+        String[] info={draftName,"Tonalify "+BuildConfig.VERSION_NAME+" (Android)",new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.ROOT).format(new Date()),
+            String.valueOf(metrics.getOrDefault("requests_attempted",0)),String.valueOf(limited)};
+        ArrayList<String> fields=new ArrayList<>(rows.size()*TextPlaylistNative.LOG_FIELDS);
+        for(Row r:rows){
+            StringBuilder trace=new StringBuilder(),found=new StringBuilder();
+            for(Object step:MusicStore.values(r.trace)){if(trace.length()>0)trace.append('\u001f');trace.append(clean(String.valueOf(step)));}
+            for(int n=0;n<r.candidates.length();n++){if(n>0)found.append('\u001e');
+                // The log shows the closest three and the chosen one; the others only count.
+                JSONObject c=r.candidates.optJSONObject(n);if(c==null||n>=3&&n!=r.choice)continue;
+                String[] parts={c.optString("title"),c.optString("artist"),c.optString("album"),c.optInt("year")>0?c.optString("year"):"",c.optString("uri"),c.optString("matchLabel"),c.optString("reason")};
+                for(int i=0;i<parts.length;i++){if(i>0)found.append('\u001f');found.append(clean(parts[i]));}}
+            Collections.addAll(fields,r.artist,r.title,r.original==null?"":r.original,section(r),r.match,r.status,r.reason==null?"":r.reason,trace.toString(),String.valueOf(r.choice),found.toString());
+        }
+        return TextPlaylistNative.searchLog(info,fields.toArray(new String[0]));
+    }
+    private void downloadLog(){
+        if(busy||rows.isEmpty())return;
+        String name=TextPlaylistNative.searchLogName(draftName,new java.text.SimpleDateFormat("yyyy-MM-dd HH'h'mm",Locale.ROOT).format(new Date()));
+        try{pendingLog=searchLog();pendingLogOwner=new WeakReference<>(this);
+            activity.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,name),LOG_REQUEST);
+        }catch(ActivityNotFoundException missing){pendingLog=null;logDone(activity,"Este aparelho não tem um seletor de arquivos para salvar o log.");}
+        catch(RuntimeException failed){pendingLog=null;logDone(activity,"Não foi possível montar o log da busca.");}
+    }
+    static void logResult(Activity a,int request,int result,Intent data){
+        if(request!=LOG_REQUEST)return;byte[] bytes=pendingLog;pendingLog=null;
+        if(result!=Activity.RESULT_OK||data==null||data.getData()==null)return;
+        Uri uri=data.getData();Context app=a.getApplicationContext();
+        new Thread(()->{
+            boolean saved=false;
+            // The picker already created the file: without the text (the app was closed meanwhile) an empty one must not stay.
+            // Only an empty file is removed; the person may have picked one of theirs to overwrite.
+            if(bytes!=null)try(OutputStream out=app.getContentResolver().openOutputStream(uri,"wt")){if(out!=null){out.write(bytes);out.flush();saved=true;}}catch(IOException|RuntimeException ignored){}
+            if(!saved)try(ParcelFileDescriptor file=app.getContentResolver().openFileDescriptor(uri,"r")){if(file!=null&&file.getStatSize()==0)android.provider.DocumentsContract.deleteDocument(app.getContentResolver(),uri);}catch(Exception ignored){}
+            boolean ok=saved;new Handler(Looper.getMainLooper()).post(()->logDone(app,ok?"Log da busca salvo.":"Não foi possível salvar o log da busca. Escolha outra pasta e tente novamente."));
+        },"tonal-search-log").start();
+    }
+    /** The notice may be showing the Spotify wait, so the result also appears as a toast. */
+    private static void logDone(Context context,String text){
+        Toast.makeText(context,text,Toast.LENGTH_LONG).show();TextPlaylistWizard w=pendingLogOwner.get();if(w!=null&&!w.closed&&!w.busy)w.state(text);
     }
     private void details(){LinearLayout content=ui.column();content.addView(ui.title("A sua identidade",23));
         ArrayList<String> destinations=new ArrayList<>();destinations.add("Criar uma nova playlist");int chosen=0;for(int i=0;i<targets.size();i++){JSONObject target=targets.get(i);destinations.add(target.optString("name"));if(target.optString("id").equals(targetId))chosen=i+1;}destinationInput=spinner(destinations.toArray(new String[0]),chosen);destinationInput.setTag("import-target-playlist");content.addView(destinationInput);content.addView(ui.text("Ao escolher uma playlist existente, as músicas serão acrescentadas ao final, sem substituir o conteúdo atual. Uma cópia local das adições fica neste aparelho.",13,Ui.ACCENT_SOFT));

@@ -137,6 +137,8 @@ Dialog {
                 Button {objectName:"addMoreSongs";text:"Adicionar mais músicas";enabled:!root.controller.busy;onClicked:{addText.text="";root.batchPreview={};addDialog.open()}}
                 Button {objectName:"undoBatch";text:"Desfazer última importação";visible:root.controller.batches.length>1;enabled:!root.controller.busy;onClicked:root.controller.undoLastBatch()}
                 Button {objectName:"saveDraftButton";text:"Salvar rascunho";enabled:!root.controller.busy&&root.controller.dirty;onClicked:root.controller.saveDraft()}
+                Button {objectName:"downloadSearchLog";text:"Baixar log da busca…";enabled:!root.controller.busy&&!!root.controller.hasSearchLog;onClicked:{logFile.selectedFile=root.controller.searchLogFile();logFile.open()}
+                    ToolTip.visible:hovered;ToolTip.delay:600;ToolTip.text:"Texto com as músicas não encontradas, os motivos e o que foi consultado"}
                 Item {Layout.fillWidth:true}
                 Label {visible:Object.keys(root.controller.pins).length>0;text:"Cadastro fixado: "+Object.keys(root.controller.pins).map(k=>root.controller.pins[k].name+" ("+root.controller.pins[k].album+")").join(", ");color:"#8ed7f2";font.pixelSize:12}
             }
@@ -229,6 +231,7 @@ Dialog {
             Button {text:"Cancelar";onClicked:deepDialog.close()}
         }
     }
+    FileDialog {id:logFile;objectName:"searchLogFile";title:"Salvar log da busca";fileMode:FileDialog.SaveFile;defaultSuffix:"txt";nameFilters:["Texto (*.txt)"];onAccepted:root.controller.saveSearchLog(selectedFile)}
     FileDialog {id:coverFile;title:"Capa da playlist";nameFilters:["Imagens (*.jpg *.jpeg *.png *.webp)"];onAccepted:root.controller.setCover(selectedFile)}
     Dialog {id:versionDialog;objectName:"versionDialog";property int row:-1;property int currentChoice:-1;property var candidates:[];property string requested:"";parent:Overlay.overlay;anchors.centerIn:parent;modal:true;title:"Escolher gravação";width:Math.min(760,parent.width-32);height:Math.min(640,parent.height-48);standardButtons:Dialog.Close
         palette.window:"#151719";palette.windowText:"#f5f5f5";palette.text:"#f5f5f5";palette.button:"#263440";palette.buttonText:"#f5f5f5"

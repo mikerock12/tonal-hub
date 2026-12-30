@@ -25,6 +25,10 @@ Item {
         property var pins:({})
         property int savedDrafts:0
         property int discards:0
+        property bool hasSearchLog:rows.length>0
+        property int logs:0
+        function searchLogFile(){return "file:///C:/Temp/log-busca.txt"}
+        function saveSearchLog(url){logs++;status="Log da busca salvo em "+url;return true}
         property int quotaReads:0
         property var quota:({})
         function quotaState(){quotaReads++;return quota}
@@ -136,6 +140,14 @@ Item {
             grabImage(host).save("local-saved.png")
             mouseClick(findChild(host,"playlistSendSpotify"));compare(mock.spotifyWrites,1)
             mock.dirty=false;wizard.close()
+        }
+        function test_search_log_button(){
+            mock.parse("",0,"");wizard.fresh();wizard.step=1;tryCompare(wizard,"opened",true)
+            mock.parse("",0,"");mock.dirty=false;const button=findChild(host,"downloadSearchLog");verify(button!==null);tryCompare(button,"enabled",true);verify(button.width>0&&button.visible)
+            mock.busy=true;compare(button.enabled,false);mock.busy=false
+            const file=findChild(wizard,"searchLogFile");verify(file!==null);file.accepted();compare(mock.logs,1);verify(mock.status.includes("Log da busca salvo"))
+            compare(mock.rows.length,30);compare(mock.spotifyWrites,0);grabImage(host).save("search-log.png")
+            mock.dirty=false;wizard.close();tryCompare(wizard,"opened",false)
         }
         function test_draft_exit_and_more_songs(){
             wizard.fresh();const input=findChild(host,"playlistTextInput"),next=findChild(host,"playlistContinue");input.text="Scrawl - Charles"

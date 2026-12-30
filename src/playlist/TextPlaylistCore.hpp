@@ -122,9 +122,13 @@ public:
     int releasesChecked() const { return releasesChecked_; }
     int backoffMs() const;   // > 0 when the last request failed transiently and will be repeated: wait this long (+ jitter)
     int requests() const { return used_; }
+    // 0.27.0: what was consulted and what came back, in plain Portuguese, for the search log. Discography pages
+    // are summed up in one line per profile, so the list stays short even after hundreds of requests.
+    std::vector<std::string> trace() const;
 private:
     Request make(Request::Kind, std::string path, std::vector<std::pair<std::string, std::string>>, std::string label);
     bool hasRequestedArtistTrack() const;
+    void note(const std::string &text);
     bool safeNow();
     Decision evaluated() const;
     Song song_; std::string market_; int budget_, discoBudget_, used_ = 0, searchUsed_ = 0, discoUsed_ = 0, stage_ = 0, error_ = 0;
@@ -139,5 +143,8 @@ private:
     Context context_;
     Pass pass_;
     AlbumTitleIndex *albumTitleIndex_=nullptr;
+    struct Listing { std::string label; int pages = 0, releases = 0; };
+    std::vector<std::string> notes_;       // searches and failures, in order
+    std::vector<Listing> listings_;        // discography pages per profile and kind
 };
 }
