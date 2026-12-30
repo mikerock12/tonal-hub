@@ -1,0 +1,55 @@
+{
+  "version": "0.28.0",
+  "androidVersionCode": 79,
+  "release": "https://github.com/mikerock12/tonal-hub/releases/tag/v0.28.0",
+  "productCommit": "883664e",
+  "productMerge": "b91d3a89cc8e8e37b14f9ac2058231ac13e58420",
+  "pullRequest": 127,
+  "ci": "4 de 4 na primeira rodada.",
+  "assets": [
+    {
+      "name": "SHA256SUMS.txt",
+      "sha256": "4323b229ec24173dccc0bc02a53c6f8b43393c7a9486fa2c7c0ae1c8f38a0f7a",
+      "bytes": 402
+    },
+    {
+      "name": "Tonal-Android-0.28.0-arm64-v8a.apk",
+      "sha256": "6dd294ed556f06007bdcaff141a6704727bff152d55673315a3f0ebd80e2eb36",
+      "bytes": 40918540
+    },
+    {
+      "name": "Tonal-Android-0.28.0-local.apk",
+      "sha256": "2420e941c256fd5dcd3dc5321b87057f507731df669f3b8c0c6156ac9ed1d25f",
+      "bytes": 64432171
+    },
+    {
+      "name": "Tonal-Hub-0.28.0-local.zip",
+      "sha256": "947cc51cc630dfa544d42043a28dcde4fa1456634e471135a61c9f7f3f8329cd",
+      "bytes": 135754709
+    },
+    {
+      "name": "Tonal-Hub-0.28.0.0-Windows-x64-Setup.exe",
+      "sha256": "420df3db2238150190688273f2c8c44c0dfe74a1499b9ff14e97a3199d54c98b",
+      "bytes": 100284522
+    }
+  ],
+  "remoteDigests": "Digests da API do GitHub iguais aos locais.",
+  "androidCertificateSha256": "464ae7cf34f4f145541569db215f8fcdef5deda1be31921d8e366eed20aa22c2",
+  "alignment16KiB": true,
+  "portal": {
+    "pullRequest": 205,
+    "merge": "4aa47b0be741e8030f361dd5d549c39d8be8b013",
+    "worker": "7d8287e1-56be-4397-89f7-ef959ca09afb",
+    "verify": "npm run verify local 82 de 82, npm audit sem vulnerabilidades. O Actions não iniciou por cobrança da conta. Produção: APIs, tamanhos, hashes, redirects e catálogo conferidos; /server/download 401."
+  },
+  "backup": {
+    "tonalFolder": "10bGUNNZds_k-PGqE53ThXy-Bp2KhMBou",
+    "tonalFiles": 16,
+    "tonalBytes": 423576716,
+    "portalFolder": "1PEHhae15LqFlkQBByoK34GK-WOczO8Wg",
+    "portalFiles": 4,
+    "portalBytes": 120827602,
+    "note": "Google Drive Desktop. SHA-256, CRC, clone e git fsck conferidos localmente; tamanhos dos pacotes e pastas privadas conferidos na nuvem. Sem credenciais nem dados de telefone."
+  },
+  "notRebuiltByLaterDocs": "Commits documentais posteriores não significam rebuild."
+}
