@@ -1,0 +1,55 @@
+{
+  "version": "0.27.0",
+  "androidVersionCode": 78,
+  "release": "https://github.com/mikerock12/tonal-hub/releases/tag/v0.27.0",
+  "productCommit": "8fd4b18",
+  "productMerge": "6a7f13bc2caae37845072615c4428b80766b767e",
+  "pullRequest": 125,
+  "ci": "4 de 4. android-components passou na repetição; a primeira falhou na animação do anel do Halloween com a janela sem foco no emulador do CI, fora do código alterado.",
+  "assets": [
+    {
+      "name": "SHA256SUMS.txt",
+      "sha256": "e805e2941955a909814a408b4ef2950317c10f7fc6298610fa6ab41a4f2d040c",
+      "bytes": 402
+    },
+    {
+      "name": "Tonal-Android-0.27.0-arm64-v8a.apk",
+      "sha256": "e9aa891c8ad78ca9e6642f364d0c189f83937d547e6080304f263d8b8c7c8783",
+      "bytes": 40796932
+    },
+    {
+      "name": "Tonal-Android-0.27.0-local.apk",
+      "sha256": "c283b5643efdcd456f95e9559665990ea9efdcc94075e368cf9332c2cbab89ac",
+      "bytes": 64202627
+    },
+    {
+      "name": "Tonal-Hub-0.27.0-local.zip",
+      "sha256": "2aac3f639794f188195346eae32a3e7985d0592e45aae4e9d40f14c06f106a19",
+      "bytes": 135668091
+    },
+    {
+      "name": "Tonal-Hub-0.27.0.0-Windows-x64-Setup.exe",
+      "sha256": "c9785fa553041cf8c409a834f8b23d43c72db87175455b26e34011b0b08cb64d",
+      "bytes": 100230532
+    }
+  ],
+  "remoteDigests": "Digests da API do GitHub iguais aos locais.",
+  "androidCertificateSha256": "464ae7cf34f4f145541569db215f8fcdef5deda1be31921d8e366eed20aa22c2",
+  "alignment16KiB": true,
+  "portal": {
+    "pullRequest": 202,
+    "merge": "c51c8e1d7ad3f9c25f114ccf3d3f4ce6f1c6a8d0",
+    "worker": "3464056a-8411-47d1-ac83-c3c5de50e89e",
+    "verify": "npm run verify local 82 de 82, npm audit sem vulnerabilidades. O Actions não iniciou por cobrança da conta. Produção: APIs, tamanhos, hashes, redirects e catálogo conferidos; /server/download 401."
+  },
+  "backup": {
+    "tonalFolder": "1e1w1Jgl1Lk4rTvKriRh_UPU9ORUZSi7c",
+    "tonalFiles": 16,
+    "tonalBytes": 422965700,
+    "portalFolder": "1iC2Hd7kUAygI7UetTW0uIEo1d7bOdOxB",
+    "portalFiles": 4,
+    "portalBytes": 118916118,
+    "note": "Google Drive Desktop. SHA-256, CRC, clone e git fsck conferidos localmente; tamanhos dos pacotes e pastas privadas conferidos na nuvem. Sem credenciais nem dados de telefone."
+  },
+  "notRebuiltByLaterDocs": "Commits documentais posteriores não significam rebuild."
+}
