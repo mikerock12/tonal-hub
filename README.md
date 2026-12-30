@@ -10,6 +10,10 @@ A base original C++/Qt e a integração inicial Spotify são de Matheus. As
 extensões deste fork preservam os [créditos](CREDITS.md) e a [licença MIT](LICENSE).
 As entregas pessoais não são releases oficiais do projeto original ou do Spotify.
 
+**0.27.0 · Text to Tonalify: log da busca**
+
+Na revisão, **Baixar log da busca** salva um TXT com as músicas não encontradas, o motivo de cada uma, o que foi consultado e os resultados mais próximos. O arquivo começa com a lista do que falta, para trocar as músicas e fechar a playlist. Vale no Windows e no Android. [Conteúdo, regras e testes](docs/TEXT_SEARCH_LOG_0270.md).
+
 **0.26.4 · Jam: a escolha do convidado, agora também pela sessão da Jam**
 
 A Jam pode mandar a escolha do convidado como atualização da sessão inteira, e nesse formato a 0.26.3 ainda podia tocar outra música. O motor agora segue a música pedida, tenta de novo se ela não carregar e guarda um registro que o anfitrião pode compartilhar no Android. [Causas, regras e testes](docs/JAM_GUEST_SELECTION_0264.md).

@@ -15,11 +15,15 @@ def main():
         ui.adb('shell','am','force-stop',package)
         ui.adb('shell','am','start','-W','-n',package+'/app.tonal.android.MainActivity','--ez','openTextPlaylist','true','--ez','textPlaylistFixture','true','--ez','textPlaylistMissing','true','--ez','textPlaylistMany','true','--ez','textPlaylistUncertain','true')
         ui.wait_for('Interpretar e buscar');ui.click('Interpretar e buscar');ui.wait_for('Revisão pronta',timeout=45)
-        ui.click('Só pendências (2)');time.sleep(.4);nodes=ui.dump();text=[n.get('text','') for n in nodes]
+        ui.click('Só pendências (2)');time.sleep(.4);text=[n.get('text','') for n in ui.dump()]
+        # The review header grew since 0.18.2: read the rest of the second card after a short scroll.
+        ui.adb('shell','input','swipe','400','1000','400','600','350');time.sleep(.5);text+=[n.get('text','') for n in ui.dump()]
+        ui.adb('shell','input','swipe','400','600','400','1050','350');time.sleep(.5)
         assert any('Shove' in value for value in text) and any('Música 2' in value for value in text) and not any('Seether' in value for value in text),text
         # 0.18.2: decision classes are visible; a live-only result is an alternate version, not "found".
-        assert any('Versão alternativa' in value for value in text) and any('Não encontrada' in value for value in text),text
-        assert any('versão ao vivo' in value for value in text) and any(('Tentar de novo' in value or 'Buscar na discografia' in value) for value in text),text
+        # 0.18.5: a miss in the fast pass waits for the deep search instead of being called "not found".
+        assert any('Versão alternativa' in value for value in text) and any('Aguardando investigação' in value for value in text),text
+        assert any('versão ao vivo' in value for value in text) and any('Buscar profundamente' in value for value in text),text
         checks.append('decision_classes_and_reasons_visible')
         assert any('Editar busca' in value for value in text)
         checks.append('filter_lists_missing_and_review_unselected_rows')

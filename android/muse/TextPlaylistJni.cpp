@@ -1,5 +1,6 @@
 #include <jni.h>
 #include <memory>
+#include "playlist/SearchLog.hpp"
 #include "playlist/TextPlaylistCore.hpp"
 #include <string>
 #include <vector>
@@ -24,7 +25,7 @@ std::vector<std::string> list(JNIEnv *e,jobjectArray a,size_t maxItems){
     std::vector<std::string> out;if(!a)return out;const jsize n=e->GetArrayLength(a);if(size_t(n)>maxItems)throw std::length_error("Resposta grande demais");
     for(jsize i=0;i<n;++i){auto s=static_cast<jstring>(e->GetObjectArrayElement(a,i));out.push_back(fromString(e,s));if(s)e->DeleteLocalRef(s);}return out;
 }
-std::vector<std::string> split(const std::string &s){std::vector<std::string> out;if(s.empty())return out;size_t start=0;for(size_t p;(p=s.find('\x1f',start))!=std::string::npos;start=p+1)out.push_back(s.substr(start,p-start));out.push_back(s.substr(start));return out;}
+std::vector<std::string> split(const std::string &s,char separator='\x1f'){std::vector<std::string> out;if(s.empty())return out;size_t start=0;for(size_t p;(p=s.find(separator,start))!=std::string::npos;start=p+1)out.push_back(s.substr(start,p-start));out.push_back(s.substr(start));return out;}
 std::vector<std::string> decisionStrings(const tp::Decision &d){
     std::vector<std::string> out{tp::code(d.match),tp::label(d.match),std::to_string(d.choice),d.autoSelect?"1":"0",d.reason};
     for(const auto &x:d.ordered){out.push_back(std::to_string(x.index));out.push_back(tp::code(x.match));out.push_back(tp::label(x.match));out.push_back(x.safe?"1":"0");out.push_back(x.reason);out.push_back(tp::requestedArtistResult(x.match)?"1":"0");out.push_back(tp::group(x.match));}
@@ -89,6 +90,24 @@ extern "C" JNIEXPORT jobjectArray JNICALL Java_app_tonal_android_TextPlaylistNat
 extern "C" JNIEXPORT jobjectArray JNICALL Java_app_tonal_android_TextPlaylistNative_lookupResolvedArtists(JNIEnv *e,jclass,jlong h){
     if(!h)return nullptr;std::vector<std::string> out{lookup(h)->artistsResolved()?"1":"0"};for(const auto &a:lookup(h)->artists()){out.push_back(a.id);out.push_back(a.name);}return strings(e,out);
 }
+extern "C" JNIEXPORT jobjectArray JNICALL Java_app_tonal_android_TextPlaylistNative_lookupTrace(JNIEnv *e,jclass,jlong h){return h?strings(e,lookup(h)->trace()):nullptr;}
+// 0.27.0 search log. info: list, app, createdAt, requests, limited. rows, 10 fields each: artist, title, original, section, code,
+// status, reason, trace (0x1f), choice, candidates (0x1e between items; title, artist, album, year, uri, label, reason split by 0x1f).
+extern "C" JNIEXPORT jbyteArray JNICALL Java_app_tonal_android_TextPlaylistNative_searchLog(JNIEnv *e,jclass,jobjectArray info,jobjectArray rows){
+    namespace sl=tp::searchlog;
+    try{
+        const auto head=list(e,info,5),f=list(e,rows,10*4000);if(head.size()!=5||f.size()%10)throw std::length_error("Campos do log inválidos");
+        std::vector<sl::Row> out;
+        for(size_t i=0;i<f.size();i+=10){
+            sl::Row row{f[i],f[i+1],f[i+2],f[i+3],f[i+4],f[i+5],f[i+6],split(f[i+7]),{},std::atoi(f[i+8].c_str())};
+            for(const auto &item:split(f[i+9],'\x1e')){auto c=split(item);c.resize(7);row.candidates.push_back({c[0],c[1],c[2],c[3],c[4],c[5],c[6]});}
+            out.push_back(std::move(row));
+        }
+        const auto log=sl::toText({head[0],head[1],head[2],std::atoi(head[3].c_str()),std::atoi(head[4].c_str())},out);
+        auto a=e->NewByteArray(jsize(log.size()));if(a)e->SetByteArrayRegion(a,0,jsize(log.size()),reinterpret_cast<const jbyte*>(log.data()));return a;
+    }catch(const std::exception &x){error(e,x);return nullptr;}
+}
+extern "C" JNIEXPORT jstring JNICALL Java_app_tonal_android_TextPlaylistNative_searchLogName(JNIEnv *e,jclass,jstring name,jstring stamp){return string(e,tp::searchlog::fileName(fromString(e,name),fromString(e,stamp)));}
 extern "C" JNIEXPORT jstring JNICALL Java_app_tonal_android_TextPlaylistNative_normalize(JNIEnv *e,jclass,jbyteArray value){return string(e,tp::normalize(bytes(e,value)));}
 extern "C" JNIEXPORT jstring JNICALL Java_app_tonal_android_TextPlaylistNative_label(JNIEnv *e,jclass,jbyteArray value){return string(e,tp::label(tp::matchFromCode(bytes(e,value))));}
 

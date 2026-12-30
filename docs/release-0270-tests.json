@@ -1,0 +1,28 @@
+{
+  "version": "0.27.0",
+  "androidVersionCode": 78,
+  "date": "2026-12-29",
+  "scope": "Log da busca do Text to Tonalify em TXT, com músicas não encontradas, motivos, consultas e resultados próximos.",
+  "guide": "docs/TEXT_SEARCH_LOG_0270.md",
+  "core": {
+    "searchLog": "Texto, totais, ordem das seções, CRLF, links, escolha inválida e nomes de arquivo aprovados em playlist_export_queue_limit.",
+    "trace": "Busca rápida, grafia errada de artista, discografia resumida, HTTP 404 e HTTP 503 aprovados em text_playlist_import."
+  },
+  "windows": {
+    "ctest": "27 de 27 aprovados, em rodadas separadas. Na suíte completa (418,66 s), com outro projeto compilando no PC, 24 passaram. text_playlist_import falhou por um caso novo que esperava recusa numa pasta que o app cria; o caso foi corrigido e passou. spotify_recovery e audio_integration falharam por tempo e passaram sem mudança de código quando a CPU ficou livre.",
+    "qml": "Tela do Text to Tonalify: 8 de 8, incluindo o botão do log.",
+    "import": "Rascunho de 200 linhas reaberto mantém motivos e consultas; o arquivo gravado é igual ao texto mostrado; destino inválido é recusado.",
+    "portable": "TonalHub, IndieTonal e Tonalify abriram e terminaram com exit 0. ZIP com CRC íntegro.",
+    "liveSpotify": "Não executado."
+  },
+  "android": {
+    "build": "APKs universal e ARM64. O motor Rust não mudou: é o mesmo binário da 0.26.4.",
+    "apk": "verify_apk.py, zipalign 16 KiB e certificado anterior conferidos nos dois APKs.",
+    "avd": "tests/android/text_log_smoke.py na AVD dedicada: cancelar não grava nada; salvar pelo seletor do sistema grava o TXT em Downloads com as duas músicas pendentes, motivos e consultas; a revisão continua aberta. Os testes de revisão e de rascunho também passaram. As duas primeiras tentativas do teste do log pararam no roteiro (seletor ainda abrindo e seletor deixado aberto), e o de revisão precisou acompanhar a tela atual; nenhuma parou por falha do app.",
+    "layout": "A primeira posição do botão empurrava a segunda pendência para fora da tela. Ele foi para a linha de Só pendências."
+  },
+  "limits": [
+    "Listas e respostas sintéticas. Sem Spotify autenticado nem aparelho físico.",
+    "O teste de revisão da 0.18.2 esperava 'Não encontrada' na busca rápida; desde a 0.18.5 o estado é 'Aguardando investigação' e o teste foi atualizado."
+  ]
+}

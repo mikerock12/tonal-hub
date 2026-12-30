@@ -39,6 +39,7 @@ class TextPlaylistImport : public QObject {
     Q_PROPERTY(QVariantList batches READ batches NOTIFY changed)
     Q_PROPERTY(QVariantMap pins READ pins NOTIFY changed)
     Q_PROPERTY(QVariantMap searchMetrics READ searchMetrics NOTIFY changed)
+    Q_PROPERTY(bool hasSearchLog READ hasSearchLog NOTIFY changed)
 public:
     using Reply=std::function<void(int,const QJsonDocument &)>;
     using Request=std::function<void(const QByteArray &,const QString &,const QVariantMap &,
@@ -93,6 +94,11 @@ public:
     // Artist identity pinned by the user for every line of that artist in this list (V3 section 3).
     Q_INVOKABLE bool pinArtist(int row,int candidate);
     Q_INVOKABLE void unpinArtist(const QString &artist);
+    // 0.27.0: search log (SearchLog core, same text as Android). Reads the review; no request, no account data.
+    bool hasSearchLog() const{return !m_draftId.isEmpty()&&!m_rows.isEmpty();}
+    Q_INVOKABLE QString searchLog() const;
+    Q_INVOKABLE QUrl searchLogFile() const;   // suggested file in Downloads
+    Q_INVOKABLE bool saveSearchLog(const QUrl &file);
     static QString sectionOf(const QVariantMap &row);
 signals:
     void changed();void spotifyChanged();void draftsChanged();

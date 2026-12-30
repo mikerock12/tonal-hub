@@ -7,27 +7,6 @@
 namespace tonal::playlist::exporting {
 namespace {
 
-// Uma linha de cabeçalho/descrição do TXT: sem quebras, que o parser leria como outra música.
-std::string oneLine(std::string_view value) {
-    std::string out;
-    out.reserve(value.size());
-    bool space = false;
-    for (char c : value) {
-        const bool blank = c == '\r' || c == '\n' || c == '\t' || c == ' ';
-        if (blank) {
-            space = !out.empty();
-            continue;
-        }
-        if (static_cast<unsigned char>(c) < 0x20)
-            continue;
-        if (space)
-            out.push_back(' ');
-        space = false;
-        out.push_back(c);
-    }
-    return utf8Prefix(out, kMaxFieldBytes);
-}
-
 std::string joined(const std::vector<std::string> &values, std::string_view separator) {
     std::string out;
     for (const auto &value : values) {
@@ -48,6 +27,27 @@ bool spotifyId(std::string_view id) {
 }
 
 } // namespace
+
+// Uma linha de cabeçalho/descrição do TXT: sem quebras, que o parser leria como outra música.
+std::string oneLine(std::string_view value) {
+    std::string out;
+    out.reserve(value.size());
+    bool space = false;
+    for (char c : value) {
+        const bool blank = c == '\r' || c == '\n' || c == '\t' || c == ' ';
+        if (blank) {
+            space = !out.empty();
+            continue;
+        }
+        if (static_cast<unsigned char>(c) < 0x20)
+            continue;
+        if (space)
+            out.push_back(' ');
+        space = false;
+        out.push_back(c);
+    }
+    return utf8Prefix(out, kMaxFieldBytes);
+}
 
 std::string utf8Prefix(std::string_view value, std::size_t maxBytes) {
     if (value.size() <= maxBytes)

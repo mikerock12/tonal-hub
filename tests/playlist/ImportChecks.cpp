@@ -227,6 +227,14 @@ int main(int argc,char **argv){QCoreApplication app(argc,argv);app.setOrganizati
                     same&=a["requestId"]==b["requestId"]&&a["title"]==b["title"]&&a["selected"]==b["selected"]&&a["manual"]==b["manual"]&&a["match"]==b["match"]&&a["choice"]==b["choice"]&&
                         (a["choice"].toInt()<0||ca[a["choice"].toInt()].toMap()["uri"]==cb[b["choice"].toInt()].toMap()["uri"]);}
                 expectCore(same&&importer.selectedCount()==195&&!importer.dirty(),"order, manual choice, matches and track URIs restored");
+                {   // 0.27.0: the reopened draft still explains each line, and the file has exactly the shown text.
+                    const auto log=importer.searchLog(),path=storage.filePath("log.txt");
+                    expectCore(importer.hasSearchLog()&&log.contains("Lista: Ohio teste")&&log.contains("200 músicas: 195 selecionadas, 4 pendentes, 1 ignoradas")&&log.contains("O que foi consultado:")&&!log.contains("sem registro"),"log keeps reasons and queries after a restart");
+                    const auto suggested=importer.searchLogFile().fileName();expectCore(suggested.startsWith("log-busca - Ohio teste - ")&&suggested.endsWith(".txt"),"suggested log name");
+                    expectCore(importer.saveSearchLog(QUrl::fromLocalFile(path)),"log saved");QFile f(path);expectCore(f.open(QIODevice::ReadOnly)&&f.readAll()==importer.searchLog().toUtf8()&&importer.status().contains("log.txt"),"log file content");
+                    expectCore(!importer.saveSearchLog(QUrl::fromLocalFile(storage.path()))&&!importer.saveSearchLog(QUrl("https://example.com/log.txt")),"invalid destination refused");
+                    expectCore(!importer.dirty(),"saving the log does not change the draft");
+                }
                 // APPEND-01: three more songs; only the new lines are searched; old choices untouched.
                 searchesByTitle.clear();
                 expectCore(importer.addBatch("Nova A - Extra 1\nNova B - Extra 2\nNova C - Extra 3",0,{},"add",{},false),"batch added");
