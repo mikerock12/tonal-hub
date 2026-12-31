@@ -29,6 +29,14 @@ public final class CatalogFormatChecks {
         same("",CatalogFormat.age("2030-01-01",null,today));
         same("1987",CatalogFormat.year("1987-04"));
         same("",CatalogFormat.year("87"));
+        same("",CatalogFormat.updateNotes(null));
+        same("Novidades.",CatalogFormat.updateNotes("  Novidades.\n"));
+        String full="a".repeat(CatalogFormat.UPDATE_NOTES_LIMIT);
+        same(full,CatalogFormat.updateNotes(full));
+        String cut=CatalogFormat.updateNotes("a".repeat(2423));
+        check(cut.length()==CatalogFormat.UPDATE_NOTES_LIMIT&&cut.endsWith("…"),"the 0.29.0 notes (2423) are cut, not refused");
+        String emoji=CatalogFormat.updateNotes("a".repeat(1998)+"🎸".repeat(20));
+        same("a".repeat(1998)+"…",emoji);
         System.out.println("CATALOG_FORMAT_PASS: "+checks+" checks");
     }
 }

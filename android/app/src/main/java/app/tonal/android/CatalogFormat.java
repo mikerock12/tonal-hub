@@ -5,6 +5,7 @@ import java.util.Locale;
 
 /** Pure formatting shared by catalog screens; no Android dependencies (host-testable). */
 final class CatalogFormat {
+    static final int UPDATE_NOTES_LIMIT=2000;
     private CatalogFormat(){}
     /** 4,5M · 2,2K · 200,5K · 1,2B (pt-BR decimal comma); below 1000 the exact number. */
     static String compact(long value){
@@ -15,6 +16,12 @@ final class CatalogFormat {
         if(rounded>=1000&&unit<units.length-1){rounded=Math.round(rounded/100)/10.0;unit++;}
         String text=rounded==Math.floor(rounded)?String.valueOf((long)rounded):String.format(Locale.ROOT,"%.1f",rounded).replace('.',',');
         return text+units[unit];
+    }
+    /** Release notes shown with an update: long texts are cut, never a reason to refuse the update (Windows does the same). */
+    static String updateNotes(String notes){
+        String text=notes==null?"":notes.trim();if(text.length()<=UPDATE_NOTES_LIMIT)return text;
+        int end=UPDATE_NOTES_LIMIT-1;if(Character.isHighSurrogate(text.charAt(end-1)))end--;
+        return text.substring(0,end).trim()+"…";
     }
     static String year(String date){return date==null||date.length()<4?"":date.substring(0,4);}
     /** Completed years between a MusicBrainz partial date and death/today; empty when unknown. */
