@@ -2060,6 +2060,92 @@ public:
       require(!b.queuePartial() && b.queue().size() == 2, "partial window after resume keeps the restored queue editable");
     }
 
+    // 1b. 0.29.0: a retomada só é esquecida quando o Spotify confirma a música tocando.
+    {
+      const auto state = [&](const QString &uri, bool playing, int position = 46000) {
+        return QJsonObject{{"is_playing", playing}, {"progress_ms", position},
+                           {"device", QJsonObject{{"id", "pc"}, {"name", "Tonal"}}},
+                           {"context", QJsonObject{{"uri", albumUri}}},
+                           {"item", QJsonObject{{"uri", uri}, {"name", "Violet"}, {"duration_ms", 204000}}}};
+      };
+      const auto fresh = [&](const char *name) {
+        const QString copy = storage.filePath(name);
+        QFile::remove(copy);
+        require(QFile::copy(memPath, copy), "memory copied for the resume checks");
+        return copy;
+      };
+      FakeNetwork net; AuthManager auth(&net); fakeAuth(auth);
+      net.respond = [&](const QNetworkRequest &req, const QByteArray &) {
+        if (req.url().path() == "/v1/me/player") return Response{204, ""};
+        return Response{200, "[false]"};
+      };
+      SpotifyApi api(&net, &auth); ResumeFakeEngine eng(storage.path());
+      Player p(&api, &eng, &auth);
+      const QString path = fresh("resume-confirm.json");
+      p.setMemoryFile(path);
+      require(p.loadPlaybackMemory(), "resume memory loaded");
+      const int saved = p.positionMs();
+      p.togglePlay();
+      require(p.isPlaying() && p.m_unconfirmed, "resume waits for confirmation");
+      p.clearState();
+      p.applyState(state(t3, false), true);
+      p.applyState(state(t1, false, 0), true);
+      require(p.isPlaying() && p.trackUri() == t1 && p.positionMs() >= saved && p.queue().size() == 2,
+              "answers older than the resume keep the song, position and queue");
+      p.savePlaybackMemoryNow();
+      auto disk = p.m_memory.loadSnapshot();
+      require(disk && disk->queue.size() == 3 && disk->positionMs == saved, "waiting resume keeps the full memory on disk");
+
+      // O motor cai antes de tocar: o motor novo recebe a mesma fila e a mesma posição.
+      p.m_localDeviceId = "pc";
+      emit eng.sessionLost();
+      require(p.hasRestoredSession() && !p.isPlaying() && p.positionMs() == saved, "engine loss rearms the resume");
+      eng.setState(LibrespotProcess::Starting, {});
+      eng.setState(LibrespotProcess::Ready, {});
+      require(eng.contextCalls == 2 && eng.lastPos == saved && eng.lastOffsetUri == t1 && p.isPlaying(),
+              "the new engine continues from the saved position");
+      p.applyState(state(t1, true), true);
+      require(!p.m_unconfirmed && p.isPlaying() && p.queue().size() == 2, "playing answer confirms the resume");
+
+      // Motor cai com a música pausada: Reproduzir leva a fila, sem depender do servidor.
+      p.m_localDeviceId = "pc";
+      p.m_activeDeviceId = "pc";
+      p.pause();
+      const int paused = p.positionMs();
+      emit eng.sessionLost();
+      eng.setState(LibrespotProcess::Starting, {});
+      eng.setState(LibrespotProcess::Ready, {});
+      require(eng.contextCalls == 2 && !p.isPlaying(), "a paused song never starts by itself after an engine restart");
+      p.togglePlay();
+      require(eng.contextCalls == 3 && qAbs(eng.lastPos - paused) < 1500 && p.queue().size() == 2, "play after the restart keeps position and queue");
+
+      // O motor aceita e não carrega nada: segunda tentativa pela fila explícita, depois pausa com tudo guardado.
+      p.m_resumeConfirmMs = 0;
+      p.clearState();
+      require(eng.queueCalls == 1 && eng.lastUris == QStringList({t1, t2, t3}) && qAbs(eng.lastPos - paused) < 1500,
+              "an unanswered resume is retried with the explicit queue");
+      p.clearState();
+      require(eng.queueCalls == 1 && p.hasRestoredSession() && !p.isPlaying() && p.queue().size() == 2,
+              "an unconfirmed retry stops paused with the queue kept");
+
+      // Só a música atual conhecida: a fila do disco continua.
+      Player q(&api, &eng, &auth);
+      const QString single = fresh("resume-single.json");
+      q.setMemoryFile(single);
+      q.m_trackUri = t2; q.m_trackName = "Miss World"; q.m_durationMs = 180000; q.m_contextUri = albumUri;
+      q.setPositionBase(7000);
+      q.savePlaybackMemoryNow();
+      disk = q.m_memory.loadSnapshot();
+      require(disk && disk->queue.size() == 3 && disk->queueIndex == 1 && disk->positionMs == 7000,
+              "saving only the current song keeps the saved queue");
+      q.m_localDeviceId = "pc";
+      q.m_activeDeviceId.clear();
+      const int before = eng.contextCalls;
+      q.togglePlay();
+      require(eng.contextCalls == before + 1 && eng.lastPos == 7000 && eng.lastOffsetUri == t2,
+              "play without an active device resumes the known song instead of the server session");
+    }
+
     // 2. Ordered queue with Descoberta 2+1 + editQueue + playQueueEntry + ListeningMix restoration + logout wipe.
     {
       FakeNetwork net; AuthManager auth(&net); fakeAuth(auth);

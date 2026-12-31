@@ -304,6 +304,60 @@ int main() {
         require(!spotifyWindowBlocksEditing(false, false), "complete unknown window is editable");
     }
 
+    // 11. 0.29.0: gravar só a música atual não apaga a fila salva.
+    {
+        const auto queueOf = [](int count, int index, int position) {
+            PlaybackSnapshot s;
+            s.app = "tonalify";
+            s.mode = "spotify";
+            s.contextUri = "spotify:playlist:" + makeSpotifyId(700);
+            s.contextTitle = "Estrada";
+            s.positionMs = position;
+            s.queueIndex = index;
+            for (int i = 0; i < count; ++i) s.queue.push_back(spotifyTrack(i, "Song " + std::to_string(i)));
+            s.current = s.queue[static_cast<std::size_t>(index)];
+            return s;
+        };
+        const auto alone = [](const MemoryTrack &track, const std::string &context, int position) {
+            PlaybackSnapshot s;
+            s.app = "tonalify";
+            s.mode = "spotify";
+            s.contextUri = context;
+            s.positionMs = position;
+            s.current = track;
+            s.queue = {track};
+            return s;
+        };
+        const PlaybackSnapshot saved = queueOf(40, 12, 91000);
+        // Tela reaberta com a música tocando: o app só conhece a música atual.
+        const auto reopened = mergePlaybackMemory(saved, alone(saved.queue[12], "", 95000), QueueOrigin::Unknown);
+        require(reopened.queue.size() == 40 && reopened.queueIndex == 12, "reopened screen keeps the whole queue");
+        require(reopened.positionMs == 95000 && reopened.contextUri == saved.contextUri, "reopened screen updates only the position");
+        const auto advanced = mergePlaybackMemory(saved, alone(spotifyTrack(14, "Song 14"), "", 3000), QueueOrigin::Advance);
+        require(advanced.queue.size() == 40 && advanced.queueIndex == 14 && advanced.positionMs == 3000, "background advance moves the cursor");
+        const auto back = mergePlaybackMemory(saved, alone(spotifyTrack(11, "Song 11"), saved.contextUri, 0), QueueOrigin::Unknown);
+        require(back.queue.size() == 40 && back.queueIndex == 11, "previous track keeps the queue");
+        const auto guest = mergePlaybackMemory(saved, alone(spotifyTrack(90, "Guest"), "", 0), QueueOrigin::Unknown);
+        require(guest.queue.size() == 41 && guest.queueIndex == 13 && guest.queue[13].title == "Guest" && guest.queueOrdered,
+                "a guest song enters after the current one");
+        require(guest.queue[12].title == "Song 12" && guest.queue[14].title == "Song 13", "guest song keeps its neighbours");
+        const auto other = mergePlaybackMemory(saved, alone(spotifyTrack(90, "Other"), "spotify:album:" + makeSpotifyId(5), 0), QueueOrigin::Unknown);
+        require(other.queue.size() == 1 && other.contextUri == "spotify:album:" + makeSpotifyId(5), "another context replaces the memory");
+        const auto chosen = mergePlaybackMemory(saved, alone(saved.queue[12], "", 0), QueueOrigin::Known);
+        require(chosen.queue.size() == 1 && chosen.positionMs == 0, "a chosen single song is written as is");
+        require(mergePlaybackMemory(std::nullopt, alone(saved.queue[3], "", 10), QueueOrigin::Unknown).queue.size() == 1, "nothing saved yet");
+        PlaybackSnapshot full = queueOf(kQueueMaxEntries, 499, 10);
+        const auto capped = mergePlaybackMemory(full, alone(spotifyTrack(900, "Late"), "", 0), QueueOrigin::Advance);
+        require(static_cast<int>(capped.queue.size()) == kQueueMaxEntries && capped.queue[static_cast<std::size_t>(capped.queueIndex)].title == "Late",
+                "insertion respects the 500 limit");
+        // Repetidas: vale a ocorrência mais próxima do cursor.
+        PlaybackSnapshot twice = queueOf(10, 7, 0);
+        twice.queue[1] = twice.queue[8] = spotifyTrack(50, "Twice");
+        require(nearestOccurrence(twice.queue, 7, spotifyTrack(50, "Twice"), "spotify") == 8, "nearest repeated song ahead");
+        require(nearestOccurrence(twice.queue, 2, spotifyTrack(50, "Twice"), "spotify") == 1, "nearest repeated song behind");
+        require(nearestOccurrence(twice.queue, 3, spotifyTrack(77, "None"), "spotify") == -1, "absent song");
+    }
+
     std::cout << "PLAYBACK_MEMORY_CHECKS_PASS (" << g_checks << " checks)\n";
     return 0;
 }

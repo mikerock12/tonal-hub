@@ -123,4 +123,22 @@ bool shouldPreserveRestoredState(bool restoredPending, bool remotePlaying);
 // inteira só bloqueia a edição quando não há essa fila (trava da 0.16.0).
 bool spotifyWindowBlocksEditing(bool deviceQueueKnown, bool windowPartial);
 
+// 0.29.0: posição da ocorrência mais próxima do cursor (a de frente vence o empate).
+// Anterior, volta ao começo e faixas repetidas encontram o lugar certo; -1 se não houver.
+int nearestOccurrence(const std::vector<MemoryTrack> &queue, int cursor, const MemoryTrack &track,
+                      std::string_view mode);
+
+// De onde vem a fila de uma gravação.
+enum class QueueOrigin {
+    Unknown,  // só a música atual é conhecida (tela reaberta, música de convidado)
+    Known,    // seleção ou edição feita neste aparelho: grava como está
+    Advance,  // serviço em segundo plano: mudou só a faixa ou a posição
+};
+
+// 0.29.0: a fila salva só é trocada por outra fila conhecida. Se a gravação nova traz
+// apenas a música atual, a fila salva continua e o cursor vai até ela; uma música que não
+// estava na fila entra logo depois da última. Outro contexto do Spotify substitui a memória.
+PlaybackSnapshot mergePlaybackMemory(const std::optional<PlaybackSnapshot> &saved,
+                                     const PlaybackSnapshot &fresh, QueueOrigin origin);
+
 }  // namespace tonal::playback

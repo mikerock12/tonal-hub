@@ -10,6 +10,10 @@ A base original C++/Qt e a integração inicial Spotify são de Matheus. As
 extensões deste fork preservam os [créditos](CREDITS.md) e a [licença MIT](LICENSE).
 As entregas pessoais não são releases oficiais do projeto original ou do Spotify.
 
+**0.29.0 · Logs dev e retomada da fila**
+
+O Tonalify e o IndieTonal registram falhas, travamentos e quando está tudo bem em **Configurações → Logs dev**, com exportação em TXT. Fechar e reabrir o app passa a manter a fila inteira e o ponto da música. Vale no Windows e no Android. [O que é registrado, regras e testes](docs/DEV_LOGS_0290.md).
+
 **0.28.0 · Text to Tonalify: sugestões, perfil certo e trocas em playlist cheia**
 
 **Editar busca** sugere gravações enquanto você digita. A revisão percebe quando o artista tem outro nome no Spotify e pergunta se é o mesmo. Um rascunho de 500 músicas aceita trocar as que faltaram: o limite de 500 vale só ao salvar. Vale no Windows e no Android. [Regras, consultas e testes](docs/TEXT_SEARCH_IDENTITY_AUTOCOMPLETE_0280.md).

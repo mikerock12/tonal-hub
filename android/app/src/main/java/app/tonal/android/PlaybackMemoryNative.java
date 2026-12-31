@@ -15,6 +15,7 @@ final class PlaybackMemoryNative {
     static native String normalizeJson(String rawJson);
     static native String restoreCommand(String rawJson);
     static native boolean shouldPreserve(boolean restoredPending, boolean remotePlaying);
+    static native String mergeJson(String savedJson, String freshJson, int origin);
     static native boolean windowBlocksEditing(boolean deviceQueueKnown, boolean windowPartial);
 
     static boolean preserveRestored(boolean restoredPending, boolean remotePlaying) {

@@ -796,4 +796,57 @@ bool spotifyWindowBlocksEditing(bool deviceQueueKnown, bool windowPartial) {
     return windowPartial && !deviceQueueKnown;
 }
 
+int nearestOccurrence(const std::vector<MemoryTrack> &queue, int cursor, const MemoryTrack &track,
+                      std::string_view mode) {
+    const int size = static_cast<int>(queue.size());
+    if (size == 0) return -1;
+    const int from = std::clamp(cursor, 0, size - 1);
+    for (int distance = 0; distance < size; ++distance) {
+        for (const int at : {from + distance, from - distance}) {
+            if (at >= 0 && at < size && queue[static_cast<std::size_t>(at)].matchesIdentity(track, mode)) return at;
+        }
+    }
+    return -1;
+}
+
+PlaybackSnapshot mergePlaybackMemory(const std::optional<PlaybackSnapshot> &saved,
+                                     const PlaybackSnapshot &fresh, QueueOrigin origin) {
+    const PlaybackSnapshot next = sanitizePlaybackMemory(fresh);
+    if (origin == QueueOrigin::Known || !saved || !next.valid()) return next;
+    const PlaybackSnapshot previous = sanitizePlaybackMemory(*saved);
+    if (!previous.valid() || previous.app != next.app || previous.mode != next.mode) return next;
+    if (origin == QueueOrigin::Unknown && !next.contextUri.empty() && next.contextUri != previous.contextUri)
+        return next;
+
+    PlaybackSnapshot out = previous;
+    out.savedAtMs = next.savedAtMs;
+    out.positionMs = next.positionMs;
+    if (origin == QueueOrigin::Unknown) {
+        out.shuffle = next.shuffle;
+        out.repeatMode = next.repeatMode;
+        if (!next.contextTitle.empty()) out.contextTitle = next.contextTitle;
+    }
+    int at = nearestOccurrence(previous.queue, previous.queueIndex, next.current, next.mode);
+    if (at < 0 && previous.queue.size() < 2) {
+        out.queue = {next.current};
+        out.current = next.current;
+        at = 0;
+    } else if (at < 0) {
+        // Fora da lista: só a fila explícita consegue retomar nesse ponto.
+        out.queueOrdered = true;
+        at = previous.queueIndex + 1;
+        out.queue.insert(out.queue.begin() + at, next.current);
+        out.current = next.current;
+    } else {
+        const MemoryTrack &row = previous.queue[static_cast<std::size_t>(at)];
+        if (row.title.empty()) {
+            out.queue[static_cast<std::size_t>(at)].title = next.current.title;
+            out.queue[static_cast<std::size_t>(at)].artist = next.current.artist;
+        }
+        out.current = out.queue[static_cast<std::size_t>(at)];
+    }
+    out.queueIndex = at;
+    return sanitizePlaybackMemory(out);
+}
+
 }  // namespace tonal::playback

@@ -20,6 +20,8 @@ public final class NativeBridge {
     static volatile java.util.function.BiConsumer<Integer,Boolean> queueEditObserver;
     static final CopyOnWriteArrayList<Consumer<String>> commandListeners=new CopyOnWriteArrayList<>();
     static final PlaybackIntent intent=new PlaybackIntent();
+    /** Faixa que o motor desta sessão realmente carregou; vazia num motor novo ou parado. */
+    static volatile String engineUri="";
     static volatile long generation,lastPcm;
     static volatile boolean spotifyEngine;
     public static void start(String token,String cache,int bitrate,boolean normalize){spotifyEngine=true;nativeStart(token,cache,bitrate,normalize);}
@@ -37,7 +39,7 @@ public final class NativeBridge {
     /** RepeatMode.OFF/QUEUE/TRACK; MainActivity loads and saves the choice. */
     static volatile int repeatMode;
     static void applyRepeat(){for(String c:RepeatMode.engineCommands(repeatMode))sendCommand(c);}
-    public static void onGeneration(long value){generation=value;}
+    public static void onGeneration(long value){generation=value;engineUri="";}
     public static void onQueueEditResult(long epoch,int revision,boolean accepted){
         main.post(()->{
             var observer=queueEditObserver;
@@ -48,6 +50,7 @@ public final class NativeBridge {
     public static void onProgress(long epoch,String uri,int position,boolean active){
         if(epoch!=generation)return;
         long eventAt=android.os.SystemClock.elapsedRealtime();
+        if(!uri.isEmpty())engineUri=uri;
         // Pausa vinda de outro controle: com a transição o som está adiantado no buffer, pausa já.
         if(!active&&audio.transitionState()!=0){audio.pause();playing=false;}
         main.post(()->{if(epoch!=generation)return;synchronized(intent){intent.progress(uri,position,active);}java.util.function.BiConsumer<String,Integer> observer=progressObserver;if(observer!=null)observer.accept(uri,position);Transitions.onProgress(uri,position,active,eventAt);});
@@ -77,6 +80,8 @@ public final class NativeBridge {
     /** Faixa carregada pelo motor, com a duração do catálogo (TrackChanged). */
     public static void onTrackInfo(long epoch,String uri,int duration){
         if(epoch!=generation)return;
+        engineUri=uri;
+        DevLog.write(DevLog.INFO,"reprodução","Música carregada pelo motor: "+uri+" ("+duration/1000+" s)");
         main.post(()->{
             if(epoch!=generation)return;
             Transitions.onTrack(uri,duration);

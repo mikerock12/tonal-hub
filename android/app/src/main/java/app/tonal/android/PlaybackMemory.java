@@ -32,6 +32,45 @@ final class PlaybackMemory {
         return t;
     });
 
+    /** Origem da fila de uma gravação (mesmos valores do núcleo C++ mergePlaybackMemory). */
+    static final int QUEUE_UNKNOWN = 0, QUEUE_KNOWN = 1, QUEUE_ADVANCE = 2;
+
+    // Gravações da tela, do serviço e do fechamento disputam o mesmo arquivo: vale a pedida por último.
+    private static final Object FILE_LOCK = new Object();
+    private static final java.util.concurrent.atomic.AtomicLong ORDER = new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.HashMap<String, Long> WRITTEN = new java.util.HashMap<>();
+
+    private static void store(File file, boolean immediate, java.util.function.Supplier<String> payload) {
+        long order = ORDER.incrementAndGet();
+        Runnable work = () -> {
+            synchronized (FILE_LOCK) {
+                Long last = WRITTEN.get(file.getPath());
+                if (last != null && last > order) return;
+                String text = payload.get();
+                if (text == null || text.isEmpty()) return;
+                WRITTEN.put(file.getPath(), order);
+                writeAtomic(file, text);
+            }
+        };
+        if (immediate) work.run();
+        else IO.execute(work);
+    }
+
+    private static void erase(File file) {
+        synchronized (FILE_LOCK) {
+            WRITTEN.put(file.getPath(), ORDER.incrementAndGet());
+            file.delete();
+            new File(file.getParentFile(), file.getName() + ".tmp").delete();
+        }
+    }
+
+    /** Só a música atual é conhecida: a fila salva continua, com o cursor nela (regra no C++). */
+    static String merge(String saved, String fresh, int origin) {
+        if (!PlaybackMemoryNative.READY || origin == QUEUE_KNOWN || saved.isEmpty() || fresh.isEmpty()) return fresh;
+        String merged = PlaybackMemoryNative.mergeJson(saved, fresh, origin);
+        return merged.isEmpty() ? fresh : merged;
+    }
+
     static final class TonalifySnapshot {
         String mode = "spotify"; // "spotify" | "local"
         JSONObject currentTrack; // formato Web API Spotify ou track local
@@ -408,58 +447,51 @@ final class PlaybackMemory {
                              int repeatMode,
                              boolean mixRandom,
                              boolean mixDiscovery,
+                             int origin,
                              boolean immediate) {
         String payload = buildTonalifyJson(currentTrack, queue, queueIndex, queueOrdered,
                 contextUri, contextTitle, positionMs, shuffle, repeatMode, mixRandom, mixDiscovery);
         if (payload.isEmpty()) return;
         File file = tonalifyFile(context);
-        if (immediate) writeAtomic(file, payload);
-        else IO.execute(() -> writeAtomic(file, payload));
+        store(file, immediate, () -> origin == QUEUE_KNOWN ? payload : merge(readBounded(file), payload, origin));
     }
 
     static void saveTonalifyLocal(Context context, File localFile, String title, int durationMs, int positionMs, boolean immediate) {
         String payload = buildTonalifyLocalJson(localFile, title, durationMs, positionMs);
         if (payload.isEmpty()) return;
         File file = tonalifyFile(context);
-        if (immediate) writeAtomic(file, payload);
-        else IO.execute(() -> writeAtomic(file, payload));
+        store(file, immediate, () -> payload);
     }
 
-    static void updateTonalifyPosition(Context context, String uri, int positionMs, boolean immediate) {
+    /**
+     * Serviço em segundo plano (tela fechada): atualiza a faixa e a posição sem perder a fila salva.
+     * track é a linha da faixa no formato da Web API (motor ou biblioteca) e pode ser null.
+     */
+    static void updateTonalifyPosition(Context context, String uri, int positionMs, JSONObject track, boolean immediate) {
         if (uri == null || uri.isEmpty()) return;
         File file = tonalifyFile(context);
-        Runnable work = () -> {
-            String raw = readBounded(file);
-            if (raw.isEmpty()) return;
-            try {
-                JSONObject obj = new JSONObject(raw);
-                if (!"spotify".equals(obj.optString("mode"))) return;
-                JSONObject current = obj.optJSONObject("current");
-                if (current == null) return;
-                if (!uri.equals(current.optString("uri"))) {
-                    // Faixa avançou em segundo plano: procura na fila salva para manter cursor atualizado.
-                    JSONArray q = obj.optJSONArray("queue");
-                    if (q == null) return;
-                    int found = -1;
-                    for (int i = 0; i < q.length(); i++) {
-                        JSONObject row = q.optJSONObject(i);
-                        if (row != null && uri.equals(row.optString("uri"))) {
-                            found = i;
-                            break;
-                        }
-                    }
-                    if (found < 0) return;
-                    obj.put("queueIndex", found);
-                    obj.put("current", q.getJSONObject(found));
-                }
-                obj.put("positionMs", Math.max(0, positionMs));
-                obj.put("savedAtMs", System.currentTimeMillis());
-                String normalized = normalize(obj.toString());
-                if (!normalized.isEmpty()) writeAtomic(file, normalized);
-            } catch (JSONException ignored) {}
-        };
-        if (immediate) work.run();
-        else IO.execute(work);
+        JSONObject row = track != null && uri.equals(track.optString("uri")) ? spotifyItemToMemoryTrack(track) : new JSONObject();
+        store(file, immediate, () -> advance(readBounded(file), uri, positionMs, row));
+    }
+
+    static String advance(String saved, String uri, int positionMs, JSONObject row) {
+        if (saved.isEmpty()) return "";
+        try {
+            JSONObject obj = new JSONObject(saved);
+            if (!"spotify".equals(obj.optString("mode"))) return "";
+            if (row.length() == 0) row.put("provider", "Spotify").put("uri", uri).put("id", uri);
+            JSONObject fresh = new JSONObject().put("schemaVersion", SCHEMA_VERSION).put("app", "tonalify").put("mode", "spotify")
+                    .put("savedAtMs", System.currentTimeMillis()).put("positionMs", Math.max(0, positionMs)).put("queueIndex", 0)
+                    .put("current", row).put("queue", new JSONArray().put(row));
+            String text = fresh.toString(), merged = merge(saved, text, QUEUE_ADVANCE);
+            return merged.equals(text) ? "" : merged;
+        } catch (JSONException ignored) {
+            return "";
+        }
+    }
+
+    static String savedTonalify(Context context) {
+        synchronized (FILE_LOCK) { return readBounded(tonalifyFile(context)); }
     }
 
     static TonalifySnapshot loadTonalify(Context context) {
@@ -516,17 +548,14 @@ final class PlaybackMemory {
     }
 
     static void clearTonalify(Context context) {
-        File file = tonalifyFile(context);
-        file.delete();
-        new File(file.getParentFile(), file.getName() + ".tmp").delete();
+        erase(tonalifyFile(context));
     }
 
     static void saveIndie(Context context, List<IndieCatalog.Item> queue, int queueIndex, long positionMs, String contextTitle, boolean immediate) {
         String payload = buildIndieJson(queue, queueIndex, positionMs, contextTitle);
         if (payload.isEmpty()) return;
         File file = indieFile(context);
-        if (immediate) writeAtomic(file, payload);
-        else IO.execute(() -> writeAtomic(file, payload));
+        store(file, immediate, () -> payload);
     }
 
     static IndieSnapshot loadIndie(Context context) {
@@ -561,8 +590,6 @@ final class PlaybackMemory {
     }
 
     static void clearIndie(Context context) {
-        File file = indieFile(context);
-        file.delete();
-        new File(file.getParentFile(), file.getName() + ".tmp").delete();
+        erase(indieFile(context));
     }
 }

@@ -15,11 +15,14 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QDir>
+#include <QStandardPaths>
 #include <QCryptographicHash>
 #include <QJsonDocument>
 
 #include "App.h"
 #include "GraphicsSafety.h"
+#include "diagnostics/DevLogController.h"
+#include "diagnostics/DevLogEvents.h"
 #include "WindowFrame.h"
 #include "DesktopUpdate.h"
 #include "MediaControls.h"
@@ -80,8 +83,14 @@ int main(int argc, char *argv[])
 
     int code = 0;
     {
+        // Antes de tudo e destruído por último: cobre a abertura e o encerramento.
+        std::unique_ptr<DevLogController> devLog;
+        devLog = std::make_unique<DevLogController>(QStringLiteral("Tonalify " PROJECT_VERSION_STRING),
+            (isolated ? QDir::tempPath() + QStringLiteral("/TonalifyIsolated")
+                      : QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)) + QStringLiteral("/logs-dev"));
         NetworkFactory networkFactory;
         App backend(nullptr);
+        tonal::connectDevLog(backend, *devLog);
         App::setInstance(&backend);
 
         DesktopUpdate desktopUpdate;
@@ -140,6 +149,8 @@ int main(int argc, char *argv[])
         engine.rootContext()->setContextProperty(QStringLiteral("livingScene"), &livingScene);
         engine.rootContext()->setContextProperty(QStringLiteral("desktopUpdate"), &desktopUpdate);
         engine.rootContext()->setContextProperty(QStringLiteral("graphicsSafety"), &graphics);
+        engine.rootContext()->setContextProperty(QStringLiteral("devLog"), devLog.get());
+        tonal::connectGraphicsLog(graphics);
         engine.setNetworkAccessManagerFactory(&networkFactory);
         QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed,
                          &app, [] { QCoreApplication::exit(-1); }, Qt::QueuedConnection);

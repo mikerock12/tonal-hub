@@ -29,6 +29,7 @@
 #include <QTimer>
 #include <QWindow>
 #include "../GraphicsSafety.h"
+#include "../diagnostics/DevLogController.h"
 #include "../WindowFrame.h"
 extern "C" {
 #include <libavutil/log.h>
@@ -71,6 +72,14 @@ int main(int argc, char **argv) {
   QLocalServer::removeServer(name);
   if (!server.listen(name))
     return 3;
+  // Log de sistema (Configurações → Logs dev): antes dos serviços e destruído por último.
+  std::unique_ptr<DevLogController> devLog;
+  if (!hubMode)
+    devLog = std::make_unique<DevLogController>(
+        QStringLiteral("IndieTonal " PROJECT_VERSION_STRING),
+        (smoke ? QDir::tempPath() + "/TonalIndieSmoke"
+               : QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)) +
+            QStringLiteral("/logs-dev"));
   CatalogService catalog(nullptr, !smoke);
   HubController hub;
   MusicCompanion music(nullptr,smoke ? QDir::tempPath()+"/TonalIndieCompanionSmoke" : QString());
@@ -165,6 +174,50 @@ int main(int argc, char **argv) {
   if(audio)QObject::connect(&music,&MusicCompanion::seekRequested,audio.get(),&tonal::audio::AudioEngine::seekLocal);
   engine.rootContext()->setContextProperty("audio", audio.get());
   engine.rootContext()->setContextProperty("graphicsSafety", &graphics);
+  engine.rootContext()->setContextProperty("devLog", devLog.get());
+  if (devLog) {
+    using tonal::diagnostics::Level;
+    const auto note = [](Level level, const char *area, const QString &text) {
+      if (!text.isEmpty())
+        tonal::diagnostics::note(level, area, text.toUtf8().constData());
+    };
+    const auto guess = [note](const char *area, const QString &text) {
+      note(tonal::diagnostics::guessLevel(text.toUtf8().constData()), area, text);
+    };
+    QObject::connect(&music, &MusicCompanion::message, &app, [guess](const QString &text) { guess("aviso na tela", text); });
+    QObject::connect(&catalog, &CatalogService::changed, &app, [&catalog, guess, last = QStringList()]() mutable {
+      const auto now = catalog.messages();
+      for (const auto &text : now)
+        if (!last.contains(text)) guess("catálogo", text);
+      last = now;
+    });
+    QObject::connect(&graphics, &tonal::GraphicsSafety::activeApiChanged, &app, [&graphics, note] {
+      note(graphics.fallback() ? Level::Warn : Level::Ok, "vídeo", "Janela desenhada com " + graphics.activeApi());
+    });
+    if (audio) {
+      auto *engineAudio = audio.get();
+      QObject::connect(engineAudio, &tonal::audio::AudioEngine::backendFailed, &app,
+                       [note](const QString &text) { note(Level::Error, "áudio", text); });
+      QObject::connect(engineAudio, &tonal::audio::AudioEngine::diagnosticsChanged, &app,
+                       [engineAudio, guess, last = QString()]() mutable {
+        const QString text = engineAudio->diagnostics().section(QStringLiteral(" · FFmpeg"), 0, 0).section(QStringLiteral(" · fila"), 0, 0);
+        if (text != last) guess("áudio", text);
+        last = text;
+      });
+      QObject::connect(engineAudio, &tonal::audio::AudioEngine::localChanged, &app,
+                       [engineAudio, note, last = QString()]() mutable {
+        const QString state = engineAudio->sourceFailed() ? QStringLiteral("Fonte falhou")
+                              : !engineAudio->localActive() ? QStringLiteral("Parado")
+                              : engineAudio->localPlaying() ? QStringLiteral("Reproduzindo") : QStringLiteral("Pausado");
+        if (state != last)
+          note(engineAudio->sourceFailed() ? Level::Error : Level::Info, "reprodução", state);
+        last = state;
+      });
+      devLog->setHealthSource([engineAudio] {
+        return std::pair<bool, qint64>(engineAudio->localPlaying(), engineAudio->metrics().value("underruns").toLongLong());
+      });
+    }
+  }
   engine.rootContext()->setContextProperty("hubMode", hubMode);
   engine.rootContext()->setContextProperty("initialQuery", query);
   QObject::connect(

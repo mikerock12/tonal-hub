@@ -1,4 +1,5 @@
 #include "LibrespotProcess.h"
+#include "diagnostics/DevNote.hpp"
 #include "audio/AudioEngine.hpp"
 
 #include <QCoreApplication>
@@ -465,6 +466,17 @@ void LibrespotProcess::checkPlaybackHealth() {
     beginRestart(true, "playback expected but no PCM progress");
 }
 
+// Nível no log de sistema. As linhas do librespot trazem o próprio nível.
+static tonal::diagnostics::Level engineLevel(const QString &event) {
+  using tonal::diagnostics::Level;
+  if (event.contains(QLatin1String("panicked at")) || event.contains(QLatin1String("crash=1")) ||
+      event.contains(QLatin1String("failed to start")) || event.contains(QLatin1String(" ERROR ")))
+    return Level::Error;
+  if (event.contains(QLatin1String(" WARN ")) || event.startsWith(QLatin1String("recovery ")))
+    return Level::Warn;
+  return event.contains(QLatin1String("engine ready")) ? Level::Ok : Level::Info;
+}
+
 QString LibrespotProcess::safeLog(QString line) {
   line.replace(QRegularExpression("https?://[^\\s<>\\\"]+"), "[URL]");
   line.replace(QRegularExpression("(?i)(bearer\\s+)[^\\s,;]+"),
@@ -477,6 +489,8 @@ QString LibrespotProcess::safeLog(QString line) {
 }
 
 void LibrespotProcess::logDiagnostic(const QString &event) {
+  const QByteArray text = safeLog(event).toUtf8();
+  tonal::diagnostics::note(engineLevel(event), "motor Spotify", text.constData());
   const QString root =
       (m_storageRoot.isEmpty() ? QStandardPaths::writableLocation(
                                      QStandardPaths::AppLocalDataLocation)

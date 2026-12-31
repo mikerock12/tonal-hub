@@ -114,6 +114,22 @@ final class DebugTrackChecks {
             PlaybackMemory.IndieSnapshot indieSnap=PlaybackMemory.parseIndie(indieJson);
             require(indieSnap!=null&&indieSnap.queue.size()==2&&indieSnap.positionMs==42000&&"Show Indie".equals(indieSnap.contextTitle)&&indieSnap.queue.get(0).stream.isEmpty(),"indie memory round-trip via JNI");checks++;
             report.put("playbackMemoryChecks",true);
+            // 0.29.0: uma gravação que só conhece a música atual não apaga a fila salva, e a posição continua.
+            JSONObject alone=memQueue.get(2);
+            String single=PlaybackMemory.buildTonalifyJson(alone,List.of(alone),0,false,"","",91000,false,RepeatMode.OFF,false,false);
+            PlaybackMemory.TonalifySnapshot kept=PlaybackMemory.parseTonalify(PlaybackMemory.merge(albumJson,single,PlaybackMemory.QUEUE_UNKNOWN));
+            require(kept!=null&&kept.queue.size()==4&&kept.queueIndex==2&&kept.positionMs==91000&&memCtx.equals(kept.contextUri),"single-song save keeps the queue and the position");checks++;
+            PlaybackMemory.TonalifySnapshot moved=PlaybackMemory.parseTonalify(PlaybackMemory.advance(albumJson,memQueue.get(3).getString("uri"),12000,PlaybackMemory.spotifyItemToMemoryTrack(memQueue.get(3))));
+            require(moved!=null&&moved.queue.size()==4&&moved.queueIndex==3&&moved.positionMs==12000,"background advance moves the cursor inside the saved queue");checks++;
+            PlaybackMemory.TonalifySnapshot replaced=PlaybackMemory.parseTonalify(PlaybackMemory.merge(albumJson,single,PlaybackMemory.QUEUE_KNOWN));
+            require(replaced!=null&&replaced.queue.size()==1,"a queue the person really changed is saved as it is");checks++;
+            report.put("resumeChecks",true);
+            require(DevLogNative.READY,"DevLogNative JNI loaded");checks++;
+            require(SpotifyClient.route("https://api.spotify.com/v1/playlists/"+String.format(Locale.ROOT,"%022d",7)+"/items?limit=50").equals("/v1/playlists/:id/items"),"log route without IDs or query");checks++;
+            String crash=DevLog.describe("main",new RuntimeException("outer",new IllegalStateException("inner")));
+            require(crash.contains("IllegalStateException (inner)")&&crash.contains("DebugTrackChecks.run"),"crash line names the root cause");checks++;
+            DevLog.write(DevLog.ERROR,"teste","Falha de teste 🎵 pessoa@example.com Bearer abcdef123456 "+memQueue.get(0).getString("uri"));
+            report.put("devLogChecks",true);
             report.put("checks",checks).put("placeholderPersisted",false);
             // The repair query runs on the saved database: wait for the batched write, off the main thread.
             store.flush();

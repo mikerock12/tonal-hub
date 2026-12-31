@@ -1,4 +1,5 @@
 #include "Player.h"
+#include "diagnostics/DevNote.hpp"
 #include "playback/ListeningMix.hpp"
 #include "playback/TransitionMixer.hpp"
 #include "playback/QueueLimit.hpp"
@@ -555,6 +556,8 @@ void Player::applyState(const QJsonObject &obj, bool acceptVolume) {
     clearRestoredPending();
   const QJsonObject item = obj.value(QStringLiteral("item")).toObject();
   const QString uri = item.value(QStringLiteral("uri")).toString();
+  if (awaitingResume(uri, remotePlaying))
+    return;
   if (m_deviceQueueKnown && !uri.isEmpty() && uri != m_trackUri) {
     const auto stillKnown = [&](const QVariantList &rows) {
       for (const auto &row : rows)
@@ -692,8 +695,88 @@ void Player::applyState(const QJsonObject &obj, bool acceptVolume) {
     scheduleMemorySave(sameTrack ? 1200 : 400);
 }
 
+static void noteResume(tonal::diagnostics::Level level, const QString &text) {
+  tonal::diagnostics::note(level, "retomada", text.toUtf8().constData());
+}
+
+// Entre o comando de retomada e a primeira resposta do Spotify com a música tocando,
+// respostas vazias, pausadas ou de outra faixa são anteriores ao comando. Devolve true
+// enquanto a resposta deve ser ignorada.
+bool Player::awaitingResume(const QString &uri, bool playing) {
+  if (!m_unconfirmed)
+    return false;
+  const auto known = [&] {
+    for (const auto &row : m_unconfirmed->queue)
+      if (QString::fromStdString(row.uri) == uri)
+        return true;
+    return false;
+  }();
+  const bool expired = !m_unconfirmedClock.isValid() || m_unconfirmedClock.elapsed() >= m_resumeConfirmMs;
+  if ((playing && known) || (expired && (playing || known))) {
+    m_unconfirmed.reset();
+    m_unconfirmedRetried = false;
+    if (known)
+      noteResume(tonal::diagnostics::Level::Ok, QStringLiteral("Reprodução retomada no ponto salvo e com a fila"));
+    return false;
+  }
+  if (!expired) {
+    refreshSoon(3000);
+    return true;
+  }
+  // O motor aceitou o comando, mas não carregou nada: tenta uma vez pela fila explícita
+  // e, se nem assim, fica pausado com a fila e a posição prontas para o próximo Reproduzir.
+  auto snap = *m_unconfirmed;
+  m_unconfirmed.reset();
+  if (snap.queue.size() > 1)
+    snap.queueOrdered = true;
+  const bool retry = !m_unconfirmedRetried && m_librespot->state() == LibrespotProcess::Ready;
+  m_restoredSnapshot = snap;
+  m_restoredPending = true;
+  m_deferredRestorePlay = false;
+  if (retry) {
+    noteResume(tonal::diagnostics::Level::Warn, QStringLiteral("O motor não confirmou a retomada; nova tentativa com a fila salva"));
+    resumeRestoredPlayback();
+    m_unconfirmedRetried = true;
+    return true;
+  }
+  m_unconfirmedRetried = false;
+  noteResume(tonal::diagnostics::Level::Error, QStringLiteral("Retomada não confirmada; fila e posição guardadas"));
+  applyRestoredSnapshotToUi(m_restoredSnapshot);
+  emit message(tr("O Spotify não confirmou a retomada. A fila e a posição foram guardadas; toque em Reproduzir."));
+  return true;
+}
+
+void Player::trackResume(const tonal::playback::PlaybackSnapshot &snap) {
+  m_unconfirmed = snap;
+  noteResume(tonal::diagnostics::Level::Info, QStringLiteral("Retomada pedida: posição %1 s, música %2 de %3")
+                                                  .arg(snap.positionMs / 1000).arg(snap.queueIndex + 1).arg(snap.queue.size()));
+  m_unconfirmedClock.restart();
+  m_unconfirmedRetried = false;
+}
+
+// Guarda a fila, a faixa e a posição conhecidas para voltar a um motor vazio.
+bool Player::holdForResume() {
+  if (m_restoredPending)
+    return true;
+  if (localPlayback() || m_trackUri.isEmpty())
+    return false;
+  auto origin = tonal::playback::QueueOrigin::Known;
+  auto snap = buildMemorySnapshot(&origin);
+  if (origin != tonal::playback::QueueOrigin::Known)
+    snap = tonal::playback::mergePlaybackMemory(m_memory.loadSnapshot(), snap, origin);
+  if (!snap.valid() || snap.mode != "spotify")
+    return false;
+  m_unconfirmed.reset();
+  m_restoredSnapshot = snap;
+  m_restoredPending = true;
+  m_deferredRestorePlay = false;
+  return true;
+}
+
 void Player::clearState() {
   cancelVolume();
+  if (m_auth->isAuthenticated() && awaitingResume({}, false))
+    return;
   if (m_restoredPending && m_auth->isAuthenticated()) {
     m_isPlaying = false;
     m_tickTimer.stop();
@@ -963,10 +1046,29 @@ void Player::rememberForResume() {
     return;
   // Faixas puladas por falta de chave: retoma pela primeira, do começo.
   const QString failed = m_librespot->takeFailedTrack();
+  if (m_unconfirmed) {
+    // Caiu antes de tocar o que foi restaurado: a retomada recomeça sozinha no motor novo,
+    // da mesma posição e com a mesma fila.
+    m_restoredSnapshot = *m_unconfirmed;
+    m_unconfirmed.reset();
+    m_restoredPending = true;
+    m_deferredRestorePlay = m_isPlaying;
+    m_isPlaying = false;
+    m_tickTimer.stop();
+    setPositionBase(m_restoredSnapshot.positionMs);
+    emit stateChanged();
+    return;
+  }
+  if (!m_isPlaying && playingHere()) {
+    holdForResume(); // pausado: o próximo Reproduzir leva a fila ao motor novo
+    return;
+  }
   if (!m_isPlaying || !playingHere() || m_trackUri.isEmpty())
     return;
   const QString track = failed.isEmpty() ? m_trackUri : failed;
-  QJsonObject body{{QStringLiteral("position_ms"), failed.isEmpty() ? positionMs() : 0}};
+  // A que falhou pode ser a própria faixa que tocava: volta ao último ponto confirmado dela.
+  const int resumeAt = failed.isEmpty() ? positionMs() : failed == m_trackUri ? m_positionBase : 0;
+  QJsonObject body{{QStringLiteral("position_ms"), resumeAt}};
   const QJsonObject offset{{QStringLiteral("uri"), track}};
   const bool knownOrder = m_orderedQueueDevice == m_localDeviceId &&
                           !m_orderedRows.isEmpty() && m_lastUris.contains(track);
@@ -982,7 +1084,14 @@ void Player::rememberForResume() {
                 QJsonObject{{QStringLiteral("position"),
                              int(m_lastUris.indexOf(track))}});
   } else {
-    body.insert(QStringLiteral("uris"), QJsonArray{track});
+    QJsonArray uris{track};
+    if (failed.isEmpty() && m_queueTrack == m_trackUri)
+      for (const QVariant &row : std::as_const(m_queue)) {
+        const QString uri = row.toMap().value(QStringLiteral("uri")).toString();
+        if (!uri.isEmpty() && uris.size() < tonal::playback::kQueueMaxEntries)
+          uris.append(uri);
+      }
+    body.insert(QStringLiteral("uris"), uris);
   }
   m_resumeBody = body;
   ++m_resumeGeneration;
@@ -1037,6 +1146,7 @@ void Player::resumeAfterEngineRestart() {
 }
 
 void Player::cancelResume() {
+  m_unconfirmed.reset();
   ++m_resumeGeneration;
   m_resumeBody = {};
   m_resumeInFlight = false;
@@ -1149,8 +1259,12 @@ void Player::togglePlay() {
     return;
   }
   if (m_activeDeviceId.isEmpty() && !m_localDeviceId.isEmpty()) {
-    // Nada ativo: transfere a sessão para cá e retoma de onde parou.
-    transferTo(m_localDeviceId);
+    // Nada ativo: a fila e a posição deste aparelho valem mais que a sessão guardada no
+    // servidor, que pode ter só a música atual.
+    if (holdForResume())
+      resumeRestoredPlayback();
+    else
+      transferTo(m_localDeviceId);
     return;
   }
   m_isPlaying = true;
@@ -1283,6 +1397,8 @@ void Player::seek(int ms) {
   // o próprio "command=Seek(" descarta o buffer antigo nesse instante. Limpar
   // antes só abria um silêncio e depois tocava de novo o trecho antigo.
   cancelTransition();
+  if (m_unconfirmed)
+    m_unconfirmed->positionMs = ms;
   // Voltar para antes do ponto da transição permite armá-la de novo.
   if (m_durationMs - ms > qMax(m_transitionSeconds, m_transitionIntroSeconds) * 1000 + 1500) {
     m_transitionArmedUri.clear();
@@ -2168,6 +2284,7 @@ void Player::clearRestoredPending() {
   m_restoredPending = false;
   m_deferredRestorePlay = false;
   m_restoredSnapshot = {};
+  m_unconfirmed.reset();
   if (changed)
     emit stateChanged();
 }
@@ -2190,7 +2307,15 @@ void Player::scheduleMemorySave(int delayMs) {
     m_memorySaveTimer.start(delayMs);
 }
 
-tonal::playback::PlaybackSnapshot Player::buildMemorySnapshot() const {
+tonal::playback::PlaybackSnapshot Player::buildMemorySnapshot(tonal::playback::QueueOrigin *origin) const {
+  if (origin)
+    *origin = tonal::playback::QueueOrigin::Known;
+  if (m_unconfirmed && m_unconfirmed->valid()) {
+    // O relógio da tela já anda, mas nada tocou ainda: vale a posição pedida.
+    auto snap = *m_unconfirmed;
+    snap.savedAtMs = QDateTime::currentMSecsSinceEpoch();
+    return snap;
+  }
   if (m_restoredPending && m_restoredSnapshot.valid()) {
     auto snap = m_restoredSnapshot;
     snap.savedAtMs = QDateTime::currentMSecsSinceEpoch();
@@ -2247,23 +2372,31 @@ tonal::playback::PlaybackSnapshot Player::buildMemorySnapshot() const {
   currentMap.insert(QStringLiteral("durationMs"), m_durationMs);
   snap.current = PlaybackMemoryStore::trackFromVariant(currentMap, "spotify");
 
-  if (!m_orderedRows.isEmpty()) {
+  const auto rowsOf = [](const QVariantList &rows) {
+    std::vector<tonal::playback::MemoryTrack> out;
+    out.reserve(std::size_t(rows.size()));
+    for (const QVariant &row : rows)
+      out.push_back(PlaybackMemoryStore::trackFromVariant(row.toMap(), "spotify"));
+    return out;
+  };
+  auto ordered = rowsOf(m_orderedRows);
+  // A lista ordenada traz também as anteriores: procura perto de onde a fila mostrada está.
+  const int cursor = std::max(0, int(m_orderedRows.size()) - int(m_queue.size()) - 1);
+  const int inOrdered = tonal::playback::nearestOccurrence(ordered, cursor, snap.current, "spotify");
+  auto upcoming = rowsOf(m_queue);
+  // Entre a troca de faixa e a consulta da fila, a atual ainda aparece como próxima.
+  const int inUpcoming = m_queueTrack == m_trackUri
+      ? -1 : tonal::playback::nearestOccurrence(upcoming, 0, snap.current, "spotify");
+  if (inOrdered >= 0) {
     snap.queueOrdered = true;
-    int found = -1;
-    for (int i = 0; i < m_orderedRows.size(); ++i) {
-      auto row = PlaybackMemoryStore::trackFromVariant(m_orderedRows[i].toMap(), "spotify");
-      if (found < 0 && row.uri == snap.current.uri)
-        found = int(snap.queue.size());
-      snap.queue.push_back(std::move(row));
-    }
-    snap.queueIndex = found >= 0 ? found : 0;
-  } else if (!m_queue.isEmpty()) {
+    snap.queue = std::move(ordered);
+    snap.queueIndex = inOrdered;
+  } else if (!upcoming.empty() && (m_queueTrack == m_trackUri || inUpcoming >= 0)) {
     snap.queueOrdered = m_contextUri.isEmpty();
-    snap.queue.push_back(snap.current);
-    for (const QVariant &entry : m_queue) {
-      snap.queue.push_back(PlaybackMemoryStore::trackFromVariant(entry.toMap(), "spotify"));
-    }
-    snap.queueIndex = 0;
+    snap.queue = std::move(upcoming);
+    if (inUpcoming < 0)
+      snap.queue.insert(snap.queue.begin(), snap.current);
+    snap.queueIndex = std::max(0, inUpcoming);
   } else if (!m_lastUris.isEmpty() && m_lastUris.contains(m_trackUri)) {
     snap.queueOrdered = m_contextUri.isEmpty();
     const int idx = int(m_lastUris.indexOf(m_trackUri));
@@ -2283,6 +2416,8 @@ tonal::playback::PlaybackSnapshot Player::buildMemorySnapshot() const {
     snap.queueOrdered = m_contextUri.isEmpty();
     snap.queue.push_back(snap.current);
     snap.queueIndex = 0;
+    if (origin)
+      *origin = tonal::playback::QueueOrigin::Unknown;
   }
   return tonal::playback::sanitizePlaybackMemory(snap);
 }
@@ -2290,9 +2425,12 @@ tonal::playback::PlaybackSnapshot Player::buildMemorySnapshot() const {
 void Player::savePlaybackMemoryNow() {
   if (m_memory.filePath().isEmpty())
     return;
-  const auto snap = buildMemorySnapshot();
+  auto origin = tonal::playback::QueueOrigin::Known;
+  auto snap = buildMemorySnapshot(&origin);
   if (!snap.valid())
     return;
+  if (origin != tonal::playback::QueueOrigin::Known)
+    snap = tonal::playback::mergePlaybackMemory(m_memory.loadSnapshot(), snap, origin);
   m_memory.saveSnapshot(snap);
 }
 
@@ -2406,6 +2544,8 @@ bool Player::loadPlaybackMemory() {
     m_restoredPending = true;
     m_deferredRestorePlay = false;
     applyRestoredSnapshotToUi(m_restoredSnapshot);
+    noteResume(tonal::diagnostics::Level::Info, QStringLiteral("Memória lida: posição %1 s, música %2 de %3")
+                                                    .arg(loaded->positionMs / 1000).arg(loaded->queueIndex + 1).arg(loaded->queue.size()));
     checkLiked();
     return true;
   }
@@ -2482,6 +2622,7 @@ void Player::resumeRestoredPlayback() {
       sent = m_librespot->playQueueAt(uris, plan.offsetIndex, plan.positionMs, repeat);
     }
     if (sent) {
+      trackResume(snap);
       ++m_transportGeneration;
       m_transportIntentClock.restart();
       m_selectionClock.restart();
@@ -2549,6 +2690,7 @@ void Player::resumeRestoredPlayback() {
   m_tickTimer.start();
   emit stateChanged();
   sendPlay(body, device, false, ordered);
+  trackResume(snap);
   if (!ordered && plan.shuffle) {
     QVariantMap q{{QStringLiteral("state"), true}};
     if (!device.isEmpty())
