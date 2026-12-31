@@ -1,0 +1,55 @@
+{
+  "version": "0.29.0",
+  "androidVersionCode": 80,
+  "release": "https://github.com/mikerock12/tonal-hub/releases/tag/v0.29.0",
+  "productCommit": "3ad7fc1",
+  "productMerge": "bd86be84a7f977c4b7cc3cb5ed6992fa32b74445",
+  "pullRequest": 130,
+  "ci": "4 de 4. android-components falhou na primeira rodada por perda de foco da janela no emulador do CI e passou na repetição, sem mudança no código ou no teste.",
+  "assets": [
+    {
+      "name": "SHA256SUMS.txt",
+      "sha256": "2a8338e1f6825a00bea5a5e0c282d83cc9c6e04449328d15de7d61a7319c6cfe",
+      "bytes": 402
+    },
+    {
+      "name": "Tonal-Android-0.29.0-arm64-v8a.apk",
+      "sha256": "0fe76d65224e4aa55c44b27965e6e934735e2a885a93e9a2f451c61e95dedd09",
+      "bytes": 41025908
+    },
+    {
+      "name": "Tonal-Android-0.29.0-local.apk",
+      "sha256": "65fb31d55e065b356a4e675404dd3999299d5eef875ba5793d871702fd30469e",
+      "bytes": 64628483
+    },
+    {
+      "name": "Tonal-Hub-0.29.0-local.zip",
+      "sha256": "e21a816e01beb4fa95b1c8a02091c14e7d10ad4c15762e500c3e1ece3ca2bd80",
+      "bytes": 135875628
+    },
+    {
+      "name": "Tonal-Hub-0.29.0.0-Windows-x64-Setup.exe",
+      "sha256": "dcc941ef6337735b73b794fab5a7c28fe505056bf6859932af99471753927a79",
+      "bytes": 100370212
+    }
+  ],
+  "remoteDigests": "Digests da API do GitHub iguais aos locais.",
+  "androidCertificateSha256": "464ae7cf34f4f145541569db215f8fcdef5deda1be31921d8e366eed20aa22c2",
+  "alignment16KiB": true,
+  "portal": {
+    "pullRequest": 207,
+    "merge": "c4aeae34ad85cbdbb3f43be10c1b5c969ba6cd7a",
+    "worker": "256eb320-b57d-4bff-a21b-64e59f7e939c",
+    "verify": "npm run verify local 85 de 85. npm audit sem vulnerabilidades depois de fixar ws 8.23.4, usado só pelo wrangler. O Actions não iniciou por cobrança da conta. Produção: APIs, tamanhos, hashes, redirects e catálogo conferidos; /server/download 401."
+  },
+  "backup": {
+    "tonalFolder": "1aVKhfKTFwyfwPS4aZa3FRXPg91KoFuPg",
+    "tonalFiles": 16,
+    "tonalBytes": 424100037,
+    "portalFolder": "1ZTAoSvD8fTg-8ppL9zGhDzcUGVB4kpiL",
+    "portalFiles": 4,
+    "portalBytes": 121928274,
+    "note": "Google Drive Desktop. SHA-256, CRC, clone e git fsck conferidos localmente; tamanhos dos pacotes e pastas privadas conferidos na nuvem. Sem credenciais nem dados de telefone."
+  },
+  "notRebuiltByLaterDocs": "Commits documentais posteriores não significam rebuild."
+}
