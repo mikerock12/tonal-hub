@@ -207,6 +207,9 @@ private:
   void dispatchVolume();
   void cancelVolume();
   void clearState();
+  bool holdForResume();
+  void trackResume(const tonal::playback::PlaybackSnapshot &snap);
+  bool awaitingResume(const QString &uri, bool playing);
   void refreshSoon(int ms = 400);
   void scheduleNextPoll();
   void checkLiked();
@@ -221,7 +224,7 @@ private:
   void rememberForResume();
   void resumeAfterEngineRestart();
   void scheduleMemorySave(int delayMs = 1500);
-  tonal::playback::PlaybackSnapshot buildMemorySnapshot() const;
+  tonal::playback::PlaybackSnapshot buildMemorySnapshot(tonal::playback::QueueOrigin *origin = nullptr) const;
   void applyRestoredSnapshotToUi(const tonal::playback::PlaybackSnapshot &snap);
   void resumeRestoredPlayback();
   void clearRestoredPending();
@@ -237,6 +240,12 @@ private:
   tonal::playback::PlaybackSnapshot m_restoredSnapshot;
   bool m_restoredPending = false;
   bool m_deferredRestorePlay = false;
+  // Retomada enviada ao motor e ainda não confirmada pelo Spotify: a fila e a
+  // posição continuam guardadas para o caso de o motor cair ou não carregar.
+  std::optional<tonal::playback::PlaybackSnapshot> m_unconfirmed;
+  QElapsedTimer m_unconfirmedClock;
+  bool m_unconfirmedRetried = false;
+  int m_resumeConfirmMs = 15000;
   QString m_contextTitle;
 
   QTimer m_pollTimer;

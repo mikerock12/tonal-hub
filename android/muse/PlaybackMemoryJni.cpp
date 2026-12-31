@@ -56,4 +56,16 @@ JNIEXPORT jboolean JNICALL Java_app_tonal_android_PlaybackMemoryNative_windowBlo
                : JNI_FALSE;
 }
 
+JNIEXPORT jstring JNICALL Java_app_tonal_android_PlaybackMemoryNative_mergeJson(
+    JNIEnv *env, jclass, jstring savedJson, jstring freshJson, jint origin) {
+    const auto fresh = tonal::playback::parsePlaybackMemory(fromJString(env, freshJson));
+    if (!fresh) return toJString(env, {});
+    const auto kind = origin == 1   ? tonal::playback::QueueOrigin::Known
+                      : origin == 2 ? tonal::playback::QueueOrigin::Advance
+                                    : tonal::playback::QueueOrigin::Unknown;
+    const auto merged = tonal::playback::mergePlaybackMemory(
+        tonal::playback::parsePlaybackMemory(fromJString(env, savedJson)), *fresh, kind);
+    return toJString(env, tonal::playback::serializePlaybackMemory(merged));
+}
+
 }  // extern "C"

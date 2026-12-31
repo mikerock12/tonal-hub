@@ -427,10 +427,17 @@ final class SpotifyClient {
                 }catch(JSONException ignored){}
                 long retry=SpotifyRequestCoordinator.retryAfter(connection.getHeaderField("Retry-After"),connection.getHeaderField("Date"),receivedAt);
                 String id=connection.getHeaderField("Spotify-Request-Id");
+                DevLog.write(DevLog.WARN,"Spotify",method+" "+route(url)+" respondeu HTTP "+code+(retry>0?", esperar "+retry+" s":"")+(reason.isEmpty()?"":" "+reason));
                 throw new ApiFailure(code,retry,reason,"Spotify HTTP "+code+(detail.isEmpty()?"":": "+detail),id==null?"":id,receivedAt);
             }
             if(body.trim().isEmpty())return new JSONObject();Object parsed=new JSONTokener(body).nextValue();return parsed instanceof JSONArray?new JSONObject().put("items",parsed):(JSONObject)parsed;
+        }catch(IOException failure){
+            if(!failed(failure))DevLog.write(DevLog.WARN,"Spotify",method+" "+route(url)+" sem resposta ("+failure.getClass().getSimpleName()+")");
+            throw failure;
         }finally{deadline.cancel(false);connection.disconnect();}
     }
+    private static boolean failed(Exception error){return error instanceof ApiFailure;}
+    /** Endpoint without host, IDs or query, for the system log. */
+    static String route(String url){String path=Uri.parse(url).getPath();return path==null?"":path.replaceAll("/[A-Za-z0-9]{22}(?=/|$)","/:id");}
     void close(){closed=true;synchronized(inFlightGets){inFlightGets.clear();}try{if(callback!=null)callback.close();}catch(IOException ignored){}web.shutdownNow();worker.shutdownNow();}
 }

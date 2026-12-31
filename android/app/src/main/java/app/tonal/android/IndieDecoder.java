@@ -19,6 +19,8 @@ final class IndieDecoder implements AutoCloseable {
     void pause(){paused=true;ProgressiveSource s=source;if(s!=null)s.pausePrefetch(true);NativeBridge.onAudioPause();}
     void resume(){paused=false;ProgressiveSource s=source;if(s!=null)s.pausePrefetch(false);NativeBridge.onAudioResume();}
     boolean playing(){return !paused&&worker!=null&&worker.isAlive();}
+    /** A decoder with a source, playing or paused. False before the first play, after an error and at the end. */
+    boolean alive(){Thread t=worker;return !closed&&t!=null&&t.isAlive();}
     long position(){return position;}
     long bufferedBytes(){ProgressiveSource s=source;return s==null?0:s.bufferedBytes();}
     private void decode(long epoch,String url,long startPositionMs){MediaExtractor extractor=new MediaExtractor();MediaCodec codec=null;ProgressiveSource own=null;

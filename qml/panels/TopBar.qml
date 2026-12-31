@@ -296,6 +296,7 @@ Item {
         AccountItem { text: qsTr("Temas: %1…").arg(Theme.palette.name); onTriggered: themeDialog.open() }
         AccountItem { objectName: "graphicsMenuItem"; text: qsTr("Configurações gráficas…"); onTriggered: graphicsDialog.open() }
         AccountItem { objectName: "lyricSourcesMenuItem"; text: qsTr("Escolher fontes das letras das músicas…"); onTriggered: lyricSourcesDialog.open() }
+        AccountItem { objectName: "devLogMenuItem"; text: qsTr("Logs dev…"); onTriggered: devLogDialog.open() }
         AccountItem { text: qsTr("Sobre…"); onTriggered: root.aboutRequested() }
         AccountItem {
             text: qsTr("Qualidade: 320 kbps (muito alta)")
@@ -345,6 +346,7 @@ Item {
     ThemeDialog { id: themeDialog }
     Personal.GraphicsSettingsDialog { id: graphicsDialog; musicVolume: App.player.isPlaying && App.player.playingHere ? App.player.volume : 0; objectName: "graphicsDialog"; parent: Overlay.overlay }
     Personal.LyricSourcesDialog { id: lyricSourcesDialog; objectName: "lyricSourcesDialog"; parent: Overlay.overlay; companionController: App.music }
+    Personal.DevLogDialog { id: devLogDialog; objectName: "devLogDialog"; parent: Overlay.overlay }
 
     ModalDialog {
         id: languageDialog

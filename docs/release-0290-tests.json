@@ -1,0 +1,34 @@
+{
+  "version": "0.29.0",
+  "androidVersionCode": 80,
+  "date": "2026-12-30",
+  "scope": "Retomada que mantém a fila e a posição; log de sistema em Configurações → Logs dev no Tonalify e no IndieTonal.",
+  "guide": "docs/DEV_LOGS_0290.md",
+  "core": {
+    "playbackMemory": "tests/playback/PlaybackMemoryChecks.cpp: gravação que só conhece a música atual, avanço em segundo plano, troca real de fila e ocorrências repetidas. Aprovado com MSVC.",
+    "devLog": "tests/diagnostics/DevLogChecks.cpp: formato, privacidade, tamanho dos arquivos, repetições, fila cheia, travamento, queda e exportação. Aprovado com MSVC.",
+    "rust": "cargo test -p tonal_android --lib: a recuperação da chave de áudio mantém a posição da mesma música."
+  },
+  "windows": {
+    "ctest": "28 de 28 aprovados. Na suíte completa, audio_integration acusou corte de áudio com a CPU do PC em 100% (dois emuladores de outro projeto abertos) e repetiu a falha duas vezes nessa condição; passou quando a carga caiu, sem mudança no código de áudio. O limite de spotify_recovery subiu de 45 s para 120 s porque o teste ganhou cenários; ele levou 37 s.",
+    "qml": "Tela Logs dev incluída em tests/mix/run_ui.py: 49 de 49.",
+    "resume": "spotify_recovery: confirmação da retomada, queda do motor antes e depois dela, pausa com motor novo, comando sem resposta e gravação de uma música só. Contas e respostas simuladas.",
+    "observed": "O log registrou a interface parada por 12 s durante a suíte com a CPU saturada. Na repetição com menos carga não houve travamento."
+  },
+  "android": {
+    "build": "Motor Rust, libtonal_muse e APKs recompilados.",
+    "avd": {
+      "resume_queue_smoke.py": "Fila sintética de 40 músicas, índice e posição iguais depois de três reaberturas e de uma queda; a queda ficou no log.",
+      "resume_indie_smoke.py": "IndieTonal com gravação pública do Internet Archive: retomou em 1:00, foi encerrado em 1:23 e voltou a tocar em 1:23 com as 4 faixas.",
+      "dev_log_smoke.py": "Logs dev nos dois apps, com o TXT salvo pelo seletor do sistema.",
+      "queue_editor_smoke.py": "10 de 10 na execução final. As anteriores falharam em gestos rápidos ou estouraram o tempo, com a CPU do PC em 95%.",
+      "repeat_smoke.py": "8 checagens."
+    },
+    "notRun": "tests/mix/android_ui.py procura uma aba removida em versões anteriores e já falhava no main. notification_smoke.py passou na sessão de mídia e parou no ícone, porque a AVD guardava o tema Halloween.",
+    "physicalPhone": "Não executado."
+  },
+  "limits": [
+    "Não validado com Spotify ao vivo nem em aparelho físico.",
+    "Sem medição de CPU ou bateria do log."
+  ]
+}

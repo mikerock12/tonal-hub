@@ -130,6 +130,10 @@ fn init(env: &mut JNIEnv, class: JClass) {
         });
     });
 }
+/// Position to resume `uri` at: the last one known for this very song, else its start.
+fn resume_position(known: &Option<(String,u32)>, uri: &str) -> u32 {
+    known.as_ref().filter(|(track,_)|!uri.is_empty()&&track==uri).map_or(0,|(_,position)|*position)
+}
 fn text(env: &mut JNIEnv, value: &JString) -> String { env.get_string(value).map(|s|s.into()).unwrap_or_default() }
 fn next_generation() -> u64 {
     if let Some(tx) = COMMAND.lock().unwrap_or_else(|poisoned|poisoned.into_inner()).take() { let _ = tx.send("stop".into()); }
@@ -204,6 +208,9 @@ pub extern "system" fn Java_app_tonal_android_NativeBridge_nativeStart(mut env: 
             // and let the service reconnect, instead of sweeping the whole queue.
             // Tracks that are really unavailable (no key timeout) are skipped as before.
             let mut key_failures=0u32;let mut first_failure:Option<std::time::Instant>=None;
+            // Last known point of the song (restore request or engine clock): the recovery after
+            // a key timeout continues from it instead of restarting the song from zero.
+            let mut resume_at:Option<(String,u32)>=None;
             let mut seen_timeouts=librespot::core::audio_key::KEY_TIMEOUTS.load(Ordering::Relaxed);
             loop {
                 tokio::select! {
@@ -214,7 +221,7 @@ pub extern "system" fn Java_app_tonal_android_NativeBridge_nativeStart(mut env: 
                         match &event {
                             PlayerEvent::Unavailable{track_id,..} if key_timed_out => {
                                 let now=std::time::Instant::now();
-                                if first_failure.map_or(true,|at|now.duration_since(at)>Duration::from_secs(30)) {first_failure=Some(now);key_failures=0;progress_override=Some((track_id.clone(),0u32,true));}
+                                if first_failure.map_or(true,|at|now.duration_since(at)>Duration::from_secs(30)) {first_failure=Some(now);key_failures=0;let at=resume_position(&resume_at,&track_id.to_uri().unwrap_or_default());progress_override=Some((track_id.clone(),at,true));}
                                 key_failures+=1;
                                 if key_failures>=3 && generation==GENERATION.load(Ordering::SeqCst) {key_failures=0;first_failure=None;status(generation,"Falha Spotify: músicas indisponíveis em sequência; reconectando sem pular a fila.");}
                             },
@@ -237,6 +244,7 @@ pub extern "system" fn Java_app_tonal_android_NativeBridge_nativeStart(mut env: 
                             PlayerEvent::Paused{track_id,position_ms,..}=>Some((track_id,position_ms,false)),
                             _=>None,
                         });
+                        if let Some((track,position,_))=&progress {resume_at=Some((track.to_uri().unwrap_or_default(),*position));}
                         if generation==GENERATION.load(Ordering::SeqCst) {if let Some((track,position,active))=progress {if let Some(vm)=JVM.get(){if let Ok(env)=vm.attach_current_thread_permanently(){if let Ok(uri)=env.new_string(track.to_uri().unwrap_or_default()){let uri=env.auto_local(uri);let _=call_void("onProgress","(JLjava/lang/String;IZ)V",&[JValue::Long(generation as jlong),JValue::Object(uri.as_ref()),JValue::Int(position.min(i32::MAX as u32) as i32),JValue::Bool(active as u8)]);}}}}}
                     },
                     cmd = rx.recv() => {
@@ -281,6 +289,7 @@ pub extern "system" fn Java_app_tonal_android_NativeBridge_nativeStart(mut env: 
                                 let mut parts=cmd.splitn(4,'|');let kind=parts.next();let keep_playing_track=kind==Some("requeue");
                                 let Some(position)=parts.next().and_then(|s|s.parse::<u32>().ok()) else {continue;};
                                 let track=parts.next().unwrap_or_default();let selection=parts.next().unwrap_or_default();
+                                resume_at=Some((track.to_owned(),position));
                                 let mut options=LoadRequestOptions{start_playing:true,seek_to:position,keep_playing_track,..Default::default()};
                                 if !track.is_empty(){options.playing_track=Some(PlayingTrack::Uri(track.to_owned()));}
                                 if selection.starts_with("queue|")||selection.starts_with("context|") {
@@ -367,4 +376,16 @@ pub extern "system" fn Java_app_tonal_android_NativeBridge_playFile(mut env: JNI
         }));
         if panic.is_err(){status(generation,"Falha no decodificador de arquivo.");}
     });
+}
+#[cfg(test)]
+mod tests {
+    use super::resume_position;
+    #[test]
+    fn key_timeout_keeps_the_position_of_the_same_song() {
+        let known=Some(("spotify:track:a".to_owned(),91_000));
+        assert_eq!(resume_position(&known,"spotify:track:a"),91_000);
+        assert_eq!(resume_position(&known,"spotify:track:b"),0);
+        assert_eq!(resume_position(&None,"spotify:track:a"),0);
+        assert_eq!(resume_position(&Some((String::new(),5)),""),0);
+    }
 }

@@ -62,8 +62,9 @@ ApplicationWindow {
     }
     function togglePlayback() {
         if (restoredPending) {
+            // A posição só deixa de valer quando o áudio realmente abre (onLocalChanged): se a fonte
+            // falhar ou o app fechar antes, a retomada continua disponível no mesmo ponto.
             const pos = restoredPositionMs
-            restoredPending = false
             if (playerItem.localFile) {
                 audio.openFileAt(playerItem.localFile, pos)
             } else {
@@ -73,7 +74,10 @@ ApplicationWindow {
             return
         }
         if (audio.sourceFailed) {
-            if (queueIndex >= 0) catalog.resolve(playerItem)
+            if (queueIndex >= 0) {
+                playbackMemory.armResumePosition(audio.positionMs)
+                catalog.resolve(playerItem)
+            }
             else filePicker.open()
             return
         }
@@ -106,7 +110,7 @@ ApplicationWindow {
         playAt(playQueue.findIndex(entry => entry.provider === item.provider && entry.id === item.id))
     }
     function stopPlayback() { restoredPending = false; restoredPositionMs = 0; contextTitle = ""; contextType = ""; playQueue = []; queueIndex = -1; playerItem = ({}); if (typeof playbackMemory !== "undefined" && playbackMemory) playbackMemory.clearState(); audio.returnToSpotify() }
-    function showPanel(name) { if(name==="graphics"){indieGraphics.open();return}if(name==="lyric-sources"){indieLyricSources.open();return}if(name==="music")openMusic();else if(name==="song")openMusic(true);else if(name==="statistics")openMusic(false,1);else if (name === "connections") { config.populate(); config.open() } else if (name === "effects") effects.open(); else if (name === "shows") selectedKind = "show" }
+    function showPanel(name) { if(name==="graphics"){indieGraphics.open();return}if(name==="lyric-sources"){indieLyricSources.open();return}if(name==="dev-log"){indieDevLog.open();return}if(name==="music")openMusic();else if(name==="song")openMusic(true);else if(name==="statistics")openMusic(false,1);else if (name === "connections") { config.populate(); config.open() } else if (name === "effects") effects.open(); else if (name === "shows") selectedKind = "show" }
     Connections { target: hub; function onError(message) { window.notice = message } }
     Connections {
         target: catalog
@@ -154,6 +158,7 @@ ApplicationWindow {
                     id: settingsMenu
                     MenuItem { objectName: "indieGraphicsItem"; text: "Configurações gráficas…"; onTriggered: indieGraphics.open() }
                     MenuItem { objectName: "indieLyricSourcesItem"; text: "Escolher fontes das letras das músicas…"; onTriggered: indieLyricSources.open() }
+                    MenuItem { objectName: "indieDevLogItem"; text: "Logs dev…"; onTriggered: indieDevLog.open() }
                     Menu {
                         objectName: "indieBackupMenu"
                         title: "Backup"
@@ -387,4 +392,5 @@ ApplicationWindow {
     }
     Personal.GraphicsSettingsDialog { id: indieGraphics; musicVolume: audio && audio.localPlaying ? Math.round(indieVolume.value) : 0; parent: Overlay.overlay }
     Personal.LyricSourcesDialog { id: indieLyricSources; parent: Overlay.overlay; companionController: music }
+    Personal.DevLogDialog { id: indieDevLog; objectName: "indieDevLogDialog"; parent: Overlay.overlay }
 }

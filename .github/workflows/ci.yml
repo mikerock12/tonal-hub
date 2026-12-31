@@ -18,7 +18,7 @@ jobs:
       - name: Check the native endpoint allowlist without Spotify credentials
         run: cargo test --manifest-path native/jam-transport/Cargo.toml --locked --release --jobs 2
       - name: Test the selection and the queue of Jam guests without network
-        run: cargo test --manifest-path android/native/Cargo.toml -p librespot-connect --lib --locked --jobs 2
+        run: cargo test --manifest-path android/native/Cargo.toml -p librespot-connect -p tonal_android --lib --locked --jobs 2
       - name: Check that the Windows engine still takes the same sources
         run: python3 packaging/prepare-librespot-windows.py
   personal-library:
@@ -106,6 +106,8 @@ jobs:
           out/ci-playlist/transition-checks
           g++ -std=c++20 -O2 -Wall -Wextra -Isrc tests/playback/PlaybackMemoryChecks.cpp src/playback/PlaybackMemory.cpp -o out/ci-playlist/playback-memory-checks
           out/ci-playlist/playback-memory-checks
+          g++ -std=c++20 -O2 -Wall -Wextra -pthread -Isrc tests/diagnostics/DevLogChecks.cpp src/diagnostics/DevLog.cpp -o out/ci-playlist/dev-log-checks
+          out/ci-playlist/dev-log-checks
           g++ -std=c++20 -O2 -Wall -Wextra -Isrc tests/companion/LivingDataChecks.cpp src/companion/GenreNormalizer.cpp src/companion/RepertoireReport.cpp -o out/ci-playlist/living-data-checks
           out/ci-playlist/living-data-checks
           g++ -std=c++20 -O2 -Wall -Wextra -Isrc tests/visual/LivingSceneChecks.cpp src/visual/LivingSceneEngine.cpp -o out/ci-playlist/living-scene-checks

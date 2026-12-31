@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Tonal VERSION 0.28.0 LANGUAGES C CXX)
+project(Tonal VERSION 0.29.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -61,6 +61,13 @@ if(MSVC)
 endif()
 add_library(tonal_playlist_core STATIC src/playlist/TextPlaylistCore.cpp src/playlist/SearchSuggest.cpp src/playlist/PlaylistExport.cpp src/playlist/SearchLog.cpp src/playlist/PlaylistDetails.cpp src/playback/ListeningMixCore.cpp src/playback/PlaybackMemory.cpp src/queue/QueueSearch.cpp)
 target_include_directories(tonal_playlist_core PUBLIC src)
+# 0.29.0: log de sistema (Logs dev), núcleo compartilhado com o Android.
+add_library(tonal_devlog STATIC src/diagnostics/DevNote.hpp src/diagnostics/DevLog.hpp src/diagnostics/DevLog.cpp src/diagnostics/DevLogController.h src/diagnostics/DevLogController.cpp)
+target_include_directories(tonal_devlog PUBLIC src)
+target_link_libraries(tonal_devlog PUBLIC Qt6::Core Qt6::Gui)
+if(MSVC)
+    target_compile_options(tonal_devlog PRIVATE /utf-8 /W4)
+endif()
 add_library(tonal_text_playlist STATIC src/playlist/TextPlaylistImport.hpp src/playlist/TextPlaylistImport.cpp src/playlist/PlaylistFiles.h src/playlist/PlaylistFiles.cpp)
 target_link_libraries(tonal_text_playlist PUBLIC tonal_playlist_core tonal_companion Qt6::Gui)
 if(MSVC)
@@ -89,6 +96,7 @@ set(TONAL_SOURCES
     src/ThemeCatalog.h      src/ThemeCatalog.cpp
     src/ThemeIcon.h         src/ThemeIcon.cpp
     src/GraphicsSafety.h
+    src/diagnostics/DevLogEvents.h src/diagnostics/DevLogEvents.cpp
 )
 
 qt_add_executable(Tonal ${TONAL_SOURCES})
@@ -100,6 +108,7 @@ endif()
 
 # O registro gerado pelo qmltyperegistrar faz #include <App.h>: src/ precisa estar no include path.
 target_include_directories(Tonal PRIVATE src)
+target_link_libraries(Tonal PRIVATE tonal_devlog)
 
 # Ícone e versão do executável. Fica fora do TONAL_SOURCES: o /W4 de lá iria para o rc.exe.
 if(WIN32)
@@ -187,7 +196,7 @@ file(GLOB TONAL_LIVING_ASSETS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_D
 qt_add_resources(Tonal "themes" PREFIX "/themes" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES resources/themes.json)
 # Nome próprio: IndieTonal também gera um recurso "themes" e o .qrc gerado é compartilhado.
 qt_add_resources(Tonal "theme_icons" PREFIX "/themes" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES android/app/src/main/res/raw/natal.wav android/app/src/main/res/raw/virada.wav resources/theme-icons/natal.png resources/theme-icons/virada.png resources/theme-icons/virada_frame.png resources/theme-icons/virada_clock.png resources/theme-icons/virada_comet.png)
-qt_add_resources(Tonal "companion_ui" PREFIX "/companion" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES qml/companion/DriveSyncDialog.qml qml/companion/BackupActions.qml qml/companion/WindowTitleBar.qml qml/companion/WindowMemory.qml qml/companion/EmberRing.qml qml/companion/ChristmasRing.qml qml/companion/TransportGlyph.qml qml/companion/BloodSurface.qml qml/companion/ChristmasSurface.qml qml/companion/ChristmasGarland.qml qml/companion/ChristmasGarlandData.js qml/companion/ChristmasSanta.qml ${TONAL_SEASONAL_ASSETS} ${TONAL_LIVING_ASSETS} qml/companion/LivingSceneOverlay.qml qml/companion/GraphicsSettingsDialog.qml qml/companion/LyricSourcesDialog.qml qml/companion/CoverEffects.qml qml/companion/JamDialog.qml qml/companion/JamToast.qml qml/companion/TransitionsDialog.qml qml/companion/GraphicsNotice.qml qml/companion/SongShareDialog.qml qml/companion/Virada.qml qml/companion/MusicPanel.qml qml/companion/QueueEditor.qml qml/companion/ActionIcon.qml qml/companion/LyricBackdrop.qml qml/companion/StyledVerse.qml qml/companion/LyricStyleDialog.qml qml/companion/LyricColors.js qml/companion/LyricsFullscreen.qml qml/companion/LyricModeSelector.qml qml/companion/LyricView.js qml/companion/StatisticsDetail.qml qml/companion/ClimateDetail.qml qml/companion/StoryCard.qml resources/music-rules.json resources/lyrics/aliases.json)
+qt_add_resources(Tonal "companion_ui" PREFIX "/companion" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES qml/companion/DriveSyncDialog.qml qml/companion/BackupActions.qml qml/companion/WindowTitleBar.qml qml/companion/WindowMemory.qml qml/companion/EmberRing.qml qml/companion/ChristmasRing.qml qml/companion/TransportGlyph.qml qml/companion/BloodSurface.qml qml/companion/ChristmasSurface.qml qml/companion/ChristmasGarland.qml qml/companion/ChristmasGarlandData.js qml/companion/ChristmasSanta.qml ${TONAL_SEASONAL_ASSETS} ${TONAL_LIVING_ASSETS} qml/companion/LivingSceneOverlay.qml qml/companion/GraphicsSettingsDialog.qml qml/companion/LyricSourcesDialog.qml qml/companion/DevLogDialog.qml qml/companion/CoverEffects.qml qml/companion/JamDialog.qml qml/companion/JamToast.qml qml/companion/TransitionsDialog.qml qml/companion/GraphicsNotice.qml qml/companion/SongShareDialog.qml qml/companion/Virada.qml qml/companion/MusicPanel.qml qml/companion/QueueEditor.qml qml/companion/ActionIcon.qml qml/companion/LyricBackdrop.qml qml/companion/StyledVerse.qml qml/companion/LyricStyleDialog.qml qml/companion/LyricColors.js qml/companion/LyricsFullscreen.qml qml/companion/LyricModeSelector.qml qml/companion/LyricView.js qml/companion/StatisticsDetail.qml qml/companion/ClimateDetail.qml qml/companion/StoryCard.qml resources/music-rules.json resources/lyrics/aliases.json)
 foreach(program TonalHub IndieTonal)
     if(program STREQUAL "TonalHub")
         qt_add_executable(${program} src/indie/hub_main.cpp src/ThemeIcon.h src/ThemeIcon.cpp src/GraphicsSafety.h src/WindowFrame.h)
@@ -198,8 +207,8 @@ foreach(program TonalHub IndieTonal)
         qt_add_resources(${program} "themes" PREFIX "/themes" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES resources/themes.json)
         # Nome diferente do "theme_icons" do Tonalify: o .qrc gerado é compartilhado por nome.
         qt_add_resources(${program} "indie_theme_icons" PREFIX "/themes" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES android/app/src/main/res/raw/natal.wav android/app/src/main/res/raw/virada.wav resources/theme-icons/natal.png resources/theme-icons/virada.png resources/theme-icons/virada_frame.png resources/theme-icons/virada_clock.png resources/theme-icons/virada_comet.png)
-        target_link_libraries(${program} PRIVATE tonal_indie_catalog tonal_hub_launcher tonal_audio tonal_companion tonal_playlist_core tonal_living tonal_drive_sync Qt6::Qml Qt6::Quick Qt6::QuickControls2)
-        qt_add_resources(${program} "companion_ui" PREFIX "/companion" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES qml/companion/DriveSyncDialog.qml qml/companion/BackupActions.qml qml/companion/WindowTitleBar.qml qml/companion/WindowMemory.qml qml/companion/EmberRing.qml qml/companion/ChristmasRing.qml qml/companion/TransportGlyph.qml qml/companion/BloodSurface.qml qml/companion/ChristmasSurface.qml qml/companion/ChristmasGarland.qml qml/companion/ChristmasGarlandData.js qml/companion/ChristmasSanta.qml ${TONAL_SEASONAL_ASSETS} ${TONAL_LIVING_ASSETS} qml/companion/LivingSceneOverlay.qml qml/companion/GraphicsSettingsDialog.qml qml/companion/LyricSourcesDialog.qml qml/companion/CoverEffects.qml qml/companion/JamDialog.qml qml/companion/JamToast.qml qml/companion/TransitionsDialog.qml qml/companion/GraphicsNotice.qml qml/companion/SongShareDialog.qml qml/companion/Virada.qml qml/companion/MusicPanel.qml qml/companion/QueueEditor.qml qml/companion/ActionIcon.qml qml/companion/LyricBackdrop.qml qml/companion/StyledVerse.qml qml/companion/LyricStyleDialog.qml qml/companion/LyricColors.js qml/companion/LyricsFullscreen.qml qml/companion/LyricModeSelector.qml qml/companion/LyricView.js qml/companion/StatisticsDetail.qml qml/companion/ClimateDetail.qml qml/companion/StoryCard.qml resources/music-rules.json resources/lyrics/aliases.json)
+        target_link_libraries(${program} PRIVATE tonal_indie_catalog tonal_hub_launcher tonal_audio tonal_companion tonal_playlist_core tonal_living tonal_drive_sync tonal_devlog Qt6::Qml Qt6::Quick Qt6::QuickControls2)
+        qt_add_resources(${program} "companion_ui" PREFIX "/companion" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES qml/companion/DriveSyncDialog.qml qml/companion/BackupActions.qml qml/companion/WindowTitleBar.qml qml/companion/WindowMemory.qml qml/companion/EmberRing.qml qml/companion/ChristmasRing.qml qml/companion/TransportGlyph.qml qml/companion/BloodSurface.qml qml/companion/ChristmasSurface.qml qml/companion/ChristmasGarland.qml qml/companion/ChristmasGarlandData.js qml/companion/ChristmasSanta.qml ${TONAL_SEASONAL_ASSETS} ${TONAL_LIVING_ASSETS} qml/companion/LivingSceneOverlay.qml qml/companion/GraphicsSettingsDialog.qml qml/companion/LyricSourcesDialog.qml qml/companion/DevLogDialog.qml qml/companion/CoverEffects.qml qml/companion/JamDialog.qml qml/companion/JamToast.qml qml/companion/TransitionsDialog.qml qml/companion/GraphicsNotice.qml qml/companion/SongShareDialog.qml qml/companion/Virada.qml qml/companion/MusicPanel.qml qml/companion/QueueEditor.qml qml/companion/ActionIcon.qml qml/companion/LyricBackdrop.qml qml/companion/StyledVerse.qml qml/companion/LyricStyleDialog.qml qml/companion/LyricColors.js qml/companion/LyricsFullscreen.qml qml/companion/LyricModeSelector.qml qml/companion/LyricView.js qml/companion/StatisticsDetail.qml qml/companion/ClimateDetail.qml qml/companion/StoryCard.qml resources/music-rules.json resources/lyrics/aliases.json)
         tonal_deploy_audio(${program})
     endif()
     target_sources(${program} PRIVATE src/DesktopUpdate.cpp src/DesktopUpdate.h)
@@ -326,6 +335,14 @@ if(BUILD_TESTING)
         target_compile_options(TonalPlaybackMemoryChecks PRIVATE /utf-8 /W4)
     endif()
     add_test(NAME playback_memory COMMAND TonalPlaybackMemoryChecks)
+    # 0.29.0: log de sistema (formato, limpeza de dados pessoais, arquivo e vigia de travamento).
+    add_executable(TonalDevLogChecks tests/diagnostics/DevLogChecks.cpp)
+    target_link_libraries(TonalDevLogChecks PRIVATE tonal_devlog)
+    if(MSVC)
+        target_compile_options(TonalDevLogChecks PRIVATE /utf-8 /W4)
+    endif()
+    add_test(NAME dev_log COMMAND TonalDevLogChecks)
+    set_tests_properties(dev_log PROPERTIES TIMEOUT 60)
     # 0.22.1: origem dos artistas em lote (respostas simuladas do MusicBrainz).
     qt_add_executable(TonalArtistOriginsChecks tests/queue/ArtistOriginsChecks.cpp src/queue/ArtistOrigins.h src/queue/ArtistOrigins.cpp)
     set_target_properties(TonalArtistOriginsChecks PROPERTIES WIN32_EXECUTABLE OFF)
@@ -415,7 +432,7 @@ if(BUILD_TESTING AND TONAL_ADVANCED_AUDIO)
     endif()
     tonal_deploy_audio(TonalSpotifyRecoveryTests)
     add_test(NAME spotify_recovery COMMAND TonalSpotifyRecoveryTests --local-only --report "${CMAKE_SOURCE_DIR}/out/research/spotify-recovery-tests.json")
-    set_tests_properties(spotify_recovery PROPERTIES TIMEOUT 45 ENVIRONMENT "ALSOFT_DRIVERS=null")
+    set_tests_properties(spotify_recovery PROPERTIES TIMEOUT 120 ENVIRONMENT "ALSOFT_DRIVERS=null")
     add_library(tonal_iamf_fallback_compile OBJECT src/audio/IamfDecoderAdapter.cpp)
     target_link_libraries(tonal_iamf_fallback_compile PRIVATE Qt6::Core)
     if(MSVC)

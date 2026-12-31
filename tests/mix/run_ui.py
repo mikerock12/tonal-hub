@@ -142,6 +142,10 @@ Pane {id:harness;width:1000;height:800;padding:0;palette.button:"#263440";palett
  Item{id:behindProbe;anchors.fill:parent;z:9999;enabled:false;property int clicks:0;TapHandler{onTapped:behindProbe.clicks++}MouseArea{anchors.fill:parent;onClicked:behindProbe.clicks++}}
  SeekBar{id:themedSeek;x:20;y:760;width:300;value:0.5}
  ThemeDialog{id:themeDialog}
+ QtObject{id:fakeLog;property string headline:"";property bool healthy:true;property bool loading:false;property var entries:[];property string notice:"";property int reads:0;property int copies:0
+  function refresh(){reads++;headline="1 erro, 1 aviso.";healthy=false;entries=[{time:"30/12 10:00:02",level:"ERRO",area:"áudio",text:"Falha <b>de teste</b>",problem:true},{time:"30/12 10:00:01",level:"AVISO",area:"Spotify",text:"GET /v1/me respondeu HTTP 429",problem:true},{time:"30/12 10:00:00",level:"OK",area:"saúde",text:"Áudio contínuo",problem:false}]}
+  function suggestedFile(){return "file:///log-dev.txt"}function save(u){}function copy(){copies++;notice="Log copiado."}function clear(){entries=[];healthy=true;headline="Tudo bem: nenhuma falha registrada."}}
+ DevLogDialog{id:logDialog;log:fakeLog}
  PlayerBar{id:playerBar;x:0;y:700;z:10;width:1000;height:80}
  CollectionPage{id:page;anchors.fill:parent;route:({page:"album",params:{id:"album"}})}
  HomePage{id:home;visible:false;width:900;height:700}
@@ -322,6 +326,18 @@ Pane {id:harness;width:1000;height:800;padding:0;palette.button:"#263440";palett
    verify(editor.player.editQueue(editor.loadedToken,[]))
    compare(summary.text,"1 mús. · 0 álb. · 0 art. · 0min 0s")
    card.destroy()
+  }
+  function test_dev_log(){
+   const account=findChild(globalHeader,"accountMenu");let item=null;for(let n=0;n<account.count;++n)if(account.itemAt(n)&&account.itemAt(n).objectName==="devLogMenuItem")item=account.itemAt(n)
+   verify(item!==null&&item.text.indexOf("Logs dev")===0)
+   logDialog.open();tryCompare(logDialog,"opened",true);compare(fakeLog.reads,1)
+   const body=logDialog.contentItem;const list=findChild(body,"devLogList")
+   compare(list.count,3);compare(findChild(body,"devLogHeadline").text,"1 erro, 1 aviso.")
+   wait(100);grabImage(logDialog.background.Window.window.contentItem).save("dev-log-0290.png")
+   mouseClick(findChild(body,"devLogProblems"));compare(list.count,2)
+   mouseClick(findChild(logDialog.footer,"copyDevLog"));compare(fakeLog.copies,1);compare(findChild(body,"devLogNotice").text,"Log copiado.")
+   mouseClick(findChild(logDialog.footer,"clearDevLog"));compare(list.count,0);compare(findChild(body,"devLogHeadline").text,"Tudo bem: nenhuma falha registrada.")
+   mouseClick(findChild(logDialog.footer,"closeDevLog"));tryCompare(logDialog,"visible",false)
   }
   function test_graphics_celebrations(){
    graphicsDialog.open();tryCompare(graphicsDialog,"opened",true)

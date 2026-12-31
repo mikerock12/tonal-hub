@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.29.0 — 30/12/2026
+
+- **A fila e o ponto da música voltam.** Ao fechar e abrir o app, continuar uma música mantém a fila inteira e a posição. Antes, a música podia recomeçar e ficar sozinha na fila.
+- **Logs dev.** Em Configurações, o Tonalify e o IndieTonal mostram falhas, erros, travamentos e quando está tudo bem. O registro sai em TXT, sem conta, senha ou token.
+- **Sem pesar no áudio.** A gravação roda à parte, em baixa prioridade, com espaço limitado. [O que é registrado, regras e testes](docs/DEV_LOGS_0290.md).
+
 ## 0.28.0 — 30/12/2026
 
 - **Text to Tonalify: playlist cheia aceita trocas.** Num rascunho de 500 músicas, as novas não entravam no lugar das que faltavam. O limite de 500 agora vale só ao salvar; se passar, o app diz quantas desmarcar.

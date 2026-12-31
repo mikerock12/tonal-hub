@@ -1,6 +1,8 @@
 # Contexto do Tonal Hub
 
-Atualizado em **30/12/2026**. Versão de trabalho **Windows 0.28.0 e Android 0.28.0**, versionCode 79.
+Atualizado em **30/12/2026**. Versão de trabalho **Windows 0.29.0 e Android 0.29.0**, versionCode 80.
+
+0.29.0 (30/12): log de sistema em Configurações → Logs dev (Tonalify e IndieTonal) e retomada que mantém a fila inteira e a posição. Ver [DEV_LOGS_0290.md](docs/DEV_LOGS_0290.md).
 
 0.28.0 (30/12): Text to Tonalify com sugestões ao digitar, perfil fixado por ID, versão pelo álbum e limite de 500 só ao salvar (revisão até 1.000). Ver [TEXT_SEARCH_IDENTITY_AUTOCOMPLETE_0280.md](docs/TEXT_SEARCH_IDENTITY_AUTOCOMPLETE_0280.md).
 

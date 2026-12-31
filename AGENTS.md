@@ -5,7 +5,7 @@ afetada antes de alterar o produto. Estado documental: 25/10/2026, builds Window
 As instruções diretas do usuário prevalecem; este arquivo não cria uma nova
 exigência de confirmação para ações já autorizadas.
 
-Estado atual: 30/12/2026, Windows 0.28.0 e Android 0.28.0, versionCode 79. Para Living Sound 3D, Repertório V2, letras e traduções, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
+Estado atual: 30/12/2026, Windows 0.29.0 e Android 0.29.0, versionCode 80. Para Living Sound 3D, Repertório V2, letras e traduções, memória de reprodução e a fila restaurada, consulte as seções ao final. As seções anteriores são históricas.
 
 ## Autoria, Git e privacidade
 
@@ -1088,3 +1088,12 @@ docs/release-01512-tests.json. Nenhuma ferramenta adicional instalada/baixada no
 - O Cursor instalou em `core.hooksPath` um gancho que acrescenta `Co-authored-by` com o e-mail pessoal. Conferir `git log --format=%B` antes do push.
 - Smoke `tests/android/text_identity_smoke.py` na AVD dedicada. Sem Spotify ao vivo ou aparelho físico nesta entrega.
 - Entrega 0.28.0 (30/12/2026): PR127 merge `b91d3a89cc8e8e37b14f9ac2058231ac13e58420` (CI 4/4), código de produto `883664e`, release v0.28.0 com Windows, ZIP, APKs (versionCode 79) e `SHA256SUMS.txt` (digests remotos iguais). Portal PR205 merge `4aa47b0`, Worker `7d8287e1-56be-4397-89f7-ef959ca09afb` (npm run verify local 82/82; Actions sem iniciar por cobrança; produção conferida). Backup privado pelo Drive Desktop: pastas `10bGUNNZds_k-PGqE53ThXy-Bp2KhMBou` (16 arquivos) e `1PEHhae15LqFlkQBByoK34GK-WOczO8Wg` (4 arquivos). Evidências: docs/release-0280-tests.json e docs/artifacts-0280.json. Commits documentais posteriores não significam rebuild.
+
+## Logs dev e retomada — 0.29.0
+
+- Ler docs/DEV_LOGS_0290.md. Formato, privacidade, arquivo, vigia de travamento e resumo só em `src/diagnostics/DevLog` (Windows direto, Android por `DevLogJni.cpp`). QML e Java só entregam textos e mostram a tela.
+- `note()` / `DevLog.write` nunca no callback PCM nem em laço rápido. Sinais frequentes (como `diagnosticsChanged`, a cada 100 ms) só registram quando o texto muda, sem os contadores.
+- O log não leva conta, token, e-mail, URL ou nome de aparelho, e só sai do app pelo seletor ou pelo compartilhamento escolhido. Logs reais do usuário não entram no Git.
+- No Android, encerramento pelo sistema não é queda: o motivo vem de `ApplicationExitInfo`.
+- Memória de reprodução: gravar sempre por `mergePlaybackMemory` com a origem da fila. Uma gravação que só conhece a música atual nunca substitui a fila salva.
+- A retomada só acaba com a confirmação do motor (`awaitingResume` no Windows, `confirmResume` no Android). Não voltar a apagar o estado restaurado ao enviar o comando, nem a usar `transferTo` com motor vazio quando há fila conhecida.
