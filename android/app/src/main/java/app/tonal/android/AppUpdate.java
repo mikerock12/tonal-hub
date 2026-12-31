@@ -133,10 +133,10 @@ final class AppUpdate {
         String name = "Tonal-Android-" + version + "-arm64-v8a.apk";
         String expected = ASSETS + tag + "/" + name;
         String digest = body.optString("sha256");
-        String notes = body.optString("notes").trim();
+        String notes = CatalogFormat.updateNotes(body.optString("notes"));
         long size = body.optLong("size");
         if (!expected.equals(body.optString("url")) || !name.equals(body.optString("name")) ||
-            !digest.matches("[a-fA-F0-9]{64}") || notes.isEmpty() || notes.length() > 2000 || size < 1 || size > MAX_APK)
+            !digest.matches("[a-fA-F0-9]{64}") || notes.isEmpty() || size < 1 || size > MAX_APK)
             throw new IOException("Metadados da atualização inválidos");
         return new Release(version, notes, expected, digest, size);
     }

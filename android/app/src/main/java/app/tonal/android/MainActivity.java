@@ -289,6 +289,9 @@ public final class MainActivity extends Activity {
             .put("sha256","a".repeat(64)).put("notes","Fila de teste.");
         if(AppUpdate.parse(metadata,"0.16.0")==null || AppUpdate.parse(metadata,"0.16.1")!=null)
             throw new IllegalStateException("Update metadata or version rejected");
+        AppUpdate.Release cut=AppUpdate.parse(metadata.put("notes","Texto longo. ".repeat(300)),"0.16.0");
+        if(cut==null || cut.notes().length()>CatalogFormat.UPDATE_NOTES_LIMIT)
+            throw new IllegalStateException("Long release notes refused the update");
         metadata.remove("notes");
         try {
             AppUpdate.parse(metadata,"0.16.0");

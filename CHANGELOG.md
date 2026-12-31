@@ -1,5 +1,9 @@
 # Changelog
 
+## Próxima versão
+
+- **Android: a atualização não falha mais por causa do texto de novidades.** Quando as notas são longas, o app corta o texto, como no Windows, em vez de dizer que não foi possível verificar.
+
 ## 0.29.0 — 30/12/2026
 
 - **A fila e o ponto da música voltam.** Ao fechar e abrir o app, continuar uma música mantém a fila inteira e a posição. Antes, a música podia recomeçar e ficar sozinha na fila.
